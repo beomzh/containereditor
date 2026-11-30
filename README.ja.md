@@ -83,6 +83,34 @@ containereditor serve --lang ja
 
 その後 http://localhost:4173 を開きます。他のコマンドは[コマンドライン](#コマンドライン)を参照してください。
 
+## 他のコンピューターから使う
+
+既定では実行しているマシンからのみ開けます。
+
+**SSH トンネル** (設定変更なし、暗号化)。手元のコンピューターで実行し、http://localhost:4173 を開きます:
+
+```bash
+ssh -N -L 4173:localhost:4173 user@server
+```
+
+**ネットワークに公開する。** `192.168.0.10` はブラウザーに入力するサーバーのアドレスか名前に置き換えます。Docker の場合:
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-host 192.168.0.10 --lang ja
+```
+
+npm の場合 (`--allow-host` のあるバージョン):
+
+```bash
+containereditor serve --allow-host 192.168.0.10 --lang ja
+```
+
+- 表示される **他のコンピューターから** の URL を開きます。アクセストークンが含まれます。
+- すべてのリクエストにトークンが必要です。再起動後も同じ URL にするには `CONTAINEREDITOR_ACCESS_TOKEN` (16 文字以上) を設定します。
+- ビルドはサーバー自身に限られ、Docker ではリモートビルドは無効になります。`--allow-remote-build` (`--allow-build` と併用) で許可できますが、URL を知る人がコマンドを実行できます。
+- `-p 8080:4173` の場合は、表示された URL のポートを 8080 に置き換えます。
+- **通信は暗号化されない HTTP です。** 信頼できるネットワークでのみ使うか、前段に HTTPS リバースプロキシを置いてください。
+
 ## Web エディター
 
 | 領域 | 機能 |
@@ -165,14 +193,6 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 - Windows デーモンはフォルダー展開に対応していません。
 - 別の CPU アーキテクチャーのビルドには QEMU エミュレーションが必要です。
 - Podman は Docker と同じ形で呼び出しますが、CI では試験していません。
-
-## リモートの Linux サーバーで使う
-
-サーバーは `127.0.0.1` のみで待ち受けます。手元でトンネルを開き、サーバーで `containereditor serve` を実行してください。
-
-```bash
-ssh -L 4173:localhost:4173 user@server
-```
 
 ## 制限
 

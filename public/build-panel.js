@@ -54,7 +54,7 @@ export function createBuildPanel({ root, h, t, toast, current }) {
       state.output === 'image' ? null : `--dest ${quote(state.dest)}`].filter(Boolean).join(' ');
   }
 
-  const copy = (text) => navigator.clipboard.writeText(text).then(() => toast(t('ui.copied')), () => toast(t('ui.copyFailed')));
+  const copy = (text) => (navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'))).then(() => toast(t('ui.copied')), () => toast(t('ui.copyFailed')));
   const commandBlock = (text) => [h('pre', { class: 'block mono' }, text), h('button', { onclick: () => copy(text) }, t('ui.copy'))];
 
   function field(labelKey, name) {
@@ -65,6 +65,14 @@ export function createBuildPanel({ root, h, t, toast, current }) {
 
   function draw() {
     if (state.enabled === null) { root.replaceChildren(h('div', { class: 'card muted' }, '…')); return; }
+    if (state.remoteBlocked) {
+      els = { command: h('div') };
+      root.replaceChildren(
+        h('div', { class: 'card' }, h('p', {}, t('build.remote'))),
+        h('div', { class: 'card' }, h('h2', {}, t('ui.command')), els.command));
+      els.command.replaceChildren(...commandBlock(cliCommand()));
+      return;
+    }
     if (!state.enabled || !token) {
       els = { command: h('div') };
       root.replaceChildren(
@@ -202,6 +210,7 @@ export function createBuildPanel({ root, h, t, toast, current }) {
     try {
       const info = await (await fetch('/api/info')).json();
       state.enabled = info.buildEnabled;
+      state.remoteBlocked = Boolean(info.remoteBuildBlocked);
       if (state.enabled && token) {
         const res = await api('/api/engine');
         const body = await res.json();

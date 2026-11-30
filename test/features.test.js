@@ -202,6 +202,65 @@ test('server: build is opt-in and protected by token, origin and workspace', asy
   assert.equal((await call(open, { path: '/api/info' })).data, '{"buildEnabled":true}');
 });
 
+test('remote access: allowed hosts only, token required, building stays local', async (t) => {
+  const dir = await temp(t);
+  const access = 'x'.repeat(32);
+  const start = async (options) => {
+    const app = createApp({ workspace: dir, token: 'b'.repeat(48), allowBuild: true, detect: async () => daemon, allowHosts: ['192.168.0.10'], access, ...options });
+    await new Promise((done) => app.listen(0, '127.0.0.1', done));
+    t.after(() => app.close());
+    return app.address().port;
+  };
+  const port = await start({});
+  const remote = { host: `192.168.0.10:${port}` };
+
+  assert.equal((await call(port, { headers: { host: 'evil.example' } })).status, 403);
+  for (const path of ['/', '/api/check-image?ref=alpine', '/api/tags?repository=node', '/?access=wrong']) {
+    assert.equal((await call(port, { path, headers: remote })).status, 401, path);
+  }
+  // Local requests need the token too once remote access is on.
+  assert.equal((await call(port, {})).status, 401);
+
+  const login = await call(port, { path: `/k8s.html?lang=ko&access=${access}`, headers: remote });
+  assert.equal(login.status, 303);
+  assert.equal(login.headers.location, '/k8s.html?lang=ko');
+  const cookie = login.headers['set-cookie'][0];
+  assert.match(cookie, /HttpOnly; SameSite=Strict/);
+  const withCookie = { ...remote, cookie: cookie.split(';')[0] };
+  assert.equal((await call(port, { headers: withCookie })).status, 200);
+  assert.equal((await call(port, { headers: { ...remote, cookie: `${cookie.split('=')[0]}=nope` } })).status, 401);
+  // "//host" must not become an open redirect.
+  const redirect = await call(port, { path: `//evil.example/?access=${access}`, headers: remote });
+  assert.ok(!String(redirect.headers.location).startsWith('//'));
+
+  assert.equal((await call(port, { path: '/api/info', headers: withCookie })).data, '{"buildEnabled":false,"remoteBuildBlocked":true}');
+  const post = (target, headers) => call(target, { method: 'POST', path: '/api/plan', headers: { ...headers, 'content-type': 'application/json', 'x-build-token': 'b'.repeat(48) }, body: JSON.stringify({ content: 'FROM a', tag: 'a:1' }) });
+  assert.equal((await post(port, withCookie)).status, 403);
+  assert.equal((await post(port, { cookie: withCookie.cookie })).status, 200); // from this machine
+
+  const open = await start({ allowRemoteBuild: true });
+  const openCookie = { host: `192.168.0.10:${open}`, cookie: `ce_access_${open}=${access}` };
+  assert.equal((await post(open, openCookie)).status, 200);
+});
+
+test('remote access options are validated and the default stays local', async () => {
+  const { normalizeHosts, accessToken } = await import('../server/access.js');
+  assert.deepEqual(normalizeHosts(['Srv.Corp.local,10.0.0.5', '10.0.0.5']), ['srv.corp.local', '10.0.0.5']);
+  for (const bad of ['*', '0.0.0.0', 'host:80', 'http://x', 'a b']) assert.throws(() => normalizeHosts([bad]), (e) => e.key === 'remote.badHost', bad);
+  assert.throws(() => accessToken('short'), (e) => e.key === 'remote.badToken');
+  assert.match(accessToken(), /^[0-9a-f]{48}$/);
+
+  const local = await serve({ port: 0, container: false });
+  assert.deepEqual([local.server.address().address, local.remoteUrls], ['127.0.0.1', []]);
+  assert.doesNotMatch(local.url, /access=/);
+  local.server.close();
+  const shared = await serve({ port: 0, container: false, allowHosts: ['10.0.0.5'], allowBuild: true });
+  assert.equal(shared.server.address().address, '0.0.0.0');
+  assert.match(shared.remoteUrls[0], /^http:\/\/10\.0\.0\.5:\d+\/\?access=[0-9a-f]{48}$/); // no build token
+  assert.match(shared.url, /access=[0-9a-f]{48}#token=/);
+  shared.server.close();
+});
+
 test('CLI: create, validate, edit and check files', async (t) => {
   const dir = await temp(t);
   const lines = [];

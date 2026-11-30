@@ -86,6 +86,34 @@ containereditor serve
 
 Then open http://localhost:4173. More commands are under [Command line](#command-line).
 
+## Use from another computer
+
+By default only the machine running it can open the editor.
+
+**SSH tunnel** (nothing to change; encrypted). Run on your own computer, then open http://localhost:4173:
+
+```bash
+ssh -N -L 4173:localhost:4173 user@server
+```
+
+**Open it to the network.** Replace `192.168.0.10` with the address or name of your server, as you will type it in the browser. With Docker:
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-host 192.168.0.10
+```
+
+With npm (a version that has `--allow-host`):
+
+```bash
+containereditor serve --allow-host 192.168.0.10
+```
+
+- Open the **From another computer** address it prints. It contains the access token.
+- Every request needs the token. Set `CONTAINEREDITOR_ACCESS_TOKEN` (16+ characters) to keep the same address after a restart.
+- Building stays limited to the server itself; with Docker that means it is off remotely. `--allow-remote-build` (with `--allow-build`) allows it, which lets anyone with the address run commands.
+- With `-p 8080:4173`, replace the port in the printed address with 8080.
+- **Traffic is plain HTTP.** Use it only on a network you trust, or put an HTTPS reverse proxy in front.
+
 ## Web editor
 
 | Area | What it does |
@@ -173,16 +201,6 @@ containereditor build --output folder --dest out/rootfs
 - The Windows daemon cannot extract to a folder.
 - Building for another CPU architecture needs QEMU emulation.
 - Podman support follows the Docker command line but is not exercised in CI.
-
-## Remote Linux server
-
-The server listens on `127.0.0.1` only. From your own machine, tunnel to it:
-
-```bash
-ssh -L 4173:localhost:4173 user@server
-```
-
-Then run `containereditor serve` on the server and open the printed URL locally.
 
 ## Limits
 

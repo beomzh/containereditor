@@ -15,6 +15,7 @@ import { createChecker } from '../server/registry.js';
 import { detectEngine, planBuild, runBuild, commandLines } from '../server/builder.js';
 import { serve } from '../server/server.js';
 import { k8sCommand } from './k8s-cli.js';
+import { normalizeHosts, accessToken } from '../server/access.js';
 
 const OPTIONS = {
   lang: { type: 'string' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
@@ -26,6 +27,7 @@ const OPTIONS = {
   engine: { type: 'string' }, 'dry-run': { type: 'boolean' },
   dockerfile: { type: 'string' }, doc: { type: 'string' },
   port: { type: 'string' }, 'allow-build': { type: 'boolean' }, workspace: { type: 'string' },
+  'allow-host': { type: 'string', multiple: true }, 'allow-remote-build': { type: 'boolean' },
 };
 const PAIRED = ['ARG', 'ENV', 'LABEL'];
 
@@ -308,17 +310,32 @@ export async function main(argv, io = {}) {
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new LocalizedError('build.badValue', { field: '--port', value: values.port });
       const workspace = resolve(cwd, values.workspace ?? '.');
       if (!(await stat(workspace).catch(() => null))?.isDirectory()) throw new LocalizedError('build.noContext', { path: workspace });
+      const allowHosts = normalizeHosts(values['allow-host']);
+      const allowRemoteBuild = Boolean(values['allow-remote-build']);
+      if (allowRemoteBuild && (!allowHosts.length || !values['allow-build'])) {
+        throw new LocalizedError('cli.missingArg', { what: '--allow-host, --allow-build' });
+      }
+      // A fixed token keeps bookmarks working across restarts.
+      const access = allowHosts.length ? accessToken(env.CONTAINEREDITOR_ACCESS_TOKEN) : null;
       try {
-        const { server, url } = await serve({ port, allowBuild: values['allow-build'], workspace });
+        const { server, url, remoteUrls } = await serve({ port, allowBuild: values['allow-build'], workspace, allowHosts, access, allowRemoteBuild });
         // As PID 1 in a container, stop requests are ignored unless handled.
         for (const signal of ['SIGINT', 'SIGTERM']) {
           process.once(signal, () => { server.close(); server.closeAllConnections(); process.exit(0); });
         }
         // The web editor opens in the language chosen with --lang.
-        const link = new URL(url);
-        if (lang !== 'en') link.searchParams.set('lang', lang);
-        out(t('cli.serving', { url: link.href }));
-        if (values['allow-build']) err(t('cli.servingBuild', { path: workspace }));
+        const localized = (address) => {
+          const link = new URL(address);
+          if (lang !== 'en') link.searchParams.set('lang', lang);
+          return link.href;
+        };
+        out(t('cli.serving', { url: localized(url) }));
+        for (const remoteUrl of remoteUrls) out(t('remote.serving', { url: localized(remoteUrl) }));
+        if (allowHosts.length) err(t('remote.warning'));
+        if (values['allow-build']) {
+          err(t('cli.servingBuild', { path: workspace }));
+          if (allowHosts.length) err(t(allowRemoteBuild ? 'remote.buildOn' : 'remote.buildOff'));
+        }
       } catch (e) {
         if (e.code === 'EADDRINUSE') throw new LocalizedError('cli.portInUse', { port });
         throw e;

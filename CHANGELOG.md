@@ -4,6 +4,14 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+Compared with 0.3.0: the editor can be opened from another computer. Impact: optional
+
+### Security
+- **New opt-in network exposure**: `--allow-host` requires an access token for every request and keeps builds local unless `--allow-remote-build`. Without it nothing changes.
+
+### Added
+- **`serve --allow-host`** with `CONTAINEREDITOR_ACCESS_TOKEN` for a fixed token, and a README section covering the SSH tunnel and remote access.
+
 ## [0.3.0] - 2026-11-30
 
 Compared with 0.2.0: renamed to containereditor, Kubernetes YAML editing, suggestions while typing, and running with Docker alone. Impact: optional

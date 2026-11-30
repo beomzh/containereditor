@@ -1,0 +1,72 @@
+// Remote access: which Host names are accepted and the access token that guards them.
+// Without allowed hosts nothing changes: loopback only, no token.
+
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { LocalizedError } from '../public/core/i18n.js';
+
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+const HOST_NAME = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
+export const MIN_TOKEN = 16;
+
+export const hostOf = (header) => String(header ?? '').replace(/:\d+$/, '').toLowerCase();
+export const isLoopback = (address) => /^(::1|(::ffff:)?127\.)/.test(address ?? '');
+
+/** Validates --allow-host values (host names or IPv4 addresses, no port, no wildcard). */
+export function normalizeHosts(values = []) {
+  const hosts = values.flatMap((v) => v.split(',')).map((v) => v.trim().toLowerCase()).filter(Boolean);
+  for (const host of hosts) {
+    if (!HOST_NAME.test(host) || host === '0.0.0.0') throw new LocalizedError('remote.badHost', { value: host.slice(0, 80) });
+  }
+  return [...new Set(hosts)];
+}
+
+export function accessToken(given) {
+  if (!given) return randomBytes(24).toString('hex');
+  // It travels in a URL and a cookie.
+  if (given.length < MIN_TOKEN || !/^[\w.~-]+$/.test(given)) throw new LocalizedError('remote.badToken', { min: MIN_TOKEN });
+  return given;
+}
+
+function matches(given, expected) {
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function createGate({ allowHosts = [], token = null } = {}) {
+  const remote = allowHosts.length > 0;
+  if (remote && !token) throw new Error('remote access needs a token');
+  const hosts = new Set([...LOCAL_HOSTS, ...allowHosts]);
+
+  return {
+    remote,
+    hostAllowed: (header) => hosts.has(hostOf(header)),
+
+    /**
+     * Returns true when the request may continue. Otherwise it has been answered:
+     * a valid ?access= token is turned into a cookie, anything else gets 401.
+     */
+    admit(req, res, url) {
+      if (!remote) return true;
+      // Cookies are shared between ports of a host, so the name carries the port.
+      const name = `ce_access_${req.socket.localPort}`;
+      const cookie = String(req.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).find(([key]) => key === name)?.[1];
+      const given = url.searchParams.get('access');
+      if (given !== null && matches(given, token)) {
+        url.searchParams.delete('access');
+        res.writeHead(303, {
+          Location: `${url.pathname.replace(/^\/+/, '/')}${url.search}`,
+          'Set-Cookie': `${name}=${token}; HttpOnly; SameSite=Strict; Path=/`,
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer',
+        });
+        res.end();
+        return false;
+      }
+      if (given === null && cookie && matches(cookie, token)) return true;
+      res.writeHead(401, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      res.end('Access token required. Open the full address printed by the server (it contains ?access=...).\n');
+      return false;
+    },
+  };
+}

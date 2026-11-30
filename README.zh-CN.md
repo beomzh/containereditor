@@ -83,6 +83,34 @@ containereditor serve --lang zh
 
 然后打开 http://localhost:4173。其他命令见[命令行](#命令行)。
 
+## 从其他电脑访问
+
+默认只能在运行它的电脑上打开。
+
+**SSH 隧道**（无需改设置，通信加密）。在自己的电脑上执行，然后打开 http://localhost:4173：
+
+```bash
+ssh -N -L 4173:localhost:4173 user@server
+```
+
+**开放到网络。** 把 `192.168.0.10` 换成你将在浏览器中输入的服务器地址或名称。使用 Docker：
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-host 192.168.0.10 --lang zh
+```
+
+使用 npm（需含 `--allow-host` 的版本）：
+
+```bash
+containereditor serve --allow-host 192.168.0.10 --lang zh
+```
+
+- 打开输出中 **从其他电脑访问** 的网址，其中包含访问令牌。
+- 所有请求都需要令牌。若要重启后网址不变，请设置 `CONTAINEREDITOR_ACCESS_TOKEN`（至少 16 个字符）。
+- 构建仅限服务器本机；使用 Docker 时即远程构建关闭。可用 `--allow-remote-build`（配合 `--allow-build`）开启，但持有网址的人即可执行命令。
+- 若使用 `-p 8080:4173`，请把网址中的端口改为 8080。
+- **通信为未加密的 HTTP。** 仅在可信网络中使用，或在前面加 HTTPS 反向代理。
+
 ## 网页编辑器
 
 | 区域 | 功能 |
@@ -165,14 +193,6 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 - Windows 守护进程不支持导出到目录。
 - 构建其他 CPU 架构需要 QEMU 模拟。
 - Podman 按与 Docker 相同的方式调用，但未在 CI 中测试。
-
-## 在远程 Linux 服务器上使用
-
-服务器只监听 `127.0.0.1`。先在本机建立隧道，再在服务器上运行 `containereditor serve`。
-
-```bash
-ssh -L 4173:localhost:4173 user@server
-```
 
 ## 限制
 

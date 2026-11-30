@@ -83,6 +83,34 @@ containereditor serve --lang ko
 
 그다음 http://localhost:4173 을 엽니다. 다른 명령은 [명령줄](#명령줄)을 보세요.
 
+## 다른 컴퓨터에서 접속하기
+
+기본값으로는 실행한 컴퓨터에서만 열립니다.
+
+**SSH 터널** (설정 변경 없음, 암호화됨). 내 컴퓨터에서 실행한 뒤 http://localhost:4173 을 엽니다:
+
+```bash
+ssh -N -L 4173:localhost:4173 user@server
+```
+
+**네트워크에 열기.** `192.168.0.10` 는 브라우저에 입력할 서버의 주소나 이름으로 바꾸세요. Docker:
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-host 192.168.0.10 --lang ko
+```
+
+npm (`--allow-host` 가 있는 버전):
+
+```bash
+containereditor serve --allow-host 192.168.0.10 --lang ko
+```
+
+- 출력되는 **다른 컴퓨터에서** 주소를 엽니다. 접속 토큰이 들어 있습니다.
+- 모든 요청에 토큰이 필요합니다. 다시 시작해도 같은 주소를 쓰려면 `CONTAINEREDITOR_ACCESS_TOKEN`(16자 이상)을 지정하세요.
+- 빌드는 서버 자신에서만 됩니다. Docker 에서는 원격 빌드가 꺼진 것과 같습니다. `--allow-remote-build`(`--allow-build` 와 함께)로 허용할 수 있지만, 주소를 아는 사람이 명령을 실행할 수 있게 됩니다.
+- `-p 8080:4173` 처럼 바꿨다면 출력된 주소의 포트를 8080 으로 바꿔 접속하세요.
+- **통신은 암호화되지 않은 HTTP 입니다.** 믿을 수 있는 네트워크에서만 쓰거나 앞에 HTTPS 리버스 프록시를 두세요.
+
 ## 웹 에디터
 
 | 영역 | 기능 |
@@ -165,14 +193,6 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 - Windows 데몬은 폴더 추출을 지원하지 않습니다.
 - 다른 CPU 아키텍처 빌드에는 QEMU 에뮬레이션이 필요합니다.
 - Podman 은 Docker 와 같은 방식으로 호출하지만 CI 에서 시험하지 않습니다.
-
-## 원격 Linux 서버에서 쓰기
-
-서버는 `127.0.0.1` 에서만 열립니다. 내 컴퓨터에서 터널을 연 뒤 서버에서 `containereditor serve` 를 실행하세요.
-
-```bash
-ssh -L 4173:localhost:4173 user@server
-```
 
 ## 한계
 
