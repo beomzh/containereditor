@@ -69,6 +69,40 @@ docker run --rm --init -p 127.0.0.1:4173:4173 -v "$PWD:/work" -v /var/run/docker
 
 > **Docker ソケットはホスト全体を操作できます。** ビルド時だけマウントし、信頼できるファイルのみビルドしてください。`-p` の `127.0.0.1:` を外すと同じネットワークの他の人がアクセスできます。
 
+## Podman で始める
+
+同じイメージを Podman でも使えます。アクセス先は上と同じです。
+
+```bash
+podman build -t containereditor https://github.com/beomzh/containereditor.git#main
+```
+
+```bash
+podman run --rm --init -p 127.0.0.1:4173:4173 containereditor serve --lang ja
+```
+
+**現在のフォルダーのファイルを検査** (rootless)。`:Z` は SELinux 用です。ホームではなくプロジェクトのフォルダーで実行してください:
+
+```bash
+podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" containereditor validate --lang ja
+```
+
+**IP が変わるサーバーで常時起動する。** 表示された URL の `SERVER-IP` を置き換えて開きます:
+
+```bash
+podman run -d --restart=always --init --name containereditor -p 4173:4173 \
+  -e CONTAINEREDITOR_ACCESS_TOKEN="$(openssl rand -hex 24)" \
+  containereditor serve --allow-any-ip --lang ja
+```
+
+```bash
+podman logs containereditor
+```
+
+再起動後も自動で起動するには `systemctl --user enable podman-restart` と `loginctl enable-linger "$USER"` を実行します。`firewalld` を使う場合は `sudo firewall-cmd --add-port=4173/tcp` でポートを開けます。
+
+Podman ではこのコンテナー内でイメージをビルドできません。ビルドするには npm でインストールし `containereditor build --engine podman` を使ってください。
+
 ## Docker を使わない場合 (npm)
 
 Node.js 22 以上が必要です。
@@ -82,6 +116,42 @@ containereditor serve --lang ja
 ```
 
 その後 http://localhost:4173 を開きます。他のコマンドは[コマンドライン](#コマンドライン)を参照してください。
+
+## 他のコンピューターから使う
+
+既定では実行しているマシンからのみ開けます。
+
+**SSH トンネル** (設定変更なし、暗号化)。手元のコンピューターで実行し、http://localhost:4173 を開きます:
+
+```bash
+ssh -N -L 4173:localhost:4173 user@server
+```
+
+**IP が変わるサーバー (DHCP)。** `--allow-any-ip` は任意の IPv4 アドレス宛のリクエストを受け付けるため、アドレスの指定は不要です。表示された URL の `SERVER-IP` をサーバーの現在の IP に置き換えて開きます:
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-any-ip --lang ja
+```
+
+トークンは引き続き必要です。ドメイン名は `--allow-host` に指定しない限り拒否します。IP が変わった後は、`?access=…` 付きの URL でもう一度アクセスしてください。
+
+**ネットワークに公開する。** `192.168.0.10` はブラウザーに入力するサーバーのアドレスか名前に置き換えます。Docker の場合:
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-host 192.168.0.10 --lang ja
+```
+
+npm の場合 (`--allow-host` のあるバージョン):
+
+```bash
+containereditor serve --allow-host 192.168.0.10 --lang ja
+```
+
+- 表示される **他のコンピューターから** の URL を開きます。アクセストークンが含まれます。
+- すべてのリクエストにトークンが必要です。再起動後も同じ URL にするには `CONTAINEREDITOR_ACCESS_TOKEN` (16 文字以上) を設定します。
+- ビルドはサーバー自身に限られ、Docker ではリモートビルドは無効になります。`--allow-remote-build` (`--allow-build` と併用) で許可できますが、URL を知る人がコマンドを実行できます。
+- `-p 8080:4173` の場合は、表示された URL のポートを 8080 に置き換えます。
+- **通信は暗号化されない HTTP です。** 信頼できるネットワークでのみ使うか、前段に HTTPS リバースプロキシを置いてください。
 
 ## Web エディター
 
@@ -109,14 +179,28 @@ containereditor serve --lang ja
 - Kubernetes: 位置に合うキー、指定できる値、ファイル内の ConfigMap・Secret・Service 名、Dockerfile のポート
 - 自由に入力できる値 (イメージ、ポート、パス) では、矢印で選ばない限り `Enter` は入力内容を保ちます。
 
+## 編集キー
+
+一般的なコードエディターと同じように操作できます。**F1** か **⌨ ショートカット** で Windows/Linux と macOS の全キーを表示します。
+
+- `"` `'` `` ` `` `(` `[` `{` を入力すると対になり、選択して入力すると囲みます。
+- `Tab` / `Shift+Tab` でインデント。エディターから出るには `Esc` の後に `Tab`。
+- `Ctrl/Cmd+/` でコメント、`Alt/Option+↑↓` で行移動 (`Shift` を加えると複製)。
+- `RUN dnf install -y tel` と入力すると `telnet` を提案します。パッケージ名はディストリビューション (`apt`、`dnf`、`apk`、`pip`、`npm`) に合わせます。
+- 横のフォームに入力した値はすぐに反映されます。
+- テーマは上部でライト・ダーク・システムから選べます。
+- 横のパネルの各項目は最初は閉じていて（**このファイルのオブジェクト** を除く）、▾ で開きます。上部に **すべて開く / すべて閉じる** があります。
+
 ## Kubernetes YAML
 
 Web エディター上部の **Kubernetes** を開きます。左のフォームを入力すると中央の YAML が変わり、コメントは保持されます。
 
-- 対応する種類: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim
+- 対応する種類: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Namespace
 - よくある間違いの検査: 何も選ばない selector、リソース制限なし、タグのないイメージ、存在しないオブジェクトの参照
 - **Dockerfile との連携:** `containerPort` と `EXPOSE`、`runAsNonRoot` と `USER`、`command`/`args` が置き換える内容
 - Secret の値は伏せて表示し、ブラウザーには保存しません。
+- **選んで操作:** チェックすると、エディターと問題一覧には選んだものだけが表示され、編集はファイル全体に反映されます。**選択分を保存** は選んだものだけを保存します。選んだものに: namespace の指定、ラベル値の一括変更 (ラベル・selector・Pod テンプレート)、ラベルの一括追加。名前を変えると参照も更新します。
+- 接続一覧は Deployment ↔ Service ↔ Ingress/Route を表示します: `✓` 正常、`!` 不一致、`?` ファイルにない。
 
 ```bash
 containereditor k8s new Deployment
@@ -164,15 +248,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 - Linux イメージには Linux エンジン、Windows イメージには Windows の Docker デーモンが必要です。
 - Windows デーモンはフォルダー展開に対応していません。
 - 別の CPU アーキテクチャーのビルドには QEMU エミュレーションが必要です。
-- Podman は Docker と同じ形で呼び出しますが、CI では試験していません。
-
-## リモートの Linux サーバーで使う
-
-サーバーは `127.0.0.1` のみで待ち受けます。手元でトンネルを開き、サーバーで `containereditor serve` を実行してください。
-
-```bash
-ssh -L 4173:localhost:4173 user@server
-```
+- Podman は CI で Linux の rootless (amd64、arm64) として試験しています。
 
 ## 制限
 

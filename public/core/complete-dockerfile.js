@@ -5,6 +5,16 @@
 
 import { INSTRUCTIONS, parse, splitStages, parsePairs } from './parser.js';
 import { PLATFORMS } from './platforms.js';
+import { packagesFor } from './packages.js';
+
+export const LABEL_KEYS = [
+  'name', 'vendor', 'summary', 'description', 'version', 'release', 'maintainer', 'url', 'vcs-ref', 'build-date',
+  'org.opencontainers.image.title', 'org.opencontainers.image.description', 'org.opencontainers.image.version',
+  'org.opencontainers.image.vendor', 'org.opencontainers.image.authors', 'org.opencontainers.image.source',
+  'org.opencontainers.image.url', 'org.opencontainers.image.documentation', 'org.opencontainers.image.licenses',
+  'org.opencontainers.image.revision', 'org.opencontainers.image.created',
+  'io.k8s.display-name', 'io.k8s.description', 'io.openshift.tags', 'io.openshift.expose-services',
+];
 
 export const COMMON_IMAGES = [
   'alpine:3.22', 'ubuntu:24.04', 'debian:bookworm-slim', 'node:22-alpine', 'node:24-alpine',
@@ -58,8 +68,9 @@ export function completeDockerfile(text, cursor) {
 
   const done = (items, extra = {}) => {
     const needle = word.toLowerCase();
-    const starts = items.filter((i) => i.label.toLowerCase().startsWith(needle));
-    const contains = items.filter((i) => !starts.includes(i) && i.label.toLowerCase().includes(needle));
+    const matches = (i, test) => [i.label, ...(i.search ?? [])].some((s) => test(s.toLowerCase()));
+    const starts = items.filter((i) => matches(i, (s) => s.startsWith(needle)));
+    const contains = items.filter((i) => !starts.includes(i) && matches(i, (s) => s.includes(needle)));
     return { from, items: [...starts, ...contains].filter((i) => i.insert !== word), ...extra };
   };
 
@@ -123,15 +134,25 @@ export function completeDockerfile(text, cursor) {
       return none;
     }
     case 'USER':
-      return done([...users(), item('node', 'c.userCommon'), item('nobody', 'c.userCommon'), item('nonroot:nonroot', 'c.userCommon'), item('1000:1000', 'c.uid'), item('10001', 'c.uid')], { free: true });
+      return done([...users(), item('root', 'c.userRoot'), item('0', 'c.userRoot'), item('node', 'c.userCommon'), item('nobody', 'c.userCommon'), item('nonroot:nonroot', 'c.userCommon'), item('1000:1000', 'c.uid'), item('10001', 'c.uid')], { free: true });
     case 'EXPOSE':
       return done(['80', '443', '3000', '5000', '8000', '8080', '8443', '9090', '53/udp'].map((p) => item(p, 'c.port')), { free: true });
     case 'WORKDIR':
       return done(['/app', '/src', '/srv', '/opt/app', '/usr/src/app'].map((p) => item(p, 'c.path')), { free: true });
     case 'STOPSIGNAL':
       return done(['SIGTERM', 'SIGINT', 'SIGQUIT', 'SIGHUP', 'SIGKILL'].map((s) => item(s, 'c.STOPSIGNAL')));
-    case 'RUN':
+    case 'RUN': {
+      // Package names for the install command the cursor is in.
+      const command = rest.split(/&&|\|\||;|\|/).at(-1);
+      const packages = word.startsWith('-') ? null : packagesFor(command);
+      if (packages && (word === '' ? /\s$/.test(before) : true) && !/^(install|add|i)$/.test(word)) {
+        return done(packages.map((p) => ({ ...item(p.name, 'c.pkg'), params: { tool: p.tool }, search: p.tool.split(' ') })), { free: true });
+      }
       return positional.length === 0 ? done(RUN_SNIPPETS.map((s) => item(s.replace('$0', '…'), 'c.snippet', s)), { free: true }) : none;
+    }
+    case 'LABEL':
+      if (word.includes('=') || /=\s*["'][^"']*$/.test(before)) return none;
+      return done(LABEL_KEYS.map((k) => item(k, 'c.labelKey', `${k}="$0"`)), { free: true });
     case 'CMD':
     case 'ENTRYPOINT':
       return positional.length === 0 && !rest.startsWith('[') ? done([item('["…"]', 'c.execForm', '["$0"]')]) : none;

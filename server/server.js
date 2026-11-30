@@ -1,4 +1,5 @@
-// Local web server: static files, image check and (opt-in) builds. Binds to 127.0.0.1, except inside a container.
+// Web server: static files, image check and (opt-in) builds. Loopback only unless hosts are allowed
+// with --allow-host (then an access token is required) or it runs inside a container.
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -10,6 +11,7 @@ import { createChecker } from './registry.js';
 import { detectEngine, planBuild, runBuild, commandLines } from './builder.js';
 import { LocalizedError } from '../public/core/i18n.js';
 import { logger, setVerbose } from './log.js';
+import { createGate, isLoopback, accessToken, localAddresses } from './access.js';
 
 const ROOT = fileURLToPath(new URL('../public', import.meta.url));
 // The YAML library's browser build, served from node_modules so no bundler or CDN is needed.
@@ -60,9 +62,17 @@ export function createApp({
   checkImage = createChecker(),
   detect = detectEngine,
   build = runBuild,
+  allowHosts = [],
+  allowAnyIp = false,
+  access = null,
+  allowRemoteBuild = false,
 } = {}) {
   const root = resolve(workspace);
   let building = false;
+  const gate = createGate({ allowHosts, anyIp: allowAnyIp, token: access });
+  // With remote access on, building stays limited to this machine unless allowed explicitly.
+  const buildBlocked = (req) => gate.remote && !allowRemoteBuild
+    && !(isLoopback(req.socket.remoteAddress) && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? ''));
 
   const authorized = (req) => {
     const given = Buffer.from(String(req.headers['x-build-token'] ?? ''));
@@ -72,10 +82,12 @@ export function createApp({
 
   async function handleBuild(req, res, path) {
     if (!allowBuild) return fail(res, 403, new LocalizedError('build.disabled'));
+    if (buildBlocked(req)) return fail(res, 403, new LocalizedError('build.remote'));
     // A custom header forces a CORS preflight, which is never answered, so other sites cannot call this.
     if (!authorized(req)) return fail(res, 401, new LocalizedError('build.badToken'));
     const origin = req.headers.origin;
-    if (origin && origin !== `http://${req.headers.host}`) return json(res, 403, { message: 'cross-origin' });
+    // https covers a TLS reverse proxy in front of this server.
+    if (origin && origin !== `http://${req.headers.host}` && origin !== `https://${req.headers.host}`) return json(res, 403, { message: 'cross-origin' });
 
     if (path === '/api/engine') {
       try {
@@ -128,17 +140,20 @@ export function createApp({
   return createServer(async (req, res) => {
     try {
       // Reject other host names to stop DNS rebinding.
-      const host = (req.headers.host ?? '').replace(/:\d+$/, '');
-      if (!['localhost', '127.0.0.1', '[::1]'].includes(host)) return json(res, 403, { message: 'forbidden host' });
+      if (!gate.hostAllowed(req.headers.host)) return json(res, 403, { message: 'forbidden host' });
       if (req.headers['sec-fetch-site'] === 'cross-site' && req.url.startsWith('/api/')) return json(res, 403, { message: 'cross-site' });
       const url = new URL(req.url, 'http://localhost');
+      if (!gate.admit(req, res, url)) return undefined;
 
       if (req.method === 'POST' && ['/api/engine', '/api/plan', '/api/build'].includes(url.pathname)) {
         return await handleBuild(req, res, url.pathname);
       }
       if (req.method !== 'GET') return json(res, 405, { message: 'method not allowed' });
 
-      if (url.pathname === '/api/info') return json(res, 200, { buildEnabled: allowBuild });
+      if (url.pathname === '/api/info') {
+        const blocked = allowBuild && buildBlocked(req);
+        return json(res, 200, { buildEnabled: allowBuild && !blocked, ...(blocked ? { remoteBuildBlocked: true } : {}) });
+      }
       if (url.pathname === '/api/tags') {
         const repository = url.searchParams.get('repository') ?? '';
         const prefix = url.searchParams.get('prefix') ?? '';
@@ -164,27 +179,45 @@ export function createApp({
     } catch (e) {
       if (e.code === 'ENOENT' || e.code === 'EISDIR') return json(res, 404, { message: 'not found' });
       if (e instanceof URIError) return json(res, 400, { message: 'bad request' });
-      log('error', `${req.method} ${req.url} failed: ${e.stack}`);
+      log('error', `${req.method} ${req.url.replace(/access=[^&]*/g, 'access=***')} failed: ${e.stack}`);
       if (res.headersSent) return res.end();
       return json(res, 500, { message: 'internal error' });
     }
   });
 }
 
-/** Starts the server and returns the URL to open. */
+/**
+ * Starts the server. Returns `url` for this machine and, with remote access, `remoteUrls`.
+ * Inside a container in any-IP mode the host's address is unknown, so the URL has SERVER-IP.
+ */
 export function serve({ port = 4173, container = process.env.CONTAINEREDITOR_CONTAINER === '1', ...options } = {}) {
   setVerbose(true);
-  // A published port reaches a container on its external interface. Outside a container, loopback only.
-  const host = container ? '0.0.0.0' : '127.0.0.1';
-  if (container) log('warn', 'listening on all container interfaces; publish the port as -p 127.0.0.1:4173:4173');
+  const allowHosts = options.allowHosts ?? [];
+  const anyIp = Boolean(options.allowAnyIp);
+  const remote = anyIp || allowHosts.length > 0;
+  const access = remote ? accessToken(options.access) : null;
+  // A published port reaches a container on its external interface.
+  const host = container || remote ? '0.0.0.0' : '127.0.0.1';
+  if (container && !remote) log('warn', 'listening on all container interfaces; publish the port as -p 127.0.0.1:4173:4173');
+  if (remote) log('warn', `remote access is on for ${[...allowHosts, ...(anyIp ? ['any IPv4 address'] : [])].join(', ')}; traffic is not encrypted (HTTP)`);
   const token = randomBytes(24).toString('hex');
-  const server = createApp({ ...options, token });
+  const server = createApp({ ...options, allowHosts, access, token });
   return new Promise((done, failed) => {
     server.once('error', failed);
     server.listen(port, host, () => {
-      const base = `http://localhost:${server.address().port}`;
-      // The token travels in the fragment, which browsers never send to servers.
-      done({ server, url: options.allowBuild ? `${base}/#token=${token}` : base });
+      const address = (name) => {
+        const url = new URL(`http://${name}:${server.address().port}/`);
+        if (access) url.searchParams.set('access', access);
+        // The build token travels in the fragment, which browsers never send to servers.
+        if (options.allowBuild && (name === 'localhost' || options.allowRemoteBuild)) url.hash = `token=${token}`;
+        return url.href;
+      };
+      let ips = [];
+      if (anyIp) ips = container ? [] : localAddresses().filter((ip) => !allowHosts.includes(ip));
+      const remoteUrls = [...allowHosts, ...ips].map(address);
+      // The placeholder cannot go through URL, which would lowercase it.
+      if (anyIp && container) remoteUrls.push(address('server-ip.invalid').replace('server-ip.invalid', 'SERVER-IP'));
+      done({ server, url: address('localhost'), remoteUrls });
     });
   });
 }

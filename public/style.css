@@ -4,13 +4,21 @@
   --accent: #2563eb; --error: #d92d20; --warning: #b25e09; --info: #2563eb; --ok: #067647;
   --kw: #7c3aed; --var: #b25e09; --str: #067647; --comment: #8a93a3;
 }
+/* Dark colours: from the system unless a theme was chosen. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #11141a; --panel: #181c24; --text: #e6e9ef; --muted: #939db0; --border: #2b313d;
     --accent: #6ea0ff; --error: #ff7a70; --warning: #f5b45a; --info: #6ea0ff; --ok: #5fd39b;
     --kw: #b79cff; --var: #f5b45a; --str: #5fd39b; --comment: #6f7a8e;
   }
 }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #11141a; --panel: #181c24; --text: #e6e9ef; --muted: #939db0; --border: #2b313d;
+  --accent: #6ea0ff; --error: #ff7a70; --warning: #f5b45a; --info: #6ea0ff; --ok: #5fd39b;
+  --kw: #b79cff; --var: #f5b45a; --str: #5fd39b; --comment: #6f7a8e;
+}
+:root[data-theme="light"] { color-scheme: light; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, -apple-system, sans-serif; }
@@ -140,3 +148,23 @@ legend { padding: 0; margin-bottom: 4px; }
 .ac-item.on { background: var(--accent); color: #fff; }
 .ac-item.on span { color: #fff; }
 .ac-title { position: sticky; bottom: 0; background: var(--bg); color: var(--muted); font-size: 11px; padding: 3px 10px; }
+
+/* choice lists and the shortcut window */
+.ac-item.current code { font-weight: 700; }
+dialog.shortcuts { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 16px; max-width: 94vw; max-height: 90vh; overflow: auto; }
+dialog.shortcuts::backdrop { background: rgba(0, 0, 0, .45); }
+dialog.shortcuts th, dialog.shortcuts td { text-align: left; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--border); }
+dialog.shortcuts td:first-child { width: auto; color: var(--text); white-space: normal; }
+dialog.shortcuts .mine { font-weight: 700; color: var(--accent); }
+dialog.shortcuts h2 { margin: 0 0 8px; font-size: 15px; }
+dialog.shortcuts button { margin-top: 10px; }
+
+/* collapsible sections and the YAML key next to a field name */
+.fold { border: 0; background: none; padding: 0 4px 0 0; color: var(--muted); line-height: 1; flex: none; }
+.foldable { cursor: pointer; user-select: none; }
+.card.collapsed { padding-bottom: 10px; }
+.card.collapsed > :not(:first-child) { display: none !important; }
+.card.collapsed > :first-child { margin-bottom: 0; }
+.fold-all { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 4px; }
+.yaml-key { margin-left: 6px; color: var(--muted); font-size: 11px; }
+.ac-owner { padding: 3px 10px; font-size: 11px; color: var(--muted); background: var(--bg); }

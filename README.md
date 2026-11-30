@@ -72,6 +72,40 @@ Open the whole address it prints (it ends in `#token=…`), then use the **② B
 
 > **The Docker socket gives full control of the host.** Mount it only to build, and build only files you trust. Keep `127.0.0.1:` in `-p`, or others on your network can reach the editor.
 
+## Start with Podman
+
+The same image works with Podman (use the same address as above).
+
+```bash
+podman build -t containereditor https://github.com/beomzh/containereditor.git#main
+```
+
+```bash
+podman run --rm --init -p 127.0.0.1:4173:4173 containereditor
+```
+
+**Check a file in the current folder** (rootless). `:Z` is for SELinux; run it in a project folder, not your home folder:
+
+```bash
+podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" containereditor validate
+```
+
+**Server whose IP changes, kept running.** Open the printed address with `SERVER-IP` replaced:
+
+```bash
+podman run -d --restart=always --init --name containereditor -p 4173:4173 \
+  -e CONTAINEREDITOR_ACCESS_TOKEN="$(openssl rand -hex 24)" \
+  containereditor serve --allow-any-ip
+```
+
+```bash
+podman logs containereditor
+```
+
+To start it again after a reboot: `systemctl --user enable podman-restart` and `loginctl enable-linger "$USER"`. With `firewalld`, open the port with `sudo firewall-cmd --add-port=4173/tcp`.
+
+Building images is not available inside this container with Podman. To build, install with npm and use `containereditor build --engine podman`.
+
 ## Without Docker (npm)
 
 Needs Node.js 22 or later.
@@ -85,6 +119,42 @@ containereditor serve
 ```
 
 Then open http://localhost:4173. More commands are under [Command line](#command-line).
+
+## Use from another computer
+
+By default only the machine running it can open the editor.
+
+**SSH tunnel** (nothing to change; encrypted). Run on your own computer, then open http://localhost:4173:
+
+```bash
+ssh -N -L 4173:localhost:4173 user@server
+```
+
+**Server whose IP changes (DHCP).** `--allow-any-ip` accepts requests to any IPv4 address, so you do not list it. Open the printed address with `SERVER-IP` replaced by the server's current IP:
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-any-ip
+```
+
+The token is still required. Domain names are still refused unless listed with `--allow-host`. After the IP changes, open the address with `?access=…` once again.
+
+**Open it to the network.** Replace `192.168.0.10` with the address or name of your server, as you will type it in the browser. With Docker:
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-host 192.168.0.10
+```
+
+With npm (a version that has `--allow-host`):
+
+```bash
+containereditor serve --allow-host 192.168.0.10
+```
+
+- Open the **From another computer** address it prints. It contains the access token.
+- Every request needs the token. Set `CONTAINEREDITOR_ACCESS_TOKEN` (16+ characters) to keep the same address after a restart.
+- Building stays limited to the server itself; with Docker that means it is off remotely. `--allow-remote-build` (with `--allow-build`) allows it, which lets anyone with the address run commands.
+- With `-p 8080:4173`, replace the port in the printed address with 8080.
+- **Traffic is plain HTTP.** Use it only on a network you trust, or put an HTTPS reverse proxy in front.
 
 ## Web editor
 
@@ -112,14 +182,28 @@ You do not need to memorise the options: both editors suggest them as you type, 
 - Kubernetes: keys that fit the position, allowed values, names of ConfigMaps, Secrets and Services in the file, ports from your Dockerfile.
 - Where any value is allowed (image, port, path), `Enter` keeps what you typed unless you pick a suggestion with the arrows.
 
+## Editing keys
+
+The editors behave like common code editors. Press **F1** or **⌨ Shortcuts** to see every key for Windows/Linux and macOS.
+
+- Typing `"` `'` `` ` `` `(` `[` `{` adds the pair; with text selected it surrounds it.
+- `Tab` / `Shift+Tab` indent; `Esc` then `Tab` leaves the editor.
+- `Ctrl/Cmd+/` comments lines, `Alt/Option+↑↓` moves them (add `Shift` to duplicate).
+- `RUN dnf install -y tel` suggests `telnet`; package names follow the distribution (`apt`, `dnf`, `apk`, `pip`, `npm`).
+- Values typed in the side forms are applied immediately.
+- Light, dark or system theme: choose it in the header.
+- Side panel sections start folded (except **Objects in this file**) and open with ▾; **Expand all / Collapse all** at the top.
+
 ## Kubernetes YAML
 
 Open **Kubernetes** at the top of the web editor. Fill in the form on the left; the YAML in the middle changes with it, and your comments are kept.
 
-- Kinds: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim.
+- Kinds: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Namespace.
 - Finds common mistakes: selectors that match nothing, missing resource limits, untagged images, references to missing objects.
 - **Linked with your Dockerfile:** `containerPort` against `EXPOSE`, `runAsNonRoot` against `USER`, and what `command`/`args` replace.
 - Secret values are shown masked and are never saved in the browser.
+- **Choose objects** with the checkboxes: the editor and the problem list show only the checked ones, edits are written back into the whole file, and **Save selected** writes only those. For the chosen ones: set one namespace, change a label value everywhere (labels, selectors, Pod templates), or add a label. Renaming an object updates the references to it.
+- The connection list marks Deployment ↔ Service ↔ Ingress/Route: `✓` fine, `!` mismatch, `?` not in the file.
 
 ```bash
 containereditor k8s new Deployment
@@ -172,17 +256,7 @@ containereditor build --output folder --dest out/rootfs
 - Linux images need a Linux engine; Windows images need a Windows Docker daemon.
 - The Windows daemon cannot extract to a folder.
 - Building for another CPU architecture needs QEMU emulation.
-- Podman support follows the Docker command line but is not exercised in CI.
-
-## Remote Linux server
-
-The server listens on `127.0.0.1` only. From your own machine, tunnel to it:
-
-```bash
-ssh -L 4173:localhost:4173 user@server
-```
-
-Then run `containereditor serve` on the server and open the printed URL locally.
+- Podman is exercised in CI on Linux (rootless, amd64 and arm64).
 
 ## Limits
 

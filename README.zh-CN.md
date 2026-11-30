@@ -69,6 +69,40 @@ docker run --rm --init -p 127.0.0.1:4173:4173 -v "$PWD:/work" -v /var/run/docker
 
 > **Docker 套接字可以完全控制宿主机。** 仅在构建时挂载，且只构建可信文件。请保留 `-p` 中的 `127.0.0.1:`，否则同一网络的其他人可以访问。
 
+## 使用 Podman 开始
+
+同一镜像也可用 Podman 运行，访问地址同上。
+
+```bash
+podman build -t containereditor https://github.com/beomzh/containereditor.git#main
+```
+
+```bash
+podman run --rm --init -p 127.0.0.1:4173:4173 containereditor serve --lang zh
+```
+
+**检查当前目录中的文件**（rootless）。`:Z` 用于 SELinux；请在项目目录中执行，不要在主目录执行：
+
+```bash
+podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" containereditor validate --lang zh
+```
+
+**在 IP 会变化的服务器上持续运行。** 把输出网址中的 `SERVER-IP` 换成实际地址：
+
+```bash
+podman run -d --restart=always --init --name containereditor -p 4173:4173 \
+  -e CONTAINEREDITOR_ACCESS_TOKEN="$(openssl rand -hex 24)" \
+  containereditor serve --allow-any-ip --lang zh
+```
+
+```bash
+podman logs containereditor
+```
+
+若要重启后自动启动：执行 `systemctl --user enable podman-restart` 和 `loginctl enable-linger "$USER"`。使用 `firewalld` 时用 `sudo firewall-cmd --add-port=4173/tcp` 开放端口。
+
+使用 Podman 时无法在此容器内构建镜像。如需构建，请用 npm 安装后执行 `containereditor build --engine podman`。
+
 ## 不用 Docker（npm）
 
 需要 Node.js 22 或更高版本。
@@ -82,6 +116,42 @@ containereditor serve --lang zh
 ```
 
 然后打开 http://localhost:4173。其他命令见[命令行](#命令行)。
+
+## 从其他电脑访问
+
+默认只能在运行它的电脑上打开。
+
+**SSH 隧道**（无需改设置，通信加密）。在自己的电脑上执行，然后打开 http://localhost:4173：
+
+```bash
+ssh -N -L 4173:localhost:4173 user@server
+```
+
+**IP 会变化的服务器（DHCP）。** `--allow-any-ip` 接受发往任意 IPv4 地址的请求，无需列出地址。把输出网址中的 `SERVER-IP` 换成服务器当前 IP 后打开：
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-any-ip --lang zh
+```
+
+仍然需要令牌。域名若未用 `--allow-host` 列出仍会被拒绝。IP 变化后，请再用带 `?access=…` 的网址访问一次。
+
+**开放到网络。** 把 `192.168.0.10` 换成你将在浏览器中输入的服务器地址或名称。使用 Docker：
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-host 192.168.0.10 --lang zh
+```
+
+使用 npm（需含 `--allow-host` 的版本）：
+
+```bash
+containereditor serve --allow-host 192.168.0.10 --lang zh
+```
+
+- 打开输出中 **从其他电脑访问** 的网址，其中包含访问令牌。
+- 所有请求都需要令牌。若要重启后网址不变，请设置 `CONTAINEREDITOR_ACCESS_TOKEN`（至少 16 个字符）。
+- 构建仅限服务器本机；使用 Docker 时即远程构建关闭。可用 `--allow-remote-build`（配合 `--allow-build`）开启，但持有网址的人即可执行命令。
+- 若使用 `-p 8080:4173`，请把网址中的端口改为 8080。
+- **通信为未加密的 HTTP。** 仅在可信网络中使用，或在前面加 HTTPS 反向代理。
 
 ## 网页编辑器
 
@@ -109,14 +179,28 @@ containereditor serve --lang zh
 - Kubernetes：符合当前位置的键、允许的值、文件中的 ConfigMap、Secret、Service 名称、Dockerfile 中的端口。
 - 在可自由填写的位置（镜像、端口、路径），除非用方向键选择，否则 `Enter` 保留你输入的内容。
 
+## 编辑快捷键
+
+编辑方式与常见代码编辑器一致。按 **F1** 或 **⌨ 快捷键** 按钮可查看 Windows/Linux 和 macOS 的全部按键。
+
+- 输入 `"` `'` `` ` `` `(` `[` `{` 自动补全另一半；选中文本后输入即可包围。
+- `Tab` / `Shift+Tab` 缩进；先按 `Esc` 再按 `Tab` 离开编辑器。
+- `Ctrl/Cmd+/` 注释，`Alt/Option+↑↓` 移动行（加 `Shift` 复制行）。
+- 输入 `RUN dnf install -y tel` 会建议 `telnet`；包名随发行版而定（`apt`、`dnf`、`apk`、`pip`、`npm`）。
+- 侧边表单中输入的值会立即生效。
+- 可在页面顶部选择浅色、深色或跟随系统的主题。
+- 侧栏各部分默认折叠（**此文件中的对象** 除外），用 ▾ 展开，顶部有 **全部展开 / 全部折叠**。
+
 ## Kubernetes YAML
 
 点击网页编辑器顶部的 **Kubernetes**。填写左侧表单，中间的 YAML 随之改变，注释会保留。
 
-- 支持类型：Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim
+- 支持类型：Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Namespace
 - 检查常见错误：匹配不到任何对象的 selector、缺少资源限制、未指定标签的镜像、引用不存在的对象
 - **与 Dockerfile 联动：** `containerPort` 对照 `EXPOSE`，`runAsNonRoot` 对照 `USER`，以及 `command`/`args` 覆盖的内容
 - Secret 值以掩码显示，且不会保存在浏览器中。
+- **按选择处理：** 勾选后编辑器和问题列表只显示所选对象，修改会写回整个文件；**保存所选** 只保存所选。对所选对象：设置命名空间、统一修改标签值（标签、selector、Pod 模板）、统一添加标签。重命名对象时会同步更新引用。
+- 连接列表标记 Deployment ↔ Service ↔ Ingress/Route：`✓` 正常，`!` 不匹配，`?` 文件中没有。
 
 ```bash
 containereditor k8s new Deployment
@@ -164,15 +248,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 - Linux 镜像需要 Linux 引擎，Windows 镜像需要 Windows Docker 守护进程。
 - Windows 守护进程不支持导出到目录。
 - 构建其他 CPU 架构需要 QEMU 模拟。
-- Podman 按与 Docker 相同的方式调用，但未在 CI 中测试。
-
-## 在远程 Linux 服务器上使用
-
-服务器只监听 `127.0.0.1`。先在本机建立隧道，再在服务器上运行 `containereditor serve`。
-
-```bash
-ssh -L 4173:localhost:4173 user@server
-```
+- Podman 在 CI 中以 Linux rootless（amd64、arm64）方式测试。
 
 ## 限制
 

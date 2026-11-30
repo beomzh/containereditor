@@ -57,7 +57,7 @@ export function attachAutocomplete({ textarea, complete, t, indent = false }) {
       const label = document.createElement('code');
       label.textContent = entry.label;
       const detail = document.createElement('span');
-      detail.textContent = t(entry.detail);
+      detail.textContent = t(entry.detail, entry.params);
       row.append(label, detail);
       // mousedown, so the textarea keeps its focus and cursor
       row.addEventListener('mousedown', (e) => { e.preventDefault(); accept(index); });

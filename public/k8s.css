@@ -30,6 +30,8 @@ select { min-width: 0; max-width: 100%; }
 .add > input, .add > select { flex: 1 1 90px; min-width: 0; }
 .add > textarea { flex: 1 1 100%; }
 .add > button { flex: none; }
+/* A kind chooser needs room for its explanation. */
+.add > select:first-of-type:has(option[value="initContainers"]) { flex: 1 1 100%; }
 
 .object { display: block; width: 100%; text-align: left; margin-bottom: 4px; overflow-wrap: anywhere; }
 .object.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -39,3 +41,10 @@ select { min-width: 0; max-width: 100%; }
 .image { margin-bottom: 8px; overflow-wrap: anywhere; }
 .toggle { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; cursor: pointer; }
 .empty button { margin-top: 8px; }
+
+/* choosing which objects an action applies to */
+.docs li { align-items: center; }
+.docs input[type="checkbox"] { flex: none; margin: 0 4px 0 0; }
+.selection { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.selection .every { display: flex; align-items: center; cursor: pointer; }
+#filtered { padding: 4px 10px; background: var(--bg); border-bottom: 1px solid var(--border); font-size: 12px; }

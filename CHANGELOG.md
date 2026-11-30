@@ -4,6 +4,44 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+Compared with 0.3.0: the editor can be opened from another computer. Impact: optional
+
+### Security
+- **New opt-in network exposure**: `--allow-host` requires an access token for every request and keeps builds local unless `--allow-remote-build`. Without it nothing changes.
+
+### Added
+- **Code-editor behaviour**: quote and bracket pairs, indent, comment, move, duplicate and delete lines, and a shortcut window (F1) for Windows/Linux and macOS.
+- **More suggestions**: package names by distribution (`tel` → `telnet`), well-known labels, `root` for `USER`; form fields show every choice.
+- **Choose which objects** to work on (checkboxes): the editor and problem list show only those, actions apply to them, and they can be saved on their own. One **Select all** checkbox checks or clears every object.
+- **Edit objects together**: one namespace, label values changed everywhere, a label added to all. Renaming an object updates references to it.
+- **Connection checks**: objects referred to in another namespace are reported; each link is marked fine, mismatched or missing.
+- **Folding sections** in both side panels, folded at first (except the object list), with expand and collapse all.
+- **Labels and annotations**: add, edit and remove them for objects and Pods, with well-known names.
+- **Secret types**: all built-in types to choose from; missing required keys are reported.
+- **PersistentVolume storage kinds**: nfs, hostPath, local, csi, iscsi and fc.
+- **YAML key names** shown next to form labels (for example `ingressClassName`).
+- **Theme choice**: system, light or dark.
+- **More form options**: CronJob history limits, time zone, suspend and start deadline; Job completions, parallelism, deadline and TTL; update strategy and others. Counts below 0 are reported.
+- **Secret `stringData`**: always offered next to `data`.
+- **Name for the web app starter** (Deployment + Service).
+- **ServiceAccount and Namespace** objects, with `serviceAccountName` and namespace references checked and followed on rename.
+- **PersistentVolume** in the Kubernetes editor, with a link from PersistentVolumeClaim `volumeName`.
+- **Podman**: quick start in four languages, tested rootless in CI together with `build --engine podman`. The editor's `Dockerfile` now names its base image in full.
+- **`serve --allow-any-ip`** for servers whose address changes (DHCP): any IPv4 address, token still required.
+- **`serve --allow-host`** with `CONTAINEREDITOR_ACCESS_TOKEN` for a fixed token, and a README section covering the SSH tunnel and remote access.
+
+### Fixed
+- **The CronJob template** now sets the history limits (3 and 1, the Kubernetes defaults).
+- **Changing a Secret type updates its data**: keys the new type needs are added and old placeholders removed; values you typed are kept.
+- **PersistentVolume storage can be set to "(not set)"**, which removes it.
+- **Annotation values are suggested** with their format (for example `30s` for HAProxy timeouts) and checked.
+- **Add an init container** from the form, and pick its image from the list.
+- **Suggestions fit the object**: `pod-security` is offered only for Namespaces (and left out of shared label edits); annotation keys follow the kind (nginx for Ingress, HAProxy for Route, and so on).
+- **Choice lists name their field**, so key and value suggestions are not confused.
+- **Choice lists no longer reopen** after a value is picked.
+- **The object description card** above the form was removed.
+- **Side forms apply while you type**; before, a value took effect only after leaving the field.
+
 ## [0.3.0] - 2026-11-30
 
 Compared with 0.2.0: renamed to containereditor, Kubernetes YAML editing, suggestions while typing, and running with Docker alone. Impact: optional

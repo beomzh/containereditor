@@ -1,12 +1,13 @@
 // Completion candidates for Kubernetes YAML at a cursor position. Works on half-written text,
 // so the context comes from indentation rather than a YAML parser.
 
-import { KINDS } from './k8s.js';
+import { KINDS, SECRET_TYPES } from './k8s.js';
+import { ANNOTATIONS, ANNOTATION_KEYS, annotationFits, labelFits } from './annotations.js';
 import { COMMON_IMAGES } from './complete-dockerfile.js';
 
 const API_VERSIONS = {
   Deployment: 'apps/v1', StatefulSet: 'apps/v1', Job: 'batch/v1', CronJob: 'batch/v1', Service: 'v1',
-  ConfigMap: 'v1', Secret: 'v1', Ingress: 'networking.k8s.io/v1', Route: 'route.openshift.io/v1', PersistentVolumeClaim: 'v1',
+  ConfigMap: 'v1', Secret: 'v1', Ingress: 'networking.k8s.io/v1', Route: 'route.openshift.io/v1', PersistentVolumeClaim: 'v1', PersistentVolume: 'v1', ServiceAccount: 'v1', Namespace: 'v1',
 };
 
 // Schema helpers: o = object, list = list of objects, v = value with choices.
@@ -18,7 +19,16 @@ const ref = (kind) => ({ ref: kind });
 const bool = v('true', 'false');
 const leaf = {};
 
-const metadata = o({ name: leaf, namespace: leaf, labels: o({ 'app.kubernetes.io/name': leaf }), annotations: o({}) });
+// Labels recommended by Kubernetes, plus the ones OpenShift consoles use.
+const labels = o({
+  'app.kubernetes.io/name': leaf, 'app.kubernetes.io/instance': leaf, 'app.kubernetes.io/version': leaf,
+  'app.kubernetes.io/component': x('frontend', 'backend', 'database', 'cache'), 'app.kubernetes.io/part-of': leaf,
+  'app.kubernetes.io/managed-by': x('Helm', 'Kustomize'), app: leaf, 'app.openshift.io/runtime': x('java', 'nodejs', 'python', 'golang', 'nginx'),
+  environment: x('dev', 'staging', 'prod'), tier: x('frontend', 'backend'),
+  'pod-security.kubernetes.io/enforce': v('privileged', 'baseline', 'restricted'),
+});
+const annotations = o(Object.fromEntries(ANNOTATION_KEYS.map((key) => [key, ANNOTATIONS[key].values ? x(...ANNOTATIONS[key].values.map((v) => JSON.stringify(v))) : leaf])));
+const metadata = o({ name: leaf, namespace: leaf, labels, annotations });
 const keyRef = (kind) => o({ name: ref(kind), key: leaf });
 const resource = o({ cpu: x('100m', '250m', '500m', '1'), memory: x('128Mi', '256Mi', '512Mi', '1Gi') });
 const probe = o({
@@ -43,25 +53,40 @@ const container = list({
 const podSpec = (restart) => o({
   containers: container, initContainers: container,
   volumes: list({ name: leaf, configMap: o({ name: ref('ConfigMap') }), secret: o({ secretName: ref('Secret') }), emptyDir: o({}), persistentVolumeClaim: o({ claimName: ref('PersistentVolumeClaim') }) }),
-  restartPolicy: v(...restart), serviceAccountName: leaf, nodeSelector: o({}), imagePullSecrets: list({ name: ref('Secret') }),
+  restartPolicy: v(...restart), serviceAccountName: ref('ServiceAccount'), nodeSelector: o({}), imagePullSecrets: list({ name: ref('Secret') }),
   securityContext: o({ runAsNonRoot: bool, runAsUser: x('1000', '10001'), fsGroup: x('1000') }),
 });
 const podTemplate = (restart) => o({ metadata, spec: podSpec(restart) });
-const selector = o({ matchLabels: o({ 'app.kubernetes.io/name': leaf }) });
+const selector = o({ matchLabels: labels });
 const claimSpec = { accessModes: v('ReadWriteOnce', 'ReadOnlyMany', 'ReadWriteMany', 'ReadWriteOncePod'), resources: o({ requests: o({ storage: x('1Gi', '10Gi', '50Gi') }) }), storageClassName: leaf };
-const jobSpec = { template: podTemplate(['Never', 'OnFailure']), backoffLimit: x('0', '3', '6'), completions: x('1'), parallelism: x('1') };
+const jobSpec = {
+  template: podTemplate(['Never', 'OnFailure']), backoffLimit: x('0', '3', '6'), completions: x('1'), parallelism: x('1'),
+  activeDeadlineSeconds: x('600', '3600'), ttlSecondsAfterFinished: x('300', '86400'),
+};
 
 const SPECS = {
   Deployment: { spec: o({ replicas: x('1', '2', '3'), selector, template: podTemplate(['Always']), strategy: o({ type: v('RollingUpdate', 'Recreate') }) }) },
   StatefulSet: { spec: o({ replicas: x('1', '3'), serviceName: ref('Service'), selector, template: podTemplate(['Always']), volumeClaimTemplates: list({ metadata, spec: o(claimSpec) }) }) },
   Job: { spec: o(jobSpec) },
-  CronJob: { spec: o({ schedule: x('"0 3 * * *"', '"*/5 * * * *"', '"@daily"'), concurrencyPolicy: v('Allow', 'Forbid', 'Replace'), successfulJobsHistoryLimit: x('3'), failedJobsHistoryLimit: x('1'), jobTemplate: o({ spec: o(jobSpec) }) }) },
-  Service: { spec: o({ type: v('ClusterIP', 'NodePort', 'LoadBalancer', 'ExternalName'), selector: o({ 'app.kubernetes.io/name': leaf }), ports: list({ name: x('http', 'https'), port: x('80', '443'), targetPort: { port: true }, protocol: v('TCP', 'UDP'), nodePort: x('30080') }), clusterIP: x('None') }) },
+  CronJob: { spec: o({ schedule: x('"0 3 * * *"', '"*/5 * * * *"', '"@daily"'), concurrencyPolicy: v('Allow', 'Forbid', 'Replace'), successfulJobsHistoryLimit: x('3'), failedJobsHistoryLimit: x('1'), startingDeadlineSeconds: x('60', '300'), suspend: bool, timeZone: x('Asia/Seoul', 'Etc/UTC'), jobTemplate: o({ spec: o(jobSpec) }) }) },
+  Service: { spec: o({ type: v('ClusterIP', 'NodePort', 'LoadBalancer', 'ExternalName'), selector: labels, ports: list({ name: x('http', 'https'), port: x('80', '443'), targetPort: { port: true }, protocol: v('TCP', 'UDP'), nodePort: x('30080') }), clusterIP: x('None') }) },
   ConfigMap: { data: o({}), immutable: bool },
-  Secret: { type: v('Opaque', 'kubernetes.io/tls', 'kubernetes.io/dockerconfigjson', 'kubernetes.io/basic-auth'), data: o({}), stringData: o({}), immutable: bool },
-  Ingress: { spec: o({ ingressClassName: x('nginx', 'traefik'), tls: list({ hosts: leaf, secretName: ref('Secret') }), rules: list({ host: x('app.example.com'), http: o({ paths: list({ path: x('/', '/api'), pathType: v('Prefix', 'Exact', 'ImplementationSpecific'), backend: o({ service: o({ name: ref('Service'), port: o({ number: x('80', '8080'), name: x('http') }) }) }) }) }) }) }) },
+  Secret: { type: v(...Object.keys(SECRET_TYPES)), data: o({}), stringData: o({}), immutable: bool },
+  Ingress: { spec: o({ ingressClassName: x('nginx', 'openshift-default', 'traefik', 'haproxy', 'alb'), tls: list({ hosts: leaf, secretName: ref('Secret') }), rules: list({ host: x('app.example.com'), http: o({ paths: list({ path: x('/', '/api'), pathType: v('Prefix', 'Exact', 'ImplementationSpecific'), backend: o({ service: o({ name: ref('Service'), port: o({ number: x('80', '8080'), name: x('http') }) }) }) }) }) }) }) },
   Route: { spec: o({ host: x('app.apps.example.com'), path: x('/'), to: o({ kind: v('Service'), name: ref('Service'), weight: x('100') }), port: o({ targetPort: { port: true } }), tls: o({ termination: v('edge', 'passthrough', 'reencrypt'), insecureEdgeTerminationPolicy: v('Redirect', 'Allow', 'None') }) }) },
-  PersistentVolumeClaim: { spec: o(claimSpec) },
+  PersistentVolumeClaim: { spec: o({ ...claimSpec, volumeName: ref('PersistentVolume') }) },
+  ServiceAccount: { automountServiceAccountToken: bool, imagePullSecrets: list({ name: ref('Secret') }) },
+  Namespace: {},
+  PersistentVolume: {
+    spec: o({
+      capacity: o({ storage: x('1Gi', '10Gi', '100Gi') }), accessModes: claimSpec.accessModes, persistentVolumeReclaimPolicy: v('Retain', 'Delete', 'Recycle'),
+      storageClassName: leaf, mountOptions: leaf, nfs: o({ server: leaf, path: x('/exports'), readOnly: bool }),
+      hostPath: o({ path: x('/data'), type: v('DirectoryOrCreate', 'Directory', 'File') }), local: o({ path: x('/mnt/disks') }),
+      csi: o({ driver: leaf, volumeHandle: leaf, fsType: x('ext4', 'xfs') }), volumeMode: v('Filesystem', 'Block'),
+      iscsi: o({ targetPortal: leaf, iqn: leaf, lun: x('0'), fsType: x('ext4', 'xfs') }), fc: o({ targetWWNs: leaf, lun: x('0'), fsType: x('ext4', 'xfs') }),
+      nodeAffinity: o({}),
+    }),
+  },
 };
 
 const root = (kind) => ({ apiVersion: { values: API_VERSIONS[kind] ? [API_VERSIONS[kind]] : [...new Set(Object.values(API_VERSIONS))] }, kind: v(...KINDS), metadata, ...(SPECS[kind] ?? {}) });
@@ -160,7 +185,7 @@ const item = (label, detail, insert = label) => ({ label, insert, detail });
 /**
  * @param {{expose?: string[]}|null} image  facts from the linked Dockerfile
  */
-export function completeK8s(text, cursor, { image = null } = {}) {
+export function completeK8s(text, cursor, { image = null, file = null } = {}) {
   const before = text.slice(0, cursor);
   const lines = text.split('\n');
   const index = before.split('\n').length - 1;
@@ -188,7 +213,8 @@ export function completeK8s(text, cursor, { image = null } = {}) {
     const node = lookup(kind, path)?.children?.[key];
     if (!node) return { from, items: [] };
     if (node.values) return done(node.values.map((value) => item(value, key === 'kind' ? 'c.k.kind' : 'c.v.value')));
-    if (node.ref) return done((objectNames(text)[node.ref] ?? []).map((n) => item(n, 'c.v.inFile')));
+    // `file` is the whole file when the editor shows only part of it.
+    if (node.ref) return done((objectNames(file ?? text)[node.ref] ?? []).map((n) => item(n, 'c.v.inFile')));
     if (node.port) {
       const exposed = (image?.expose ?? []).map((p) => item(p.split('/')[0], 'c.v.fromDockerfile'));
       const seen = new Set(exposed.map((i) => i.label));
@@ -214,13 +240,19 @@ export function completeK8s(text, cursor, { image = null } = {}) {
   const needsDash = node.list && !startsItem && !previousIsSameItem(lines, start, index, column);
   const used = siblings(lines, start, end, index, column, startsItem);
   const childIndent = ' '.repeat(column + (needsDash ? 2 : 0) + 2);
+  // Annotations and labels are limited to the ones that mean something on this object.
+  const section = path.at(-1);
+  const owner = path.includes('template') ? 'Deployment' : kind;
+  const meant = (key) => (section === 'annotations' ? annotationFits(key, owner)
+    : ['labels', 'matchLabels', 'selector'].includes(section) ? labelFits(key, owner) : true);
   const items = Object.entries(node.children)
-    .filter(([key]) => !used.has(key))
+    .filter(([key]) => !used.has(key) && meant(key))
     .map(([key, child]) => {
       const dash = needsDash ? '- ' : '';
       let insert = `${dash}${key}: $0`;
       if (child.children) insert = child.list ? `${dash}${key}:\n${childIndent}- $0` : `${dash}${key}:\n${childIndent}$0`;
-      return item(key, `c.k.${key}`, insert);
+      // Annotation names are too many to describe one by one.
+      return item(key, ANNOTATION_KEYS.includes(key) ? 'c.annotationKey' : `c.k.${key}`, insert);
     });
   return done(items);
 }

@@ -1,7 +1,10 @@
-import { createK8s, KINDS } from './core/k8s.js';
+import { createK8s, KINDS, LABEL_NAMES } from './core/k8s.js';
+import { ANNOTATIONS, annotationKeysFor, labelFits, isKindSpecificLabel } from './core/annotations.js';
 import { completeK8s } from './core/complete-k8s.js';
+import { makeView, mergeView, splitDocuments } from './core/docview.js';
 import { COMMON_IMAGES } from './core/complete-dockerfile.js';
 import { attachAutocomplete } from './autocomplete.js';
+import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons, closeChoices } from './editing.js';
 import { K8S_MESSAGES } from './core/k8s-i18n.js';
 import { K8S_UI_MESSAGES } from './k8s-ui-i18n.js';
 import { simulate } from './core/simulator.js';
@@ -20,6 +23,11 @@ const SECRET_KIND = /(^|[\s{,-])["']?kind["']?\s*:\s*(!!str\s+)?["']?Secret(List
 
 let lang = 'en';
 let k8s = null;
+
+// The whole file. The textarea shows all of it, or only the checked objects.
+let fullText = '';
+let view = null; // line translation while only some objects are shown
+const excluded = new Set(); // unchecked objects: hidden, and left out of shared actions
 
 function t(key, params = {}) {
   const entry = K8S_UI_MESSAGES[key] ?? K8S_MESSAGES[key];
@@ -86,10 +94,35 @@ function remember(previous) {
   state.future = [];
 }
 
+// Which segments the editor shows; null means the whole file.
+function visibleIndexes() {
+  if (!excluded.size) return null;
+  const shown = splitDocuments(fullText).map((_, i) => i).filter((i) => !excluded.has(i));
+  // Nothing checked would leave an empty editor, so everything is shown then.
+  return shown.length ? shown : null;
+}
+
+function showText() {
+  const visible = visibleIndexes();
+  view = visible ? makeView(fullText, visible) : null;
+  const text = view ? view.text : fullText;
+  if (source.value !== text) source.value = text;
+}
+
+function setFull(text) {
+  fullText = text;
+  showText();
+}
+
+// Line numbers of the file and of the editor differ while some objects are hidden.
+const toViewLine = (line) => (view ? view.toView(line) : line);
+const toFullLine = (line) => (view ? view.toFull(line) ?? 1 : line);
+
 function setText(text) {
-  if (text === source.value) return;
-  remember(source.value);
-  source.value = text;
+  typing.control = null; // an edit from elsewhere rebuilds the form
+  if (text === fullText) return;
+  remember(fullText);
+  setFull(text);
   lastSaved = text;
   typingAt = 0;
   refresh();
@@ -98,7 +131,7 @@ function setText(text) {
 // Edits from the panels; show why when one fails. Returns false on failure.
 function edit(fn) {
   try {
-    setText(fn(source.value));
+    setText(fn(fullText));
     return true;
   } catch (e) {
     console.warn('[EDIT] failed:', e.key ?? e.message);
@@ -109,11 +142,31 @@ function edit(fn) {
   }
 }
 
+// Form values apply while they are typed, one undo step per field.
+const typing = { control: null, recorded: null };
+function liveEdit(fn) {
+  let next;
+  try {
+    next = fn(fullText);
+  } catch (e) {
+    console.debug('[EDIT] not applied yet:', e.key ?? e.message);
+    return;
+  }
+  if (next === fullText) return;
+  if (typing.recorded !== typing.control) remember(fullText);
+  typing.recorded = typing.control;
+  setFull(next);
+  lastSaved = next;
+  typingAt = 0;
+  refresh();
+}
+
 function step(from, to) {
+  typing.control = null;
   if (!from.length) return;
-  to.push(source.value);
-  source.value = from.pop();
-  lastSaved = source.value;
+  to.push(fullText);
+  setFull(from.pop());
+  lastSaved = fullText;
   typingAt = 0;
   refresh();
 }
@@ -158,7 +211,7 @@ function imageDiagnostics() {
 }
 
 function analyze() {
-  const text = source.value;
+  const text = fullText;
   const parsed = safe('parse', () => k8s.parse(text), { docs: [], errors: [] });
   state.docs = parsed.docs;
   state.errors = parsed.errors;
@@ -172,13 +225,13 @@ function analyze() {
 
 // ---------- autosave ----------
 function autosave() {
-  const secret = SECRET_KIND.test(source.value) || state.docs.some((d) => d.kind === 'Secret');
+  const secret = SECRET_KIND.test(fullText) || state.docs.some((d) => d.kind === 'Secret');
   if (secret && !state.secret) toast(t('k8s.ui.secretNotSaved'));
   state.secret = secret;
   $('notice').hidden = !secret;
   try {
     if (secret) localStorage.removeItem(STORE);
-    else localStorage.setItem(STORE, JSON.stringify({ text: source.value, name: $('filename').value }));
+    else localStorage.setItem(STORE, JSON.stringify({ text: fullText, name: $('filename').value }));
   } catch (e) {
     console.warn('[STORE] autosave failed:', e.message);
   }
@@ -187,6 +240,8 @@ function autosave() {
 function refresh() {
   if (!k8s) return;
   analyze();
+  // The form follows what is shown.
+  if (view && excluded.has(state.selected)) state.selected = visibleIndexes()?.[0] ?? state.selected;
   autosave();
   renderEditor();
   renderDiagnostics();
@@ -228,7 +283,8 @@ function renderEditor() {
   const lines = source.value.split('\n');
   const severity = {};
   for (const d of state.diagnostics) {
-    if (d.severity === 'error' || (d.severity === 'warning' && severity[d.line] !== 'error')) severity[d.line] = d.severity;
+    const line = toViewLine(d.line);
+    if (d.severity === 'error' || (d.severity === 'warning' && severity[line] !== 'error')) severity[line] = d.severity;
   }
   // The extra lines keep scroll positions aligned with the textarea.
   $('gutter').replaceChildren(...lines.map((_, i) => h('span', { class: severity[i + 1] }, String(i + 1))), h('span', {}, ' '), h('span', {}, ' '));
@@ -241,7 +297,9 @@ function scrollToLine(line) {
   syncScroll();
 }
 
-function goToLine(line) {
+function goToLine(fullLine) {
+  const line = toViewLine(fullLine);
+  if (line === null) return; // the object is hidden
   const lines = source.value.split('\n');
   const start = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0);
   source.focus();
@@ -251,28 +309,46 @@ function goToLine(line) {
 
 function select(index, { scroll = true } = {}) {
   if (!state.docs.some((d) => d.index === index)) return;
+  typing.control = null;
   state.selected = index;
   const doc = state.docs.find((d) => d.index === index);
-  if (scroll) scrollToLine(doc.line);
+  if (scroll && toViewLine(doc.line) !== null) scrollToLine(toViewLine(doc.line));
   renderSide();
   scheduleLeft();
 }
 
 // The form follows the cursor in the editor.
 function followCursor() {
-  const line = source.value.slice(0, source.selectionStart).split('\n').length;
+  const line = toFullLine(source.value.slice(0, source.selectionStart).split('\n').length);
   const doc = state.docs.filter((d) => d.line <= line).at(-1) ?? state.docs[0];
   if (doc && doc.index !== state.selected) select(doc.index, { scroll: false });
 }
 
+// While objects are unchecked, only the checked ones are listed (with the editor's line numbers).
+function renderFilterNotice() {
+  let bar = $('filtered');
+  if (!bar) {
+    bar = h('div', { id: 'filtered', role: 'status' });
+    $('editor').before(bar);
+  }
+  const visible = view ? visibleIndexes() : null;
+  bar.hidden = !visible;
+  if (visible) {
+    bar.replaceChildren(t('k8s.ui.showingSome', { count: visible.length, total: state.docs.length }), ' ',
+      h('button', { type: 'button', class: 'link', onclick: () => setExcluded([]) }, t('k8s.ui.showAll')));
+  }
+}
+
 function renderDiagnostics() {
-  const count = (s) => state.diagnostics.filter((d) => d.severity === s).length;
+  renderFilterNotice();
+  const shown = state.diagnostics.filter((d) => toViewLine(d.line) !== null);
+  const count = (s) => shown.filter((d) => d.severity === s).length;
   const errors = count('error');
   $('summary').replaceChildren(
     h('span', { class: errors ? 'text-error' : 'text-ok' }, errors ? t('ui.errors', { n: errors }) : t('ui.noErrors')),
     ` · ${t('ui.counts', { w: count('warning'), i: count('info') })}`,
   );
-  $('diagnostics').replaceChildren(...state.diagnostics.map((d) => h('li', {},
+  $('diagnostics').replaceChildren(...shown.map((d) => h('li', {},
     h('button', {
       class: d.severity,
       onclick: () => {
@@ -281,7 +357,7 @@ function renderDiagnostics() {
       },
     },
     h('span', { class: 'tag' }, t(`ui.${d.severity}`)),
-    h('span', { class: 'muted' }, t('ui.line', { line: d.line })),
+    h('span', { class: 'muted' }, t('ui.line', { line: toViewLine(d.line) })),
     h('span', {}, d.message)))));
 }
 
@@ -306,26 +382,102 @@ const docTitle = (d) => `${d.kind || t('k8s.ui.unknownKind')} ${docName(d)}`;
 
 function addKind(kind, name) {
   const options = name ? { name } : {};
-  const empty = !source.value.trim();
+  const empty = !fullText.trim();
   const ok = edit((text) => (empty ? k8s.template(kind, options) : k8s.addDocument(text, kind, options)));
   if (!ok) return;
   select(state.docs.at(-1)?.index ?? 0);
   toast(t('k8s.ui.added', { kind }));
 }
 
-const starter = () => k8s.addDocument(k8s.template('Deployment', { name: 'my-app' }), 'Service', { name: 'my-app' });
+const starter = (name = 'my-app') => k8s.addDocument(k8s.template('Deployment', { name }), 'Service', { name });
+let starterName = 'my-app';
+
+function starterForm() {
+  const name = h('input', { class: 'mono', value: starterName, placeholder: t('k8s.ui.appName'), 'aria-label': t('k8s.ui.appName'), oninput: () => { starterName = name.value; } });
+  name.dataset.key = 'starter-name';
+  return h('form', {
+    onsubmit: (e) => {
+      e.preventDefault();
+      edit(() => starter(name.value.trim() || 'my-app'));
+    },
+  },
+  h('div', { class: 'muted' }, t('k8s.ui.appName')),
+  h('div', { class: 'row' }, name),
+  h('button', { type: 'submit', class: 'primary' }, t('k8s.ui.starter')));
+}
 
 const kindOptions = () => KINDS.map((kind) => h('option', { value: kind }, `${kind} · ${t(`k8s.ui.short.${kind}`)}`));
 
 let addKindChoice = 'Service';
 let addNameDraft = '';
 
+// Which objects are shown and acted on. Unchecked ones are remembered, so new objects are included.
+let knownCount = 0;
+const selectedIndexes = () => state.docs.map((d) => d.index).filter((i) => !excluded.has(i));
+
+function forgetSelectionIfShrunk() {
+  // Indexes move when documents disappear, so start over rather than act on the wrong ones.
+  if (state.docs.length < knownCount && excluded.size) {
+    excluded.clear();
+    showText();
+  }
+  knownCount = state.docs.length;
+}
+
+function setExcluded(indexes) {
+  excluded.clear();
+  for (const i of indexes) excluded.add(i);
+  showText();
+  leftSignature = '';
+  refresh();
+}
+
+function saveSelected() {
+  const chosen = selectedIndexes();
+  if (!chosen.length) { toast(t('k8s.ui.nothingSelected')); return; }
+  try {
+    const text = k8s.extract(fullText, chosen);
+    const name = ($('filename').value || 'k8s.yaml').replace(/(\.ya?ml)?$/i, '-selected.yaml');
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/yaml' }));
+    h('a', { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    console.warn('[EXPORT] failed:', e.key ?? e.message);
+    toast(errorText(e));
+  }
+}
+
+function selectionControls() {
+  const all = state.docs.map((d) => d.index);
+  const button = (key, run) => h('button', { type: 'button', class: 'link', onclick: run }, t(key));
+  // One checkbox for both: it checks everything, or clears everything when all are checked.
+  const chosen = selectedIndexes().length;
+  const every = h('input', { type: 'checkbox', checked: chosen === all.length, onchange: () => setExcluded(every.checked ? [] : all) });
+  every.indeterminate = chosen > 0 && chosen < all.length;
+  every.dataset.key = 'include-all';
+  return h('div', { class: 'selection' },
+    h('label', { class: 'every' }, every, t('k8s.ui.selectAll')),
+    button('k8s.ui.selectOnly', () => setExcluded(all.filter((i) => i !== state.selected))),
+    button('k8s.ui.saveSelected', saveSelected));
+}
+
 function documentsCard() {
   const items = state.docs.map((d) => {
     const mine = state.diagnostics.filter((x) => x.doc === d.index);
     const errors = mine.filter((x) => x.severity === 'error').length;
     const warnings = mine.filter((x) => x.severity === 'warning').length;
+    const check = h('input', {
+      type: 'checkbox', checked: !excluded.has(d.index), 'aria-label': t('k8s.ui.include', { name: docTitle(d) }), title: t('k8s.ui.include', { name: docTitle(d) }),
+      onchange: () => {
+        const next = new Set(excluded);
+        if (check.checked) next.delete(d.index);
+        else next.add(d.index);
+        setExcluded(next);
+      },
+    });
+    check.dataset.key = `include-${d.index}`;
     return h('li', {},
+      d.kind && state.docs.length > 1 ? check : null,
       h('button', { class: 'doc', 'aria-current': String(d.index === state.selected), onclick: () => select(d.index) },
         h('span', { class: 'badge' }, d.kind || t('k8s.ui.unknownKind')),
         h('span', { class: 'name' }, docName(d)),
@@ -350,7 +502,8 @@ function documentsCard() {
     h('h2', {}, t('k8s.ui.objects')),
     items.length ? h('ul', { class: 'docs' }, items) : h('div', { class: 'empty' },
       h('div', { class: 'muted' }, t('k8s.ui.noObjects')),
-      h('button', { class: 'primary', onclick: () => edit(starter) }, t('k8s.ui.starter'))),
+      starterForm()),
+    state.docs.length > 1 ? selectionControls() : null,
     h('form', {
       onsubmit: (e) => {
         e.preventDefault();
@@ -363,6 +516,13 @@ function documentsCard() {
     h('div', { class: 'row' }, name, h('button', { type: 'submit' }, t('k8s.ui.addObject')))));
 }
 
+const INGRESS_CLASSES = ['nginx', 'openshift-default', 'traefik', 'haproxy', 'alb'];
+
+// Diagnostics that mean two objects do not fit together.
+const CONNECTION_CODES = ['namespace-mismatch', 'backend-port', 'selector-no-match', 'target-port', 'missing-key', 'selector-mismatch'];
+
+const namesInFile = (kind) => state.docs.filter((d) => d.kind === kind && d.name).map((d) => d.name);
+
 function optionList(options) {
   return options.map((o) => (typeof o === 'object' && o !== null ? { value: String(o.value), label: o.label ?? String(o.value) } : { value: String(o), label: String(o) }));
 }
@@ -372,9 +532,19 @@ function commit(doc, field, raw) {
   if (rendering) return;
   edit((text) => {
     if (raw === '' && (field.type === 'number' || field.type === 'select')) return k8s.removeAt(text, doc, field.path);
+    // Renaming also updates the objects that refer to this one.
+    if (field.path.join('.') === 'metadata.name' && raw.trim()) return k8s.renameObject(text, doc, raw.trim());
     const value = field.type === 'number' && Number.isFinite(Number(raw)) && raw.trim() !== '' ? Number(raw) : raw;
     return k8s.setValue(text, doc, field.path, value);
   });
+}
+
+// The YAML key beside the label, unless the label already is that word.
+function yamlKey(field, name) {
+  if (!field.labelKey) return null;
+  const key = String(field.path.findLast((p) => typeof p === 'string'));
+  const plain = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
+  return plain(name) === plain(key) || (key === 'image' && /image|이미지|镜像|イメージ/i.test(name)) ? null : h('code', { class: 'yaml-key' }, key);
 }
 
 function fieldRow(doc, field, id) {
@@ -395,13 +565,29 @@ function fieldRow(doc, field, id) {
     control = h('textarea', { id, class: `mono${hidden ? ' masked' : ''}`, spellcheck: 'false', rows: Math.min(8, value.split('\n').length + 1) });
     control.value = value;
   } else {
-    control = h('input', { id, class: 'mono', type: hidden ? 'password' : 'text', value, spellcheck: 'false', autocomplete: 'off', inputMode: field.type === 'number' ? 'numeric' : 'text', list: field.path.at(-1) === 'image' ? 'dl-images' : undefined });
+    control = h('input', { id, class: 'mono', type: hidden ? 'password' : 'text', value, spellcheck: 'false', autocomplete: 'off', inputMode: field.type === 'number' ? 'numeric' : 'text' });
   }
   control.dataset.key = key;
   control.addEventListener('change', () => commit(doc, field, field.type === 'boolean' ? control.checked : control.value));
+  if (control.type !== 'checkbox' && control.tagName !== 'SELECT' && field.path.join('.') !== 'metadata.name') {
+    if (field.path.at(-1) === 'image') attachChoices(control, COMMON_IMAGES.filter((i) => i !== 'scratch'));
+    if (field.path.at(-1) === 'ingressClassName') attachChoices(control, INGRESS_CLASSES);
+    if (field.path.at(-1) === 'serviceAccountName') attachChoices(control, () => ['default', ...namesInFile('ServiceAccount')]);
+    if (field.path.at(-1) === 'namespace') attachChoices(control, () => namesInFile('Namespace'));
+    if (field.path.at(-2) === 'annotations') attachChoices(control, ANNOTATIONS[field.path.at(-1)]?.values ?? []);
+    liveInput(control, (raw) => {
+      // A half-typed number waits until it is one.
+      if (field.type === 'number' && !/^\d+$/.test(raw)) return;
+      liveEdit((text) => k8s.setValue(text, doc, field.path, field.type === 'number' ? Number(raw) : raw));
+    }, typing, () => { leftSignature = ''; scheduleLeft(); });
+  }
 
+  // Known annotations say which form their value takes.
+  const rule = field.path.at(-2) === 'annotations' ? ANNOTATIONS[field.path.at(-1)] : null;
   return h('div', { class: 'field' },
-    h('label', { htmlFor: id, title: field.path.join('.') }, name),
+    // The real YAML key is shown next to the friendly name.
+    h('label', { htmlFor: id, title: field.path.join('.') }, name,
+      yamlKey(field, name)),
     h('div', { class: 'control' },
       control,
       field.secret ? h('button', {
@@ -419,7 +605,8 @@ function fieldRow(doc, field, id) {
         title: t('k8s.ui.removeField', { name }),
         'aria-label': t('k8s.ui.removeField', { name }),
         onclick: () => edit((text) => k8s.removeAt(text, doc, field.path)),
-      }, '×') : null));
+      }, '×') : null),
+    rule?.hint ? h('div', { class: 'muted' }, t(rule.hint)) : null);
 }
 
 function addForm(doc, kind, group) {
@@ -432,17 +619,37 @@ function addForm(doc, kind, group) {
     let control;
     if (input.type === 'select' || input.type === 'boolean') {
       const options = optionList(input.options ?? (input.type === 'boolean' ? ['false', 'true'] : []));
-      control = h('select', { 'aria-label': label, title: label }, options.map((o) => h('option', { value: o.value }, o.label)));
+      control = h('select', { 'aria-label': label, title: label }, options.map((o, n) => h('option', { value: o.value }, input.options?.[n]?.labelKey ? t(input.options[n].labelKey) : o.label)));
     } else if (input.type === 'text') {
       control = h('textarea', { class: `mono${secret ? ' masked' : ''}`, placeholder: label, 'aria-label': label, spellcheck: 'false' });
     } else {
       control = h('input', { class: 'mono', type: secret ? 'password' : 'text', placeholder: label, 'aria-label': label, autocomplete: 'off', spellcheck: 'false', inputMode: input.type === 'number' ? 'numeric' : 'text' });
     }
+    const target = String(add.path.at(-1));
+    if (input.name === 'key' && control.tagName === 'INPUT') {
+      // Pod templates take what a workload takes.
+      const owner = add.path.includes('template') ? 'Deployment' : kind;
+      if (target === 'annotations') attachChoices(control, annotationKeysFor(owner));
+      if (['labels', 'selector', 'matchLabels'].includes(target)) attachChoices(control, LABEL_NAMES.filter((name) => labelFits(name, owner)));
+    }
+    if (input.name === 'image') attachChoices(control, COMMON_IMAGES.filter((i) => i !== 'scratch'));
     if (drafts.has(key)) control.value = drafts.get(key);
     control.dataset.key = key;
     control.addEventListener('input', () => drafts.set(key, control.value));
     return { name: input.name, key, control };
   });
+
+  // For annotations the value choices and the expected format follow the chosen key.
+  let hint = null;
+  if (String(add.path.at(-1)) === 'annotations') {
+    const [keyInput, valueInput] = controls.map((c) => c.control);
+    const rule = () => (Object.hasOwn(ANNOTATIONS, keyInput.value) ? ANNOTATIONS[keyInput.value] : null);
+    hint = h('div', { class: 'muted' });
+    const show = () => { hint.textContent = rule()?.hint ? t(rule().hint) : ''; };
+    for (const type of ['input', 'change', 'blur']) keyInput.addEventListener(type, show);
+    attachChoices(valueInput, () => rule()?.values ?? []);
+    show();
+  }
 
   return h('form', {
     class: 'add',
@@ -457,19 +664,79 @@ function addForm(doc, kind, group) {
   },
   h('div', { class: 'title' }, title),
   controls.map((c) => c.control),
+  hint,
   h('button', { type: 'submit' }, t('ui.add')));
+}
+
+// Namespace and labels shared by several objects, changed in one go.
+const sharedDraft = {};
+
+function sharedCard() {
+  if (state.docs.length < 2) return null;
+  const chosen = selectedIndexes();
+  const info = safe('shared', () => k8s.shared(fullText, chosen), null);
+  if (!info) return null;
+  const apply = (fn) => {
+    if (!chosen.length) { toast(t('k8s.ui.nothingSelected')); return; }
+    const before = fullText;
+    if (edit(fn)) toast(t(fullText === before ? 'k8s.ui.nothingToApply' : 'k8s.ui.applied'));
+  };
+  const input = (key, value, placeholder) => {
+    const el = h('input', { class: 'mono', value: sharedDraft[key] ?? value, placeholder, 'aria-label': placeholder, spellcheck: 'false' });
+    el.dataset.key = `shared-${key}`;
+    el.addEventListener('input', () => { sharedDraft[key] = el.value; });
+    return el;
+  };
+  const form = (title, controls, run) => h('form', {
+    class: 'add',
+    onsubmit: (e) => { e.preventDefault(); run(); },
+  }, h('div', { class: 'title' }, title), controls, h('button', { type: 'submit' }, t('k8s.ui.apply')));
+
+  const same = info.namespaces.length === 1;
+  const mixed = same ? '' : t('k8s.ui.sharedMixed', { values: info.namespaces.map((n) => n || t('k8s.ui.sharedNone')).join(', ') });
+  const namespace = input('namespace', same ? info.namespaces[0] : '', mixed || 'namespace');
+  const parts = [form(t('k8s.ui.sharedNamespace'), [namespace, mixed ? h('div', { class: 'muted' }, mixed) : null], () => {
+    delete sharedDraft.namespace;
+    apply((text) => k8s.setNamespaceAll(text, namespace.value.trim(), chosen));
+  })];
+
+  if (info.labels.length) {
+    const choices = info.labels.flatMap(({ key, values }) => values.map((value) => ({ key, value })));
+    const which = h('select', { class: 'mono', 'aria-label': t('k8s.ui.sharedRename') },
+      choices.map((c, i) => h('option', { value: String(i) }, `${c.key}: ${c.value}`)));
+    const next = input('newValue', '', t('k8s.ui.sharedNewValue'));
+    parts.push(form(t('k8s.ui.sharedRename'), [which, next], () => {
+      const picked = choices[Number(which.value)];
+      if (!next.value.trim()) { toast(t('ui.enterValue')); return; }
+      delete sharedDraft.newValue;
+      apply((text) => k8s.renameLabelAll(text, picked.key, picked.value, next.value.trim(), selectedIndexes()));
+    }));
+  }
+
+  const key = input('labelKey', '', t('k8s.field.key'));
+  const value = input('labelValue', '', t('k8s.field.value'));
+  attachChoices(key, LABEL_NAMES.filter((name) => !isKindSpecificLabel(name)));
+  parts.push(form(t('k8s.ui.sharedAddLabel'), [key, value], () => {
+    if (!key.value.trim() || !value.value.trim()) { toast(t('ui.enterValue')); return; }
+    delete sharedDraft.labelKey;
+    delete sharedDraft.labelValue;
+    apply((text) => k8s.addLabelAll(text, key.value.trim(), value.value.trim(), chosen));
+  }));
+
+  return collapsible(h('div', { class: 'card' }, h('h2', {}, t('k8s.ui.shared')),
+    h('div', { class: 'muted' }, t('k8s.ui.selected', { count: chosen.length, total: state.docs.length })),
+    parts), 'k8s:shared', t('k8s.ui.shared'));
 }
 
 function formCards() {
   const doc = state.docs.find((d) => d.index === state.selected);
   if (!doc) return [];
-  const header = h('div', { class: 'card' },
-    h('h2', {}, docTitle(doc)),
-    KINDS.includes(doc.kind) ? h('p', { class: 'help' }, t(`k8s.ui.help.${doc.kind}`)) : null);
+  // Messages appear in a card only when the form cannot be built.
+  const header = h('div', { class: 'card' }, h('h2', {}, docTitle(doc)));
 
   let form = null;
   try {
-    form = k8s.form(source.value, doc.index);
+    form = k8s.form(fullText, doc.index);
   } catch (e) {
     console.warn('[FORM] not available:', e.key ?? e.message);
     if (!state.errors.length) header.append(h('p', { class: 'text-error' }, errorText(e)));
@@ -488,14 +755,24 @@ function formCards() {
   }
 
   let n = 0;
-  return [header, ...form.groups.map((group) => h('div', { class: 'card' },
-    h('h2', {}, [group.labelKey ? t(group.labelKey, group.params) : group.id, group.label].filter(Boolean).join(' · ')),
-    group.fields.map((field) => fieldRow(doc.index, field, `field-${n++}`)),
-    group.add ? addForm(doc.index, form.kind, group) : null))];
+  return [...form.groups.map((group) => {
+    const title = [group.labelKey ? t(group.labelKey, group.params) : group.id, group.label].filter(Boolean).join(' · ');
+    // Lists of entries show how many there are, so a folded section is still informative.
+    const counted = ['labels', 'annotations', 'podLabels', 'podAnnotations', 'data', 'stringData'].includes(group.id);
+    const count = counted && group.fields.length ? ` (${group.fields.length})` : '';
+    const card = h('div', { class: 'card' },
+      h('h2', {}, `${title}${count}`),
+      group.fields.map((field) => fieldRow(doc.index, field, `field-${n++}`)),
+      group.add ? addForm(doc.index, form.kind, group) : null);
+    return collapsible(card, `k8s:${form.kind}:${group.id}`, title);
+  })];
 }
 
 function renderLeft() {
-  const signature = JSON.stringify([lang, state.selected, source.value, state.diagnostics.map((d) => `${d.doc}${d.severity}`)]);
+  if (typing.control?.isConnected && typing.control === document.activeElement) return;
+  typing.recorded = null;
+  forgetSelectionIfShrunk();
+  const signature = JSON.stringify([lang, state.selected, [...excluded], fullText, state.diagnostics.map((d) => `${d.doc}${d.severity}`)]);
   if (signature === leftSignature) return;
   leftSignature = signature;
 
@@ -506,11 +783,12 @@ function renderLeft() {
   const scroll = left.scrollTop;
 
   rendering = true;
+  closeChoices();
   try {
     left.replaceChildren(
       h('ol', { class: 'steps' }, ['k8s.ui.step1', 'k8s.ui.step2', 'k8s.ui.step3'].map((key) => h('li', {}, t(key)))),
-      documentsCard(),
-      ...formCards());
+      foldButtons(left, t),
+      ...[collapsible(documentsCard(), 'k8s:objects', t('k8s.ui.objects'), { open: true }), sharedCard(), ...formCards()].filter(Boolean));
   } finally {
     rendering = false;
   }
@@ -525,7 +803,7 @@ function renderLeft() {
 
 // ---------- right: connections, images, Dockerfile ----------
 function renderOverview() {
-  const { objects, links } = safe('summary', () => k8s.summary(source.value), { objects: [], links: [] });
+  const { objects, links } = safe('summary', () => k8s.summary(fullText), { objects: [], links: [] });
   const nameOf = (index) => {
     const o = objects.find((x) => x.doc === index) ?? state.docs.find((x) => x.index === index);
     return o ? `${o.kind} ${o.name ?? t('k8s.ui.unnamed')}` : `#${index + 1}`;
@@ -533,7 +811,10 @@ function renderOverview() {
   const linkItem = (link) => {
     const missing = link.to === null || link.to === undefined;
     const target = missing ? `${link.label} (${t('k8s.ui.notInFile')})` : `${nameOf(link.to)}${link.label ? ` · ${link.label}` : ''}`;
-    return h('li', { class: missing ? 'missing' : '' }, `→ ${t(`k8s.ui.link.${link.type}`)}: `,
+    // ✓ connected · ! connected but something does not match · ? not in this file
+    const problem = !missing && state.diagnostics.some((d) => d.doc === link.from && CONNECTION_CODES.includes(d.code));
+    const [mark, tone] = missing ? ['?', 'muted'] : problem ? ['!', 'text-warning'] : ['✓', 'text-ok'];
+    return h('li', { class: missing ? 'missing' : '' }, h('strong', { class: tone }, `${mark} `), `${t(`k8s.ui.link.${link.type}`)}: `,
       missing ? target : h('button', { class: 'link', onclick: () => select(link.to) }, target));
   };
 
@@ -661,10 +942,10 @@ async function checkImages() {
 
 // ---------- files ----------
 function save() {
-  const url = URL.createObjectURL(new Blob([source.value], { type: 'text/yaml' }));
+  const url = URL.createObjectURL(new Blob([fullText], { type: 'text/yaml' }));
   h('a', { href: url, download: $('filename').value || 'k8s.yaml' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  state.downloaded = source.value;
+  state.downloaded = fullText;
 }
 
 async function openFile(file) {
@@ -674,10 +955,12 @@ async function openFile(file) {
     const text = (await file.text()).replace(/\r\n?/g, '\n');
     $('filename').value = file.name;
     state.selected = 0;
+    excluded.clear();
+    view = null;
     state.downloaded = text;
     revealed.clear();
     drafts.clear();
-    if (text === source.value) refresh();
+    if (text === fullText) refresh();
     else setText(text);
     toast(t('ui.opened', { name: file.name }));
   } catch (e) {
@@ -696,6 +979,7 @@ function applyLanguage(next) {
   $('new').replaceChildren(h('option', { value: '' }, t('ui.new')), ...(k8s ? kindOptions() : []));
   $('language').value = lang;
   $('suggest').title = t('c.hint');
+  $('keys').title = 'F1';
 }
 
 // ---------- events and start ----------
@@ -703,7 +987,20 @@ source.addEventListener('input', () => {
   const now = Date.now();
   if (now - typingAt > 800) remember(lastSaved);
   typingAt = now;
-  lastSaved = source.value;
+  const visible = view ? visibleIndexes() : null;
+  if (visible) {
+    // Write the edited part back into the whole file and keep what is hidden hidden.
+    const merged = mergeView(fullText, visible, source.value);
+    fullText = merged.text;
+    const total = splitDocuments(fullText).length;
+    excluded.clear();
+    for (let i = 0; i < total; i++) if (!merged.visible.includes(i)) excluded.add(i);
+    knownCount = total;
+    view = makeView(fullText, merged.visible);
+  } else {
+    fullText = source.value;
+  }
+  lastSaved = fullText;
   refresh();
   followCursor();
 });
@@ -719,6 +1016,8 @@ source.addEventListener('keydown', (e) => {
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (k8s) save(); }
 });
+// Should a pointerup ever get lost, the next key press frees the form again.
+document.addEventListener('keydown', () => { pointerDown = false; }, true);
 // A native select popup may swallow pointerup, so selects do not hold the form back.
 document.addEventListener('pointerdown', (e) => { pointerDown = !e.target.closest?.('select'); }, true);
 for (const type of ['pointerup', 'pointercancel', 'dragend']) {
@@ -759,16 +1058,17 @@ window.addEventListener('pageshow', (e) => {
 });
 // A Secret has no autosaved copy, so leaving would lose unsaved work.
 window.addEventListener('beforeunload', (e) => {
-  if (state.secret && source.value !== state.downloaded) e.preventDefault();
+  if (state.secret && fullText !== state.downloaded) e.preventDefault();
 });
 
 // Suggestions in the editor and choices for image fields.
 const suggestions = attachAutocomplete({
   textarea: source, t, indent: true,
-  complete: (text, cursor) => completeK8s(text, cursor, { image: state.linked ? state.docker?.image ?? null : null }),
+  complete: (text, cursor) => completeK8s(text, cursor, { image: state.linked ? state.docker?.image ?? null : null, file: fullText }),
 });
 $('suggest').addEventListener('click', suggestions.open);
-document.body.append(h('datalist', { id: 'dl-images' }, COMMON_IMAGES.filter((i) => i !== 'scratch').map((value) => h('option', { value }))));
+attachKeys(source, { unit: '  ' });
+attachShortcutHelp($('keys'), t);
 
 for (const [code, name] of Object.entries(LANGUAGES)) $('language').append(h('option', { value: code }, name));
 $('language').addEventListener('change', (e) => {
@@ -797,9 +1097,9 @@ applyLanguage(startLang);
 try {
   const YAML = await import('/vendor/yaml/index.js');
   k8s = createK8s(YAML);
-  source.value = saved?.text ?? starter();
+  setFull(saved?.text ?? starter());
   $('filename').value = saved?.name || 'k8s.yaml';
-  lastSaved = source.value;
+  lastSaved = fullText;
   state.docker = readDockerfile();
   for (const id of ['new', 'open', 'save', 'check', 'source', 'suggest']) $(id).disabled = false;
   applyLanguage(lang);

@@ -99,6 +99,57 @@ jobs:
           test -s out/image.tar
           grep -qx hello rootfs/a.txt
 
+  podman:
+    # The documented Podman commands, rootless, plus real builds with --engine podman.
+    name: podman (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Show Podman
+        run: |
+          podman --version
+          podman info --format 'rootless={{.Host.Security.Rootless}} arch={{.Host.Arch}}'
+      - name: Build the editor image
+        run: podman build -t containereditor .
+      - name: Web editor and command line with mounted files
+        run: |
+          podman run -d --init --name editor -p 127.0.0.1:4173:4173 containereditor
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:4173/
+          podman rm -f editor
+          mkdir smoke && cd smoke
+          run() { podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" containereditor "$@"; }
+          run new node
+          run validate --strict
+          test "$(stat -c %u Dockerfile)" = "$(id -u)"
+      - name: Remote access
+        run: |
+          podman run -d --init --name remote -p 4173:4173 -e CONTAINEREDITOR_ACCESS_TOKEN=ci-token-0123456789abcdef containereditor serve --allow-any-ip
+          ip="$(hostname -I | awk '{print $1}')"
+          curl -s --retry 10 --retry-delay 1 --retry-all-errors -o /dev/null "http://$ip:4173/"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://$ip:4173/")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://$ip:4173/?access=ci-token-0123456789abcdef")" = 303
+          podman rm -f remote
+      - name: Real builds with --engine podman
+        run: |
+          mkdir build && cd build
+          echo hello > a.txt
+          printf 'FROM docker.io/library/alpine:3.22\nCOPY a.txt /a.txt\n' > Containerfile
+          node ../bin/containereditor.js build --engine podman --tag smoke:ci
+          node ../bin/containereditor.js build --engine podman --tag smoke:ci --output archive --dest out/image.tar
+          node ../bin/containereditor.js build --engine podman --output folder --dest rootfs
+          test -s out/image.tar
+          grep -qx hello rootfs/a.txt
+
   build-windows:
     # Windows arm64 runners have no Docker, so real Windows builds run on amd64 only.
     name: real build (windows amd64)
@@ -111,8 +162,11 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - name: Show the Docker daemon
+      - name: Start the Docker daemon
+        # Some runner images come with the service stopped.
+        shell: pwsh
         run: |
+          if ((Get-Service docker).Status -ne 'Running') { Start-Service docker }
           docker version
           docker info
       - name: Build an image and an archive
