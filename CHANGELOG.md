@@ -4,9 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-11-27
+## [0.3.0] - 2026-11-30
 
-Compared with 0.2.0: renamed to containereditor, Kubernetes YAML editing, and running with Docker alone. Impact: optional
+Compared with 0.2.0: renamed to containereditor, Kubernetes YAML editing, suggestions while typing, and running with Docker alone. Impact: optional
 
 ### Breaking
 - **The project is now `containereditor`** (was `dockereditor`): command, repository, image name, environment variables (`CONTAINEREDITOR_*`) and browser storage. Reinstall; content autosaved in the browser by 0.2.0 does not carry over.
@@ -24,7 +24,7 @@ Compared with 0.2.0: renamed to containereditor, Kubernetes YAML editing, and ru
 - **Result path hint** inside the container: `/work` is the mounted folder.
 - `serve` now exits promptly on Ctrl+C or `docker stop`.
 
-Known limit: folder output fails on Docker Desktop bind mounts; use archive output there.
+Known limits: folder output fails on Docker Desktop bind mounts (use archive output there). Tag suggestions for registries other than Docker Hub come from the first 1000 tags the registry returns, so newest tags can be missing.
 
 ## [0.2.0] - 2026-11-27
 
