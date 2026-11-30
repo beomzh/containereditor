@@ -108,7 +108,7 @@ Podman ではこのコンテナー内でイメージをビルドできません�
 Node.js 22 以上が必要です。
 
 ```bash
-npm install -g github:beomzh/containereditor#v0.5.0
+npm install -g github:beomzh/containereditor#v0.6.0
 ```
 
 ```bash
