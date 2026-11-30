@@ -109,6 +109,34 @@ test('every resource offered belongs to exactly one group', () => {
   assert.deepEqual([...grouped].sort(), [...resourcesFor('ClusterRole')].sort());
 });
 
+test('permissions that are already there are not added again', () => {
+  let role = k8s.template('Role'); // pods, pods/log: get list watch
+  const add = (resources, verbs) => k8s.addItem(role, 0, { type: 'permission', path: ['rules'] }, { resources, verbs });
+  throwsKey(() => add(['pods'], ['get', 'list']), 'k8s.err.alreadyGranted');
+  role = add(['pods', 'services'], ['get', 'list', 'watch']);
+  assert.deepEqual(docs(role)[0].rules, [{ apiGroups: [''], resources: ['pods', 'pods/log', 'services'], verbs: ['get', 'list', 'watch'] }]);
+  role = add(['pods', 'pods/log', 'services'], ['get', 'delete']);
+  assert.deepEqual(docs(role)[0].rules, [{ apiGroups: [''], resources: ['pods', 'pods/log', 'services'], verbs: ['get', 'list', 'watch', 'delete'] }]);
+  assert.deepEqual(codes(role), []);
+  const repeated = `${role.trimEnd()}\n  - apiGroups: [""]\n    resources: [pods]\n    verbs: [get]\n`;
+  assert.ok(codes(repeated).includes('rbac-duplicate'), repeated);
+});
+
+test('granting the same account again does not pile up objects', () => {
+  const account = k8s.setValue(k8s.template('ServiceAccount', { name: 'bot' }), 0, ['metadata', 'namespace'], 'dev');
+  const grant = (text, values) => k8s.addItem(text, 0, adder(account, 'grant'), { scope: 'namespace', ...values });
+  const first = grant(account, { resources: ['pods'], verbs: ['get'] });
+  throwsKey(() => grant(first, { resources: ['pods'], verbs: ['get'] }), 'k8s.err.alreadyGranted');
+  const more = grant(first, { resources: ['pods', 'services'], verbs: ['get'] });
+  assert.equal(docs(more).length, 3);
+  assert.deepEqual(docs(more)[1].rules, [{ apiGroups: [''], resources: ['pods', 'services'], verbs: ['get'] }]);
+  const viewer = grant(account, { level: 'view' });
+  throwsKey(() => grant(viewer, { level: 'view' }), 'k8s.err.alreadyGranted');
+  assert.equal(docs(grant(viewer, { level: 'edit' })).length, 3);
+  const twice = `${viewer.trimEnd()}\n---\n${viewer.slice(viewer.indexOf('apiVersion: rbac')).replace('name: bot-view', 'name: again')}`;
+  assert.ok(codes(twice).includes('rbac-duplicate'));
+});
+
 test('role editing keeps apiGroups in step with the ticked resources', () => {
   let text = k8s.template('Role');
   text = k8s.setValue(text, 0, ['rules', 0, 'resources'], ['pods', 'deployments']);

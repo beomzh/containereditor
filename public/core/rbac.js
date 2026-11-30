@@ -39,6 +39,29 @@ export const resourcesFor = (kind) => Object.keys(kind === 'ClusterRole' ? ALL :
 export const groupOf = (resource) => (Object.hasOwn(ALL, resource) ? ALL[resource] : null);
 export const isClusterResource = (resource) => Object.hasOwn(CLUSTER_RESOURCES, resource);
 
+const has = (list, value) => Array.isArray(list) && (list.includes(value) || list.includes('*'));
+
+/** Whether the rules already allow `verb` on `resource`. Rules limited to certain names do not count. */
+export const covers = (rules, group, resource, verb) => rules.some((rule) => rule && !rule.resourceNames
+  && has(rule.apiGroups, group) && has(rule.resources, resource) && has(rule.verbs, verb));
+
+/** The part of `wanted` that `rules` do not allow yet, as rules; resources missing the same verbs share one. */
+export function missingRules(rules, wanted) {
+  const out = new Map();
+  for (const rule of wanted) {
+    for (const group of rule.apiGroups) {
+      for (const resource of rule.resources) {
+        const verbs = rule.verbs.filter((verb) => !covers(rules, group, resource, verb));
+        if (!verbs.length) continue;
+        const key = JSON.stringify([group, verbs]);
+        if (!out.has(key)) out.set(key, { apiGroups: [group], resources: [], verbs });
+        out.get(key).resources.push(resource);
+      }
+    }
+  }
+  return [...out.values()];
+}
+
 /** One rule per API group, as "kubectl create role" writes them. */
 export function rulesFor(resources, verbs) {
   const groups = new Map();

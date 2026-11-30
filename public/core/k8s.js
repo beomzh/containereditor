@@ -5,7 +5,7 @@ import { ANNOTATION_KEYS, checkAnnotation, isKindSpecificLabel } from './annotat
 import { LocalizedError, translate, normalizeLang, LANGUAGES } from './i18n.js';
 import { K8S_MESSAGES } from './k8s-i18n.js';
 import { parseImageRef } from './imageref.js';
-import { RBAC_GROUP, VERBS, SPECIAL_VERBS, DEFAULT_CLUSTER_ROLES, resourcesFor, groupOf, isClusterResource, rulesFor } from './rbac.js';
+import { RBAC_GROUP, VERBS, SPECIAL_VERBS, DEFAULT_CLUSTER_ROLES, resourcesFor, groupOf, isClusterResource, rulesFor, covers, missingRules } from './rbac.js';
 
 export { ANNOTATION_KEYS };
 
@@ -1219,6 +1219,11 @@ export function createK8s(YAML) {
         if (kind !== 'ClusterRole') at('error', [...where, 'nonResourceURLs'], 'rbac-url', 'k8s.diag.rbacUrls');
         return;
       }
+      const earlier = arr(js.rules).slice(0, i).map(map);
+      if (verbs.length && resources.length && groups.length && !rule.resourceNames
+        && groups.every((g) => resources.every((r) => verbs.every((v) => groupOf(r) !== null && groupOf(r) !== g ? true : covers(earlier, g, r, v))))) {
+        at('warning', where, 'rbac-duplicate', 'k8s.diag.rbacDuplicate');
+      }
       if (!resources.length) at('error', [...where, 'resources'], 'rbac-resources', 'k8s.diag.required', { field: 'rules.resources' });
       if (!groups.length) at('error', [...where, 'apiGroups'], 'rbac-groups', 'k8s.diag.required', { field: 'rules.apiGroups' });
       for (const resource of resources) {
@@ -1257,6 +1262,9 @@ export function createK8s(YAML) {
       const name = str(subject.name);
       if (!['ServiceAccount', 'User', 'Group'].includes(type)) at('error', [...where, 'kind'], 'rbac-binding', 'k8s.diag.rbacSubjectKind');
       if (!name) need([...where, 'name'], 'subjects.name');
+      const same = JSON.stringify(['grant', kind, ctx.namespace, roleKind, roleName, type, name, str(subject.namespace)]);
+      if (name && roleName && ctx.seen.has(same)) at('warning', where, 'rbac-duplicate', 'k8s.diag.rbacDuplicateBinding', { name: clip(name) });
+      ctx.seen.add(same);
       if (type !== 'ServiceAccount') return;
       const namespace = str(subject.namespace);
       if (cluster && !namespace) at('error', [...where, 'namespace'], 'rbac-binding', 'k8s.diag.rbacSubjectNamespace');
@@ -1958,6 +1966,25 @@ export function createK8s(YAML) {
     };
     const roleName = level || free(roleKind, `${name}-role`);
     const meta = (objectName) => ({ name: objectName, ...(!cluster && namespace ? { namespace } : {}) });
+    // What the file already gives this account in the same scope.
+    const docs = state.docs.filter((d) => isMap(d.js));
+    const subjectIs = (s_) => map(s_).kind === 'ServiceAccount' && str(map(s_).name) === name
+      && (str(map(s_).namespace) ?? namespace ?? 'default') === (namespace ?? 'default');
+    const held = docs.filter((d) => knownKind(d.js) === bindingKind
+      && (cluster || str(map(d.js.metadata).namespace) === namespace) && arr(d.js.subjects).some(subjectIs));
+    if (level) {
+      if (held.some((d) => map(d.js.roleRef).kind === 'ClusterRole' && map(d.js.roleRef).name === level)) fail('k8s.err.alreadyGranted');
+    } else {
+      const roleOf = (binding) => docs.find((d) => d.js.kind === map(binding.js.roleRef).kind && knownKind(d.js)
+        && str(map(d.js.metadata).name) === str(map(binding.js.roleRef).name));
+      const rules = held.flatMap((binding) => arr(map(roleOf(binding)?.js).rules));
+      if (!missingRules(rules, rulesFor(resources, verbs)).length) fail('k8s.err.alreadyGranted');
+      // A role that only this account holds is extended instead of adding another pair.
+      const own = held.map((binding) => ({ binding, role: roleOf(binding) })).find(({ binding, role }) => role && role.js.kind === roleKind
+        && arr(binding.js.subjects).length === 1
+        && docs.filter((d) => BINDING_KINDS.includes(knownKind(d.js)) && map(d.js.roleRef).kind === roleKind && map(d.js.roleRef).name === role.js.metadata.name).length === 1);
+      if (own) return addItem(text, own.role.index, { type: 'permission', path: ['rules'] }, { resources, verbs });
+    }
     const objects = [
       { apiVersion: API_VERSIONS[roleKind], kind: roleKind, metadata: meta(roleName), rules: rulesFor(resources, verbs) },
       {
@@ -2143,14 +2170,35 @@ export function createK8s(YAML) {
         break;
       }
       case 'pullSecret':
+        unique(path, 'name', required('name'));
         append(path, { name: required('name') });
         break;
       case 'permission': {
         const chosen = (name) => (arr(values[name]).length ? arr(values[name]).map(String) : fail('k8s.err.required', { name }));
-        const rules = rulesFor(chosen('resources'), chosen('verbs'));
-        for (const rule of rules) append(path, rule);
-        const seq = current(path);
-        for (const entry of seq.items.slice(-rules.length)) for (const pair of entry.items) pair.value.flow = true;
+        const existing = list(path);
+        // Only what is not allowed yet is written.
+        const rules = missingRules(existing, rulesFor(chosen('resources'), chosen('verbs')));
+        if (!rules.length) fail('k8s.err.alreadyGranted');
+        const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+        const flow = (items) => Object.assign(createNode(doc.yaml, items), { flow: true });
+        for (const rule of rules) {
+          // Extend a rule of the same API group when only one of resources or verbs differs.
+          const at = existing.findIndex((r) => !r.resourceNames && !r.nonResourceURLs && same(arr(r.apiGroups), rule.apiGroups)
+            && (same(arr(r.verbs), rule.verbs) || same(arr(r.resources), rule.resources)));
+          if (at < 0) {
+            append(path, rule);
+            for (const pair of current(path).items.at(-1).items) pair.value.flow = true;
+            continue;
+          }
+          const target = existing[at];
+          const key = same(arr(target.verbs), rule.verbs) ? 'resources' : 'verbs';
+          const merged = [...new Set([...arr(target[key]), ...rule[key]])];
+          const pair = findPair(current([...path, at]), key);
+          const node = flow(merged);
+          keepComments(pair.value, node);
+          pair.value = node;
+          existing[at] = { ...target, [key]: merged };
+        }
         break;
       }
       case 'subject': {
@@ -2170,6 +2218,8 @@ export function createK8s(YAML) {
         entry.operator = operator;
         if (operator !== 'Exists' && value('value')) entry.value = value('value');
         if (value('effect')) entry.effect = value('effect');
+        const written = (item) => JSON.stringify([item.key ?? '', item.operator ?? 'Equal', item.value ?? '', item.effect ?? '']);
+        if (list(path).some((item) => written(item) === written(entry))) fail('k8s.err.duplicate', { name: clip(entry.key ?? operator) });
         append(path, entry);
         break;
       }
