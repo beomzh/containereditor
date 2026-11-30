@@ -942,9 +942,12 @@ export function createK8s(YAML) {
       const type = str(js.type) ?? 'Opaque';
       const present = new Set([...Object.keys(map(js.data)), ...Object.keys(map(js.stringData))]);
       // Types with a domain of your own are allowed; a mistyped built-in one is not.
-      if (type.includes('kubernetes.io/') && !Object.hasOwn(SECRET_TYPES, type)) at('warning', ['type'], 'secret-type', 'k8s.diag.secretType', { value: clip(type) });
+      const slash = type.indexOf('/');
+      const domain = slash < 0 ? '' : type.slice(0, slash);
+      const builtIn = domain === 'kubernetes.io' || domain.endsWith('.kubernetes.io');
+      if (builtIn && !Object.hasOwn(SECRET_TYPES, type)) at('warning', ['type'], 'secret-type', 'k8s.diag.secretType', { value: clip(type) });
       for (const need of Object.hasOwn(SECRET_TYPES, type) ? SECRET_TYPES[type] : []) {
-        if (!need.split('|').some((key) => present.has(key))) at('error', ['type'], 'secret-keys', 'k8s.diag.secretKeys', { type, key: need.replace('|', ' / ') });
+        if (!need.split('|').some((key) => present.has(key))) at('error', ['type'], 'secret-keys', 'k8s.diag.secretKeys', { type, key: need.split('|').join(' / ') });
       }
       if (type === 'kubernetes.io/service-account-token' && !str(map(map(js.metadata).annotations)['kubernetes.io/service-account.name'])) {
         at('error', ['metadata'], 'secret-keys', 'k8s.diag.serviceAccountName');

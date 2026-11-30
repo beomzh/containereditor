@@ -174,3 +174,11 @@ test('renaming an object updates references; namespace mismatches are reported',
   const found = k8s.validate(split).filter((d) => d.code === 'namespace-mismatch');
   assert.deepEqual(found.map((d) => d.doc).sort(), [1, 2]);
 });
+
+test('only mistyped built-in Secret types are reported', () => {
+  const k8s = createK8s(YAML);
+  const codes = (type) => k8s.validate(k8s.setValue(k8s.template('Secret'), 0, ['type'], type)).map((d) => d.code);
+  assert.ok(codes('kubernetes.io/tsl').includes('secret-type'));
+  assert.ok(!codes('example.com/kubernetes.io/custom').includes('secret-type'));
+  assert.ok(!codes('my-company/token').includes('secret-type'));
+});
