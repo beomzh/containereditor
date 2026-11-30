@@ -198,6 +198,27 @@ CMD ["/usr/libexec/s2i/run"]
 docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i/assemble
 ```
 
+## 調査用ツールのイメージ
+
+`FROM` とコンテナーの `image` 欄で候補に出ます:
+
+| イメージ | 含まれるツール |
+|---|---|
+| `registry.k8s.io/kubectl:v1.37.3` | kubectl |
+| `alpine/k8s:1.37.3` | kubectl, curl, nc, ping |
+| `nicolaka/netshoot:v0.17` | curl, telnet, ss, nc, dig, ping |
+| `curlimages/curl:8.23.0` | curl, nc, ping |
+| `busybox:1.37` | telnet, nc, ping |
+| `registry.access.redhat.com/ubi9/ubi:latest` | curl, ss |
+
+`registry.k8s.io/kubectl` にはシェルがありません。kubectl はクラスターとマイナーバージョン 1 以内に合わせてください。
+
+クラスター内からネットワークを確認する一時 Pod:
+
+```bash
+kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
+```
+
 ## 入力候補 (自動補完)
 
 オプションを覚える必要はありません。どちらのエディターも入力中に説明付きの候補を表示します。

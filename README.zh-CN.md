@@ -198,6 +198,27 @@ CMD ["/usr/libexec/s2i/run"]
 docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i/assemble
 ```
 
+## 排查工具镜像
+
+在 `FROM` 和容器的 `image` 输入框中会给出建议：
+
+| 镜像 | 包含的工具 |
+|---|---|
+| `registry.k8s.io/kubectl:v1.37.3` | kubectl |
+| `alpine/k8s:1.37.3` | kubectl, curl, nc, ping |
+| `nicolaka/netshoot:v0.17` | curl, telnet, ss, nc, dig, ping |
+| `curlimages/curl:8.23.0` | curl, nc, ping |
+| `busybox:1.37` | telnet, nc, ping |
+| `registry.access.redhat.com/ubi9/ubi:latest` | curl, ss |
+
+`registry.k8s.io/kubectl` 没有 shell。kubectl 版本请与集群相差不超过一个次版本。
+
+在集群内部测试网络的临时 Pod：
+
+```bash
+kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
+```
+
 ## 输入建议（自动补全）
 
 无需记住各种选项：两个编辑器都会在输入时给出带说明的候选项。

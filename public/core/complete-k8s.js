@@ -3,7 +3,7 @@
 
 import { KINDS, SECRET_TYPES } from './k8s.js';
 import { ANNOTATIONS, ANNOTATION_KEYS, annotationFits, labelFits } from './annotations.js';
-import { COMMON_IMAGES } from './complete-dockerfile.js';
+import { COMMON_IMAGES, imageDetail } from './complete-dockerfile.js';
 import { RBAC_GROUP, VERBS, DEFAULT_CLUSTER_ROLES, resourcesFor } from './rbac.js';
 
 const API_VERSIONS = {
@@ -239,7 +239,7 @@ export function completeK8s(text, cursor, { image = null, file = null } = {}) {
     if (node.image) {
       const colon = word.lastIndexOf(':');
       const tagQuery = colon > word.lastIndexOf('/') ? { repository: word.slice(0, colon), prefix: word.slice(colon + 1) } : null;
-      return done(COMMON_IMAGES.filter((n) => n !== 'scratch').map((n) => item(n, 'c.image')), { free: true, ...(tagQuery ? { tagQuery } : {}) });
+      return done(COMMON_IMAGES.filter((n) => n !== 'scratch').map((n) => item(n, imageDetail(n))), { free: true, ...(tagQuery ? { tagQuery } : {}) });
     }
     if (node.examples) return done(node.examples.map((e) => item(e, 'c.v.example')), { free: true });
     return { from, items: [] };

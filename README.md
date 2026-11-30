@@ -201,6 +201,27 @@ The other images have their own rules. To see what a script does, read it (`podm
 docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i/assemble
 ```
 
+## Tool images
+
+Suggested in `FROM` and container `image` fields:
+
+| Image | Contains |
+|---|---|
+| `registry.k8s.io/kubectl:v1.37.3` | kubectl |
+| `alpine/k8s:1.37.3` | kubectl, curl, nc, ping |
+| `nicolaka/netshoot:v0.17` | curl, telnet, ss, nc, dig, ping |
+| `curlimages/curl:8.23.0` | curl, nc, ping |
+| `busybox:1.37` | telnet, nc, ping |
+| `registry.access.redhat.com/ubi9/ubi:latest` | curl, ss |
+
+`registry.k8s.io/kubectl` has no shell. Keep kubectl within one minor version of your cluster.
+
+A temporary Pod to test the network from inside the cluster:
+
+```bash
+kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
+```
+
 ## Suggestions while typing
 
 You do not need to memorise the options: both editors suggest them as you type, each with a short description.

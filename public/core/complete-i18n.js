@@ -27,6 +27,12 @@ export const COMPLETE_MESSAGES = {
 
   // Dockerfile values
   'c.image': ['image', '이미지', '镜像', 'イメージ'],
+  'c.img.kubectl': ['kubectl only, no shell', 'kubectl 만, 셸 없음', '仅 kubectl，无 shell', 'kubectl のみ、シェルなし'],
+  'c.img.k8s': ['kubectl, shell, curl, nc', 'kubectl·셸·curl·nc', 'kubectl、shell、curl、nc', 'kubectl・シェル・curl・nc'],
+  'c.img.netshoot': ['curl, telnet, ss, nc, dig, ping', 'curl·telnet·ss·nc·dig·ping', 'curl、telnet、ss、nc、dig、ping', 'curl・telnet・ss・nc・dig・ping'],
+  'c.img.curl': ['curl, nc, ping', 'curl·nc·ping', 'curl、nc、ping', 'curl・nc・ping'],
+  'c.img.busybox': ['telnet, nc, ping (small)', 'telnet·nc·ping (작은 이미지)', 'telnet、nc、ping（体积小）', 'telnet・nc・ping (小さい)'],
+  'c.img.ubi': ['Red Hat UBI with curl, ss', 'Red Hat UBI (curl·ss)', 'Red Hat UBI（curl、ss）', 'Red Hat UBI (curl・ss)'],
   'c.s2i': ['S2I builder image', 'S2I 빌더 이미지', 'S2I 构建镜像', 'S2I ビルダーイメージ'],
   'c.tag': ['tag in the registry', '레지스트리의 태그', '仓库中的标签', 'レジストリのタグ'],
   'c.stage': ['earlier stage', '앞 스테이지', '前面的阶段', '前のステージ'],

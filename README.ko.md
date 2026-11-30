@@ -198,6 +198,27 @@ CMD ["/usr/libexec/s2i/run"]
 docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i/assemble
 ```
 
+## 점검 도구 이미지
+
+`FROM` 과 컨테이너 `image` 칸에서 추천합니다:
+
+| 이미지 | 들어 있는 도구 |
+|---|---|
+| `registry.k8s.io/kubectl:v1.37.3` | kubectl |
+| `alpine/k8s:1.37.3` | kubectl, curl, nc, ping |
+| `nicolaka/netshoot:v0.17` | curl, telnet, ss, nc, dig, ping |
+| `curlimages/curl:8.23.0` | curl, nc, ping |
+| `busybox:1.37` | telnet, nc, ping |
+| `registry.access.redhat.com/ubi9/ubi:latest` | curl, ss |
+
+`registry.k8s.io/kubectl` 에는 셸이 없습니다. kubectl 버전은 클러스터와 마이너 버전 1 이내로 맞추세요.
+
+클러스터 안에서 네트워크를 확인할 임시 파드:
+
+```bash
+kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
+```
+
 ## 입력 중 추천(자동완성)
 
 옵션을 외울 필요가 없습니다. 두 편집기 모두 입력하는 동안 후보를 설명과 함께 보여줍니다.

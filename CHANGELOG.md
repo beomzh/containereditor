@@ -5,6 +5,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ## [Unreleased]
 
 ### Added
+- **Tool images** in the suggestions: kubectl, netshoot (curl, telnet, ss), curl, busybox and UBI.
 - **Delete selected** and **Delete all** objects, after a confirmation; Undo restores them.
 - **DaemonSet** objects.
 - **GPU resources** for containers (`nvidia.com/gpu`, `amd.com/gpu`, Intel), with the rules for extended resources checked.
