@@ -72,6 +72,40 @@ Open the whole address it prints (it ends in `#token=…`), then use the **② B
 
 > **The Docker socket gives full control of the host.** Mount it only to build, and build only files you trust. Keep `127.0.0.1:` in `-p`, or others on your network can reach the editor.
 
+## Start with Podman
+
+The same image works with Podman (use the same address as above).
+
+```bash
+podman build -t containereditor https://github.com/beomzh/containereditor.git#main
+```
+
+```bash
+podman run --rm --init -p 127.0.0.1:4173:4173 containereditor
+```
+
+**Check a file in the current folder** (rootless). `:Z` is for SELinux; run it in a project folder, not your home folder:
+
+```bash
+podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" containereditor validate
+```
+
+**Server whose IP changes, kept running.** Open the printed address with `SERVER-IP` replaced:
+
+```bash
+podman run -d --restart=always --init --name containereditor -p 4173:4173 \
+  -e CONTAINEREDITOR_ACCESS_TOKEN="$(openssl rand -hex 24)" \
+  containereditor serve --allow-any-ip
+```
+
+```bash
+podman logs containereditor
+```
+
+To start it again after a reboot: `systemctl --user enable podman-restart` and `loginctl enable-linger "$USER"`. With `firewalld`, open the port with `sudo firewall-cmd --add-port=4173/tcp`.
+
+Building images is not available inside this container with Podman. To build, install with npm and use `containereditor build --engine podman`.
+
 ## Without Docker (npm)
 
 Needs Node.js 22 or later.
@@ -208,7 +242,7 @@ containereditor build --output folder --dest out/rootfs
 - Linux images need a Linux engine; Windows images need a Windows Docker daemon.
 - The Windows daemon cannot extract to a folder.
 - Building for another CPU architecture needs QEMU emulation.
-- Podman support follows the Docker command line but is not exercised in CI.
+- Podman is exercised in CI on Linux (rootless, amd64 and arm64).
 
 ## Limits
 

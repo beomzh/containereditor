@@ -69,6 +69,40 @@ docker run --rm --init -p 127.0.0.1:4173:4173 -v "$PWD:/work" -v /var/run/docker
 
 > **Docker ソケットはホスト全体を操作できます。** ビルド時だけマウントし、信頼できるファイルのみビルドしてください。`-p` の `127.0.0.1:` を外すと同じネットワークの他の人がアクセスできます。
 
+## Podman で始める
+
+同じイメージを Podman でも使えます。アクセス先は上と同じです。
+
+```bash
+podman build -t containereditor https://github.com/beomzh/containereditor.git#main
+```
+
+```bash
+podman run --rm --init -p 127.0.0.1:4173:4173 containereditor serve --lang ja
+```
+
+**現在のフォルダーのファイルを検査** (rootless)。`:Z` は SELinux 用です。ホームではなくプロジェクトのフォルダーで実行してください:
+
+```bash
+podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" containereditor validate --lang ja
+```
+
+**IP が変わるサーバーで常時起動する。** 表示された URL の `SERVER-IP` を置き換えて開きます:
+
+```bash
+podman run -d --restart=always --init --name containereditor -p 4173:4173 \
+  -e CONTAINEREDITOR_ACCESS_TOKEN="$(openssl rand -hex 24)" \
+  containereditor serve --allow-any-ip --lang ja
+```
+
+```bash
+podman logs containereditor
+```
+
+再起動後も自動で起動するには `systemctl --user enable podman-restart` と `loginctl enable-linger "$USER"` を実行します。`firewalld` を使う場合は `sudo firewall-cmd --add-port=4173/tcp` でポートを開けます。
+
+Podman ではこのコンテナー内でイメージをビルドできません。ビルドするには npm でインストールし `containereditor build --engine podman` を使ってください。
+
 ## Docker を使わない場合 (npm)
 
 Node.js 22 以上が必要です。
@@ -200,7 +234,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 - Linux イメージには Linux エンジン、Windows イメージには Windows の Docker デーモンが必要です。
 - Windows デーモンはフォルダー展開に対応していません。
 - 別の CPU アーキテクチャーのビルドには QEMU エミュレーションが必要です。
-- Podman は Docker と同じ形で呼び出しますが、CI では試験していません。
+- Podman は CI で Linux の rootless (amd64、arm64) として試験しています。
 
 ## 制限
 

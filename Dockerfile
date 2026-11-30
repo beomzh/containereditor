@@ -1,8 +1,9 @@
-# Runs the editor and CLI without installing Node.js or npm.
+# Runs the editor and CLI without installing Node.js or npm (Docker or Podman).
 #   docker build -t containereditor https://github.com/beomzh/containereditor.git#main
 ARG NODE_VERSION=24-alpine
 
-FROM node:${NODE_VERSION}
+# Fully qualified, because Podman may refuse short image names without a terminal.
+FROM docker.io/library/node:${NODE_VERSION}
 # Client only: builds run on the engine whose socket you mount.
 RUN apk add --no-cache docker-cli docker-cli-buildx
 WORKDIR /app

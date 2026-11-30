@@ -69,6 +69,40 @@ docker run --rm --init -p 127.0.0.1:4173:4173 -v "$PWD:/work" -v /var/run/docker
 
 > **Docker 套接字可以完全控制宿主机。** 仅在构建时挂载，且只构建可信文件。请保留 `-p` 中的 `127.0.0.1:`，否则同一网络的其他人可以访问。
 
+## 使用 Podman 开始
+
+同一镜像也可用 Podman 运行，访问地址同上。
+
+```bash
+podman build -t containereditor https://github.com/beomzh/containereditor.git#main
+```
+
+```bash
+podman run --rm --init -p 127.0.0.1:4173:4173 containereditor serve --lang zh
+```
+
+**检查当前目录中的文件**（rootless）。`:Z` 用于 SELinux；请在项目目录中执行，不要在主目录执行：
+
+```bash
+podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" containereditor validate --lang zh
+```
+
+**在 IP 会变化的服务器上持续运行。** 把输出网址中的 `SERVER-IP` 换成实际地址：
+
+```bash
+podman run -d --restart=always --init --name containereditor -p 4173:4173 \
+  -e CONTAINEREDITOR_ACCESS_TOKEN="$(openssl rand -hex 24)" \
+  containereditor serve --allow-any-ip --lang zh
+```
+
+```bash
+podman logs containereditor
+```
+
+若要重启后自动启动：执行 `systemctl --user enable podman-restart` 和 `loginctl enable-linger "$USER"`。使用 `firewalld` 时用 `sudo firewall-cmd --add-port=4173/tcp` 开放端口。
+
+使用 Podman 时无法在此容器内构建镜像。如需构建，请用 npm 安装后执行 `containereditor build --engine podman`。
+
 ## 不用 Docker（npm）
 
 需要 Node.js 22 或更高版本。
@@ -200,7 +234,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 - Linux 镜像需要 Linux 引擎，Windows 镜像需要 Windows Docker 守护进程。
 - Windows 守护进程不支持导出到目录。
 - 构建其他 CPU 架构需要 QEMU 模拟。
-- Podman 按与 Docker 相同的方式调用，但未在 CI 中测试。
+- Podman 在 CI 中以 Linux rootless（amd64、arm64）方式测试。
 
 ## 限制
 

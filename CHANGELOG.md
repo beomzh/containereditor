@@ -10,6 +10,7 @@ Compared with 0.3.0: the editor can be opened from another computer. Impact: opt
 - **New opt-in network exposure**: `--allow-host` requires an access token for every request and keeps builds local unless `--allow-remote-build`. Without it nothing changes.
 
 ### Added
+- **Podman**: quick start in four languages, tested rootless in CI together with `build --engine podman`. The editor's `Dockerfile` now names its base image in full.
 - **`serve --allow-any-ip`** for servers whose address changes (DHCP): any IPv4 address, token still required.
 - **`serve --allow-host`** with `CONTAINEREDITOR_ACCESS_TOKEN` for a fixed token, and a README section covering the SSH tunnel and remote access.
 
