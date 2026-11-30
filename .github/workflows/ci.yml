@@ -162,8 +162,11 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - name: Show the Docker daemon
+      - name: Start the Docker daemon
+        # Some runner images come with the service stopped.
+        shell: pwsh
         run: |
+          if ((Get-Service docker).Status -ne 'Running') { Start-Service docker }
           docker version
           docker info
       - name: Build an image and an archive
