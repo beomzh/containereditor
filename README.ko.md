@@ -165,6 +165,39 @@ containereditor serve --allow-host 192.168.0.10 --lang ko
 
 언어: 영어(기본), 한국어, 중국어, 일본어.
 
+## S2I 이미지로 빌드하기
+
+S2I(Source-to-Image) 이미지는 그 언어를 빌드하는 방법을 이미 알고 있습니다. **새로 만들기…**에서 **S2I** 를 고르거나 `containereditor new s2i` 를 실행합니다:
+
+```dockerfile
+FROM registry.access.redhat.com/ubi9/nodejs-22:1
+COPY --chown=1001:0 . /tmp/src
+RUN /usr/libexec/s2i/assemble
+EXPOSE 8080
+USER 1001
+CMD ["/usr/libexec/s2i/run"]
+```
+
+1. `COPY` 가 내 폴더를 **`/tmp/src`** 에 넣습니다. `assemble` 은 **여기를 읽습니다.**
+2. `assemble` 이 그 내용을 앱 폴더로 옮기거나 빌드합니다.
+3. 컨테이너가 시작되면 `run` 이 앱을 실행합니다.
+
+| 이미지 (UBI 9) | 스크립트 위치, 사용자 | `assemble` 이 `/tmp/src` 에서 읽는 것 | 결과 위치 | `run` 이 실행하는 것 |
+|---|---|---|---|---|
+| `nodejs-22`, `nodejs-24` | `/usr/libexec/s2i`, 1001 | `package.json`: `npm install`, `npm run build` 가 있으면 실행, 이후 개발 의존성 제거 | `/opt/app-root/src` | `npm run start` |
+| `python-312` | `/usr/libexec/s2i`, 1001 | `requirements.txt`, `setup.py`, `pyproject.toml`: `pip install` | `/opt/app-root/src` | `app.sh`, 없으면 `app.py` |
+| `openjdk-17`, `openjdk-21` | `/usr/local/s2i`, 185 | `pom.xml`: Maven 빌드 | `/deployments` | `/deployments` 의 jar |
+
+- `FROM` 을 바꾸면 스크립트 위치와 사용자도 표에 맞게 바꿉니다.
+- 설정은 `RUN .../assemble` **앞에** `ENV` 로 적습니다. 예: `ENV NPM_BUILD=compile`(빌드 스크립트 이름), `NPM_RUN=dev`(시작할 스크립트), `APP_FILE=main.py`.
+- 폴더 전체가 복사됩니다. `.dockerignore` 에 `node_modules`, `.git`, 비밀 파일을 적어 두세요.
+
+다른 이미지는 규칙이 다릅니다. 스크립트가 하는 일은 직접 읽어 확인할 수 있습니다(`podman` 도 같습니다):
+
+```bash
+docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i/assemble
+```
+
 ## 입력 중 추천(자동완성)
 
 옵션을 외울 필요가 없습니다. 두 편집기 모두 입력하는 동안 후보를 설명과 함께 보여줍니다.
@@ -219,7 +252,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 | `validate [파일]` | 문법과 모범 사례 검사 (`--strict`, `--json`) |
 | `check [파일]` | `FROM` 이미지 존재 확인과 플랫폼 표. `--platform` 으로 지정한 플랫폼이 안 되면 실패 |
 | `preview [파일]` | 스테이지와 결과 이미지 (`--online` 은 베이스 설정까지 읽음) |
-| `new [템플릿]` | `node`, `go`, `python`, `java`, `windows`, `blank` |
+| `new [템플릿]` | `node`, `go`, `python`, `java`, `gradle`, `rust`, `s2i`, `windows`, `blank` |
 | `add` / `set` / `remove` / `from` | 지시어 편집. 예: `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | 스테이지 작업 |
 | `build [파일]` | Docker/Podman 빌드 (`--dry-run` 은 명령만 표시) |

@@ -272,6 +272,9 @@ export const MESSAGES = {
   'template.go': ['Go (static binary)', 'Go (정적 바이너리)', 'Go（静态二进制）', 'Go (静的バイナリ)'],
   'template.python': ['Python', 'Python', 'Python', 'Python'],
   'template.java': ['Java (Maven)', 'Java (Maven)', 'Java (Maven)', 'Java (Maven)'],
+  'template.gradle': ['Java (Gradle)', 'Java (Gradle)', 'Java (Gradle)', 'Java (Gradle)'],
+  'template.rust': ['Rust (minimal runtime)', 'Rust (최소 런타임)', 'Rust（精简运行时）', 'Rust (最小ランタイム)'],
+  'template.s2i': ['S2I (Node.js, Red Hat UBI)', 'S2I (Node.js, Red Hat UBI)', 'S2I（Node.js，Red Hat UBI）', 'S2I (Node.js、Red Hat UBI)'],
   'template.windows': ['Windows Server Core', 'Windows Server Core', 'Windows Server Core', 'Windows Server Core'],
   'template.blank': ['Blank', '빈 파일', '空白文件', '空のファイル'],
 

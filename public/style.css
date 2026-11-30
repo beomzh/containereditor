@@ -147,7 +147,9 @@ legend { padding: 0; margin-bottom: 4px; }
 .ac-item span { color: var(--muted); font-size: 11px; text-align: right; }
 .ac-item.on { background: var(--accent); color: #fff; }
 .ac-item.on span { color: #fff; }
-.ac-title { position: sticky; bottom: 0; background: var(--bg); color: var(--muted); font-size: 11px; padding: 3px 10px; }
+.ac.suggest:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+.ac-list { min-height: 0; overflow-y: auto; }
+.ac-title { flex: none; background: var(--bg); color: var(--muted); font-size: 11px; padding: 3px 10px; }
 
 /* choice lists and the shortcut window */
 .ac-item.current code { font-weight: 700; }

@@ -27,6 +27,7 @@ export const COMPLETE_MESSAGES = {
 
   // Dockerfile values
   'c.image': ['image', '이미지', '镜像', 'イメージ'],
+  'c.s2i': ['S2I builder image', 'S2I 빌더 이미지', 'S2I 构建镜像', 'S2I ビルダーイメージ'],
   'c.tag': ['tag in the registry', '레지스트리의 태그', '仓库中的标签', 'レジストリのタグ'],
   'c.stage': ['earlier stage', '앞 스테이지', '前面的阶段', '前のステージ'],
   'c.as': ['name this stage', '스테이지 이름 지정', '为阶段命名', 'ステージに名前を付ける'],

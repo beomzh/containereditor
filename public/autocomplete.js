@@ -11,9 +11,15 @@ const MAX_ITEMS = 60;
  */
 export function attachAutocomplete({ textarea, complete, t, indent = false }) {
   const box = document.createElement('div');
-  box.className = 'ac';
+  box.className = 'ac suggest';
   box.hidden = true;
-  box.setAttribute('role', 'listbox');
+  // Only the list scrolls; the hint below it never covers a suggestion.
+  const list = document.createElement('div');
+  list.className = 'ac-list';
+  list.setAttribute('role', 'listbox');
+  const title = document.createElement('div');
+  title.className = 'ac-title';
+  box.append(list, title);
   document.body.append(box);
 
   let current = null; // { from, items, selected }
@@ -46,10 +52,8 @@ export function attachAutocomplete({ textarea, complete, t, indent = false }) {
   }
 
   function render() {
-    const title = document.createElement('div');
-    title.className = 'ac-title';
     title.textContent = t('c.title');
-    box.replaceChildren(...current.items.map((entry, index) => {
+    list.replaceChildren(...current.items.map((entry, index) => {
       const row = document.createElement('div');
       row.className = `ac-item${index === current.selected ? ' on' : ''}`;
       row.setAttribute('role', 'option');
@@ -62,9 +66,9 @@ export function attachAutocomplete({ textarea, complete, t, indent = false }) {
       // mousedown, so the textarea keeps its focus and cursor
       row.addEventListener('mousedown', (e) => { e.preventDefault(); accept(index); });
       return row;
-    }), title);
+    }));
     place();
-    box.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+    list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
   }
 
   function show(result, explicit) {
@@ -73,6 +77,7 @@ export function attachAutocomplete({ textarea, complete, t, indent = false }) {
     const keepTyped = Boolean(result.free) && !explicit && result.from < textarea.selectionStart;
     current = { from: result.from, items: result.items.slice(0, MAX_ITEMS), selected: 0, keepTyped };
     render();
+    list.scrollTop = 0;
   }
 
   async function tags({ repository, prefix }) {

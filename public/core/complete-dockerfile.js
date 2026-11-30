@@ -18,11 +18,16 @@ export const LABEL_KEYS = [
 
 export const COMMON_IMAGES = [
   'alpine:3.22', 'ubuntu:24.04', 'debian:bookworm-slim', 'node:22-alpine', 'node:24-alpine',
-  'python:3.12-slim', 'python:3.13-slim', 'golang:1.23-alpine', 'eclipse-temurin:21-jre', 'maven:3.9-eclipse-temurin-21',
+  'python:3.12-slim', 'python:3.13-slim', 'golang:1.23-alpine', 'eclipse-temurin:21-jre', 'maven:3.9-eclipse-temurin-21', 'gradle:9-jdk21', 'rust:1-slim-bookworm', 'gcr.io/distroless/cc-debian12:nonroot',
   'nginx:1.27-alpine', 'nginxinc/nginx-unprivileged:1.27-alpine', 'httpd:2.4', 'redis:7-alpine', 'postgres:16-alpine',
   'gcr.io/distroless/static-debian12:nonroot', 'gcr.io/distroless/python3-debian12:nonroot',
   'registry.access.redhat.com/ubi9/ubi-minimal:latest', 'mcr.microsoft.com/windows/nanoserver:ltsc2025', 'scratch',
 ];
+
+// Red Hat UBI Source-to-Image builder images (they carry the S2I assemble and run scripts).
+export const S2I_IMAGES = [
+  'nodejs-22:1', 'nodejs-24:1', 'python-312:1', 'openjdk-17:latest', 'openjdk-21:latest', 'go-toolset:latest', 'nginx-126:1', 'httpd-24:1', 'php-83:1', 'ruby-33:1',
+].map((name) => `registry.access.redhat.com/ubi9/${name}`);
 
 const SNIPPETS = {
   FROM: 'FROM $0', RUN: 'RUN $0', CMD: 'CMD ["$0"]', ENTRYPOINT: 'ENTRYPOINT ["$0"]', COPY: 'COPY $0', ADD: 'ADD $0',
@@ -128,7 +133,7 @@ export function completeDockerfile(text, cursor) {
         // After "name:" offer that repository's tags, fetched by the caller.
         const colon = word.lastIndexOf(':');
         const tagQuery = colon > word.lastIndexOf('/') && !word.includes('$') ? { repository: word.slice(0, colon), prefix: word.slice(colon + 1) } : null;
-        return done([...earlier.map((n) => item(n, 'c.stage')), ...COMMON_IMAGES.map((n) => item(n, 'c.image'))], { free: true, ...(tagQuery ? { tagQuery } : {}) });
+        return done([...earlier.map((n) => item(n, 'c.stage')), ...COMMON_IMAGES.map((n) => item(n, 'c.image')), ...S2I_IMAGES.map((n) => item(n, 'c.s2i'))], { free: true, ...(tagQuery ? { tagQuery } : {}) });
       }
       if (positional.length === 1) return done([item('AS', 'c.as', 'AS ')]);
       return none;

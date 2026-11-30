@@ -168,6 +168,39 @@ containereditor serve --allow-host 192.168.0.10
 
 Language: English (default), 한국어, 简体中文, 日本語.
 
+## Building with S2I images
+
+S2I (Source-to-Image) images already know how to build a language. Choose **S2I** under **New…** (or `containereditor new s2i`):
+
+```dockerfile
+FROM registry.access.redhat.com/ubi9/nodejs-22:1
+COPY --chown=1001:0 . /tmp/src
+RUN /usr/libexec/s2i/assemble
+EXPOSE 8080
+USER 1001
+CMD ["/usr/libexec/s2i/run"]
+```
+
+1. `COPY` puts your folder into **`/tmp/src`**. This is where `assemble` reads from.
+2. `assemble` moves or builds what is there into the application folder.
+3. `run` starts the application when the container starts.
+
+| Image (UBI 9) | Scripts, user | `assemble` reads from `/tmp/src` | Result | `run` starts |
+|---|---|---|---|---|
+| `nodejs-22`, `nodejs-24` | `/usr/libexec/s2i`, 1001 | `package.json`: `npm install`, `npm run build` if present, then removes dev dependencies | `/opt/app-root/src` | `npm run start` |
+| `python-312` | `/usr/libexec/s2i`, 1001 | `requirements.txt`, `setup.py` or `pyproject.toml`: `pip install` | `/opt/app-root/src` | `app.sh`, else `app.py` |
+| `openjdk-17`, `openjdk-21` | `/usr/local/s2i`, 185 | `pom.xml`: Maven build | `/deployments` | the jar in `/deployments` |
+
+- Change `FROM`, and also change the script folder and user to match the table.
+- Settings go in `ENV` **before** `RUN .../assemble`, for example `ENV NPM_BUILD=compile` (build script name), `NPM_RUN=dev` (script to start) or `APP_FILE=main.py`.
+- The whole folder is copied. Add a `.dockerignore` with `node_modules`, `.git` and secrets.
+
+The other images have their own rules. To see what a script does, read it (`podman` works the same way):
+
+```bash
+docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i/assemble
+```
+
 ## Suggestions while typing
 
 You do not need to memorise the options: both editors suggest them as you type, each with a short description.
@@ -222,7 +255,7 @@ These are checks for common mistakes, not full cluster schema validation. The ed
 | `validate [file]` | Syntax and best-practice checks (`--strict`, `--json`) |
 | `check [file]` | `FROM` images exist? Platform table. `--platform linux/amd64,linux/arm64` fails if one is unsupported |
 | `preview [file]` | Stages and the resulting image (`--online` reads base image settings) |
-| `new [template]` | `node`, `go`, `python`, `java`, `windows`, `blank` |
+| `new [template]` | `node`, `go`, `python`, `java`, `gradle`, `rust`, `s2i`, `windows`, `blank` |
 | `add` / `set` / `remove` / `from` | Edit instructions, for example `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | Work with stages |
 | `build [file]` | Build with Docker or Podman (`--dry-run` shows the commands) |

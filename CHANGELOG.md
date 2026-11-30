@@ -4,6 +4,16 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- **Java (Gradle) template** in the web editor and `new gradle`, with the Gradle version as `ARG GRADLE_VERSION`.
+- **Rust and S2I templates** (`new rust`, `new s2i`).
+- **S2I builder images** (Red Hat UBI 9) among the `FROM` suggestions.
+- **How S2I works** in the README (what `assemble` reads and where the result goes) and in the S2I template's comments.
+
+### Fixed
+- **Java (Maven) template**: the jar is now named `app.jar`, which the container starts; before, it failed unless the project already used that name.
+- **The suggestion list no longer hides items** behind its hint line when you move through it with the arrow keys.
+
 ## [0.4.0] - 2026-11-30
 
 Compared with 0.3.0: access from another computer, Podman, easier editing in the browser, and more Kubernetes objects and shared editing. Impact: optional
