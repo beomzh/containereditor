@@ -32,6 +32,40 @@ const ACCESS_MODES = ['ReadWriteOnce', 'ReadOnlyMany', 'ReadWriteMany', 'ReadWri
 const RECLAIM_POLICIES = ['Retain', 'Delete', 'Recycle'];
 // Where a PersistentVolume keeps its data; exactly one is allowed.
 const VOLUME_SOURCES = ['nfs', 'hostPath', 'local', 'csi', 'iscsi', 'fc', 'cephfs', 'rbd', 'awsElasticBlockStore', 'azureDisk', 'azureFile', 'gcePersistentDisk', 'vsphereVolume'];
+// Built-in Secret types and the keys each one requires ("a|b" means at least one of them).
+export const SECRET_TYPES = {
+  Opaque: [],
+  'kubernetes.io/tls': ['tls.crt', 'tls.key'],
+  'kubernetes.io/dockerconfigjson': ['.dockerconfigjson'],
+  'kubernetes.io/dockercfg': ['.dockercfg'],
+  'kubernetes.io/basic-auth': ['username|password'],
+  'kubernetes.io/ssh-auth': ['ssh-privatekey'],
+  'kubernetes.io/service-account-token': [],
+  'bootstrap.kubernetes.io/token': ['token-id', 'token-secret'],
+};
+export const ANNOTATION_KEYS = [
+  'kubernetes.io/description', 'kubernetes.io/change-cause', 'prometheus.io/scrape', 'prometheus.io/port', 'prometheus.io/path',
+  'nginx.ingress.kubernetes.io/rewrite-target', 'nginx.ingress.kubernetes.io/ssl-redirect', 'nginx.ingress.kubernetes.io/proxy-body-size',
+  'haproxy.router.openshift.io/timeout', 'haproxy.router.openshift.io/ip_whitelist', 'router.openshift.io/cookie_name',
+  'cert-manager.io/cluster-issuer', 'openshift.io/display-name', 'openshift.io/description', 'argocd.argoproj.io/sync-wave',
+  'kubernetes.io/service-account.name', 'storageclass.kubernetes.io/is-default-class',
+];
+export const LABEL_NAMES = [
+  'app', 'app.kubernetes.io/name', 'app.kubernetes.io/instance', 'app.kubernetes.io/version', 'app.kubernetes.io/component',
+  'app.kubernetes.io/part-of', 'app.kubernetes.io/managed-by', 'app.openshift.io/runtime', 'environment', 'tier', 'version', 'team',
+];
+const LABEL_VALUE = /^(|[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)$/;
+// What a new PersistentVolume source starts with.
+const SOURCE_TEMPLATES = {
+  nfs: { server: 'nfs.example.com', path: '/exports/data' },
+  hostPath: { path: '/mnt/data', type: 'DirectoryOrCreate' },
+  local: { path: '/mnt/disks/disk1' },
+  csi: { driver: 'csi.example.com', volumeHandle: 'volume-1' },
+  iscsi: { targetPortal: '10.0.0.1:3260', iqn: 'iqn.2001-04.com.example:storage', lun: 0, fsType: 'ext4' },
+  fc: { targetWWNs: ['50060e801049cfd1'], lun: 0, fsType: 'ext4' },
+};
+// local volumes must say which node holds the disk.
+const LOCAL_AFFINITY = { required: { nodeSelectorTerms: [{ matchExpressions: [{ key: 'kubernetes.io/hostname', operator: 'In', values: ['node-1'] }] }] } };
 const QUANTITY = /^\+?(\d+(?:\.\d*)?|\.\d+)(m|n|u|k|M|G|T|P|E|Ki|Mi|Gi|Ti|Pi|Ei|[eE][+-]?\d+)?$/;
 const SECRET_NAME = /(PASSWORD|PASSWD|SECRET|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY|ACCESS[_-]?KEY|CREDENTIAL)/i;
 const NOT_A_SECRET = /([_.-](FILE|PATH|DIR|NAME)|(File|Path))$/i;
@@ -42,15 +76,15 @@ const AMBIGUOUS = /^(?:|~|null|true|false|yes|no|on|off|y|n|[-+]?[0-9][0-9_]*(?:
 const NUMBER_KEYS = new Set([
   'replicas', 'containerPort', 'port', 'number', 'targetPort', 'nodePort', 'hostPort', 'backoffLimit', 'runAsUser', 'runAsGroup', 'fsGroup',
   'completions', 'parallelism', 'successfulJobsHistoryLimit', 'failedJobsHistoryLimit', 'activeDeadlineSeconds',
-  'ttlSecondsAfterFinished', 'terminationGracePeriodSeconds', 'revisionHistoryLimit', 'startingDeadlineSeconds',
+  'ttlSecondsAfterFinished', 'terminationGracePeriodSeconds', 'revisionHistoryLimit', 'startingDeadlineSeconds', 'lun',
 ]);
-const BOOLEAN_KEYS = new Set(['runAsNonRoot', 'privileged', 'allowPrivilegeEscalation', 'readOnlyRootFilesystem', 'automountServiceAccountToken', 'suspend', 'hostNetwork']);
+const BOOLEAN_KEYS = new Set(['runAsNonRoot', 'privileged', 'allowPrivilegeEscalation', 'readOnlyRootFilesystem', 'automountServiceAccountToken', 'suspend', 'hostNetwork', 'readOnly']);
 const STRING_MAPS = new Set(['data', 'stringData', 'binaryData', 'annotations', 'labels', 'matchLabels', 'selector', 'nodeSelector']);
 // Fields where an empty value means "remove the key".
 const OPTIONAL_KEYS = new Set([
   ...NUMBER_KEYS, ...BOOLEAN_KEYS, 'namespace', 'cpu', 'memory', 'storage', 'imagePullPolicy', 'storageClassName', 'ingressClassName',
   'host', 'termination', 'concurrencyPolicy', 'restartPolicy', 'serviceName', 'type', 'command', 'args', 'protocol',
-  'volumeName', 'persistentVolumeReclaimPolicy', 'timeZone', 'serviceAccountName',
+  'volumeName', 'persistentVolumeReclaimPolicy', 'volumeMode', 'fsType', 'timeZone', 'serviceAccountName',
 ]);
 // Empty parents that are dropped together with their last child.
 const PRUNABLE = new Set([
@@ -565,6 +599,10 @@ export function createK8s(YAML) {
     }
     ctx.kind = kind;
     ctx.namespace = namespace;
+    for (const [key, value] of entries(meta.labels)) {
+      const text = str(value);
+      if (text === null || !LABEL_VALUE.test(text)) at('error', ['metadata', 'labels', key], 'label', 'k8s.diag.labelValue', { key: clip(key), value: clip(value) });
+    }
 
     if (!['ConfigMap', 'Secret'].includes(kind) && !isMap(js.spec)) return error(['spec'], 'spec', 'k8s.diag.required', { field: 'spec' });
     if (Object.hasOwn(POD_PATHS, kind)) checkWorkload(ctx);
@@ -892,6 +930,18 @@ export function createK8s(YAML) {
 
   function checkData(ctx) {
     const { js, kind, at } = ctx;
+    if (kind === 'Secret') {
+      const type = str(js.type) ?? 'Opaque';
+      const present = new Set([...Object.keys(map(js.data)), ...Object.keys(map(js.stringData))]);
+      // Types with a domain of your own are allowed; a mistyped built-in one is not.
+      if (type.includes('kubernetes.io/') && !Object.hasOwn(SECRET_TYPES, type)) at('warning', ['type'], 'secret-type', 'k8s.diag.secretType', { value: clip(type) });
+      for (const need of Object.hasOwn(SECRET_TYPES, type) ? SECRET_TYPES[type] : []) {
+        if (!need.split('|').some((key) => present.has(key))) at('error', ['type'], 'secret-keys', 'k8s.diag.secretKeys', { type, key: need.replace('|', ' / ') });
+      }
+      if (type === 'kubernetes.io/service-account-token' && !str(map(map(js.metadata).annotations)['kubernetes.io/service-account.name'])) {
+        at('error', ['metadata'], 'secret-keys', 'k8s.diag.serviceAccountName');
+      }
+    }
     for (const field of ['data', 'stringData', 'binaryData']) {
       if (js[field] === undefined || js[field] === null) continue;
       if (!isMap(js[field])) {
@@ -1018,6 +1068,12 @@ export function createK8s(YAML) {
         if (!str(map(spec.nfs)[key])) error(['spec', 'nfs', key], 'volume-source', 'k8s.diag.required', { field: `spec.nfs.${key}` });
       }
     }
+    const required = { hostPath: ['path'], local: ['path'], csi: ['driver', 'volumeHandle'], iscsi: ['targetPortal', 'iqn', 'lun'], fc: [] }[sources[0]] ?? [];
+    for (const key of sources.length === 1 ? required : []) {
+      const value = map(spec[sources[0]])[key];
+      if (value === undefined || value === null || value === '') error(['spec', sources[0], key], 'volume-source', 'k8s.diag.required', { field: `spec.${sources[0]}.${key}` });
+    }
+    if (sources.includes('local') && !isMap(spec.nodeAffinity)) error(['spec', 'local'], 'volume-source', 'k8s.diag.localAffinity');
     if (sources.includes('hostPath')) at('warning', ['spec', 'hostPath'], 'host-path', 'k8s.diag.hostPath');
   }
 
@@ -1063,10 +1119,22 @@ export function createK8s(YAML) {
       field(['metadata', 'name'], 'k8s.field.name', 'string'),
       field(['metadata', 'namespace'], 'k8s.field.namespace', 'string'),
     ]);
+    const keyValues = (id, labelKey, addKey, path) => group(id, labelKey, mapFields(path),
+      adder('keyValue', path, addKey, [['key', 'key'], ['value', 'value']]));
+    keyValues('labels', 'k8s.group.labels', 'k8s.group.addLabel', ['metadata', 'labels']);
+    keyValues('annotations', 'k8s.group.annotations', 'k8s.group.addAnnotation', ['metadata', 'annotations']);
     if (!kind) return { kind: str(js.kind), groups };
 
     const pod = podInfo(js);
-    if (pod) workloadForm();
+    if (pod) {
+      workloadForm();
+      // Labels and annotations of the Pods themselves (a bare Pod has only the ones above).
+      if (pod.path.length > 1) {
+        const meta = [...pod.path.slice(0, -1), 'metadata'];
+        keyValues('podLabels', 'k8s.group.podLabels', 'k8s.group.addLabel', [...meta, 'labels']);
+        keyValues('podAnnotations', 'k8s.group.podAnnotations', 'k8s.group.addAnnotation', [...meta, 'annotations']);
+      }
+    }
     else if (kind === 'Service') {
       group('spec', 'k8s.group.spec', [select(['spec', 'type'], 'k8s.field.type', ['', 'ClusterIP', 'NodePort', 'LoadBalancer', 'ExternalName'])]);
       group('selector', 'k8s.group.selector', mapFields(['spec', 'selector']),
@@ -1095,14 +1163,25 @@ export function createK8s(YAML) {
       ]);
     } else if (kind === 'PersistentVolume') {
       const source = VOLUME_SOURCES.find((name) => get(js, ['spec', name]) !== undefined) ?? 'nfs';
+      const chooser = { path: ['spec', 'volumeSource'], labelKey: 'k8s.field.volumeSource', label: 'volumeSource', type: 'select', value: source };
+      chooser.options = [...new Set([...Object.keys(SOURCE_TEMPLATES), source])];
       group('spec', 'k8s.group.spec', [
         field(['spec', 'capacity', 'storage'], 'k8s.field.storage', 'string'),
         select(['spec', 'accessModes', 0], 'k8s.field.accessMode', ACCESS_MODES),
         select(['spec', 'persistentVolumeReclaimPolicy'], 'k8s.field.reclaimPolicy', ['', ...RECLAIM_POLICIES]),
+        select(['spec', 'volumeMode'], 'k8s.field.volumeMode', ['', 'Filesystem', 'Block']),
         field(['spec', 'storageClassName'], 'k8s.field.storageClassName', 'string'),
       ]);
-      const inputs = { nfs: [['server', 'nfsServer'], ['path', 'volumePath']], hostPath: [['path', 'volumePath']], local: [['path', 'volumePath']], csi: [['driver', 'csiDriver'], ['volumeHandle', 'csiHandle']] }[source];
-      if (inputs) group('source', 'k8s.group.volumeSource', inputs.map(([key, labelKey]) => field(['spec', source, key], `k8s.field.${labelKey}`, 'string')), undefined, source);
+      const of = (key, labelKey, type = 'string') => field(['spec', source, ...key], `k8s.field.${labelKey}`, type);
+      const inputs = {
+        nfs: [of(['server'], 'nfsServer'), of(['path'], 'volumePath'), of(['readOnly'], 'readOnly', 'boolean')],
+        hostPath: [of(['path'], 'volumePath'), select(['spec', 'hostPath', 'type'], 'k8s.field.hostPathType', ['', 'DirectoryOrCreate', 'Directory', 'FileOrCreate', 'File'])],
+        local: [of(['path'], 'volumePath'), field(['spec', 'nodeAffinity', 'required', 'nodeSelectorTerms', 0, 'matchExpressions', 0, 'values', 0], 'k8s.field.nodeName', 'string')],
+        csi: [of(['driver'], 'csiDriver'), of(['volumeHandle'], 'csiHandle'), of(['fsType'], 'fsType')],
+        iscsi: [of(['targetPortal'], 'targetPortal'), of(['iqn'], 'iqn'), of(['lun'], 'lun', 'number'), of(['fsType'], 'fsType')],
+        fc: [of(['targetWWNs', 0], 'targetWWN'), of(['lun'], 'lun', 'number'), of(['fsType'], 'fsType')],
+      }[source] ?? [];
+      group('source', 'k8s.group.volumeSource', [chooser, ...inputs], undefined, source);
     } else {
       group('spec', 'k8s.group.spec', [
         field(['spec', 'storageClassName'], 'k8s.field.storageClassName', 'string'),
@@ -1195,7 +1274,7 @@ export function createK8s(YAML) {
 
     function dataForm() {
       const secret = kind === 'Secret';
-      if (secret) group('spec', 'k8s.group.spec', [field(['type'], 'k8s.field.type', 'string')]);
+      if (secret) group('spec', 'k8s.group.spec', [select(['type'], 'k8s.field.secretType', Object.keys(SECRET_TYPES))]);
       const data = mapFields(['data'], (key) => {
         if (!secret) return {};
         const raw = str(map(js.data)[key]) ?? '';
@@ -1408,6 +1487,7 @@ export function createK8s(YAML) {
     const opened = open(text, docIndex);
     const { doc } = opened;
     if (!Array.isArray(path) || !path.length) fail('k8s.err.path', { path: '' });
+    if (knownKind(doc.js) === 'PersistentVolume' && path.join('.') === 'spec.volumeSource') return changeSource(text, opened, value);
     const result = coerce(doc.js, path, value);
 
     let existing = doc.yaml.contents;
@@ -1453,6 +1533,21 @@ export function createK8s(YAML) {
       if (YAML.isMap(parent) || YAML.isSeq(parent)) attach(parent, key, node, path);
       else fail('k8s.err.path', { path: dotted(path) });
     }
+    return replaceBody(opened, serialize(opened));
+  }
+
+  /** Replaces the storage of a PersistentVolume with another kind of source. */
+  function changeSource(text, opened, name) {
+    const { doc } = opened;
+    if (!Object.hasOwn(SOURCE_TEMPLATES, name)) return text;
+    const spec = doc.yaml.get('spec', true);
+    if (!YAML.isMap(spec)) fail('k8s.err.path', { path: 'spec' });
+    if (spec.has(name)) return text;
+    for (const source of VOLUME_SOURCES) spec.delete(source);
+    // The node rule belongs to local volumes only.
+    if (name !== 'local') spec.delete('nodeAffinity');
+    attach(spec, name, createNode(doc.yaml, SOURCE_TEMPLATES[name]), ['spec', name]);
+    if (name === 'local' && !spec.has('nodeAffinity')) attach(spec, 'nodeAffinity', createNode(doc.yaml, LOCAL_AFFINITY), ['spec', 'nodeAffinity']);
     return replaceBody(opened, serialize(opened));
   }
 
@@ -1582,6 +1677,7 @@ export function createK8s(YAML) {
         break;
       }
       case 'data':
+      case 'keyValue':
       case 'selector': {
         const key = required('key');
         const at = [...path, key];

@@ -1,8 +1,8 @@
-import { createK8s, KINDS } from './core/k8s.js';
+import { createK8s, KINDS, ANNOTATION_KEYS, LABEL_NAMES } from './core/k8s.js';
 import { completeK8s } from './core/complete-k8s.js';
 import { COMMON_IMAGES } from './core/complete-dockerfile.js';
 import { attachAutocomplete } from './autocomplete.js';
-import { attachKeys, attachChoices, attachShortcutHelp, liveInput } from './editing.js';
+import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons } from './editing.js';
 import { K8S_MESSAGES } from './core/k8s-i18n.js';
 import { K8S_UI_MESSAGES } from './k8s-ui-i18n.js';
 import { simulate } from './core/simulator.js';
@@ -401,6 +401,8 @@ function documentsCard() {
     h('div', { class: 'row' }, name, h('button', { type: 'submit' }, t('k8s.ui.addObject')))));
 }
 
+const INGRESS_CLASSES = ['nginx', 'openshift-default', 'traefik', 'haproxy', 'alb'];
+
 function optionList(options) {
   return options.map((o) => (typeof o === 'object' && o !== null ? { value: String(o.value), label: o.label ?? String(o.value) } : { value: String(o), label: String(o) }));
 }
@@ -439,6 +441,7 @@ function fieldRow(doc, field, id) {
   control.addEventListener('change', () => commit(doc, field, field.type === 'boolean' ? control.checked : control.value));
   if (control.type !== 'checkbox' && control.tagName !== 'SELECT') {
     if (field.path.at(-1) === 'image') attachChoices(control, COMMON_IMAGES.filter((i) => i !== 'scratch'));
+    if (field.path.at(-1) === 'ingressClassName') attachChoices(control, INGRESS_CLASSES);
     liveInput(control, (raw) => {
       // A half-typed number waits until it is one.
       if (field.type === 'number' && !/^\d+$/.test(raw)) return;
@@ -447,7 +450,9 @@ function fieldRow(doc, field, id) {
   }
 
   return h('div', { class: 'field' },
-    h('label', { htmlFor: id, title: field.path.join('.') }, name),
+    // The real YAML key is shown next to the friendly name.
+    h('label', { htmlFor: id, title: field.path.join('.') }, name,
+      field.labelKey ? h('code', { class: 'yaml-key' }, String(field.path.findLast((p) => typeof p === 'string'))) : null),
     h('div', { class: 'control' },
       control,
       field.secret ? h('button', {
@@ -483,6 +488,11 @@ function addForm(doc, kind, group) {
       control = h('textarea', { class: `mono${secret ? ' masked' : ''}`, placeholder: label, 'aria-label': label, spellcheck: 'false' });
     } else {
       control = h('input', { class: 'mono', type: secret ? 'password' : 'text', placeholder: label, 'aria-label': label, autocomplete: 'off', spellcheck: 'false', inputMode: input.type === 'number' ? 'numeric' : 'text' });
+    }
+    const target = String(add.path.at(-1));
+    if (input.name === 'key' && control.tagName === 'INPUT') {
+      if (target === 'annotations') attachChoices(control, ANNOTATION_KEYS);
+      if (['labels', 'selector', 'matchLabels'].includes(target)) attachChoices(control, LABEL_NAMES);
     }
     if (drafts.has(key)) control.value = drafts.get(key);
     control.dataset.key = key;
@@ -534,10 +544,17 @@ function formCards() {
   }
 
   let n = 0;
-  return [header, ...form.groups.map((group) => h('div', { class: 'card' },
-    h('h2', {}, [group.labelKey ? t(group.labelKey, group.params) : group.id, group.label].filter(Boolean).join(' · ')),
-    group.fields.map((field) => fieldRow(doc.index, field, `field-${n++}`)),
-    group.add ? addForm(doc.index, form.kind, group) : null))];
+  return [header, ...form.groups.map((group) => {
+    const title = [group.labelKey ? t(group.labelKey, group.params) : group.id, group.label].filter(Boolean).join(' · ');
+    // Lists of entries show how many there are, so a folded section is still informative.
+    const counted = ['labels', 'annotations', 'podLabels', 'podAnnotations', 'data', 'stringData'].includes(group.id);
+    const count = counted && group.fields.length ? ` (${group.fields.length})` : '';
+    const card = h('div', { class: 'card' },
+      h('h2', {}, `${title}${count}`),
+      group.fields.map((field) => fieldRow(doc.index, field, `field-${n++}`)),
+      group.add ? addForm(doc.index, form.kind, group) : null);
+    return collapsible(card, `k8s:${form.kind}:${group.id}`, title);
+  })];
 }
 
 function renderLeft() {
@@ -557,7 +574,8 @@ function renderLeft() {
   try {
     left.replaceChildren(
       h('ol', { class: 'steps' }, ['k8s.ui.step1', 'k8s.ui.step2', 'k8s.ui.step3'].map((key) => h('li', {}, t(key)))),
-      documentsCard(),
+      foldButtons(left, t),
+      collapsible(documentsCard(), 'k8s:objects', t('k8s.ui.objects')),
       ...formCards());
   } finally {
     rendering = false;

@@ -7,7 +7,7 @@ import { LANGUAGES, translate, normalizeLang } from './core/i18n.js';
 import { compatibility } from './core/platforms.js';
 import { createBuildPanel } from './build-panel.js';
 import { completeDockerfile, COMMON_IMAGES, LABEL_KEYS } from './core/complete-dockerfile.js';
-import { attachKeys, attachChoices, attachShortcutHelp, liveInput } from './editing.js';
+import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons } from './editing.js';
 import { attachAutocomplete } from './autocomplete.js';
 
 const $ = (id) => document.getElementById(id);
@@ -395,10 +395,11 @@ function renderLeft() {
   const { sim } = state;
   const open = new Set([...$('left').querySelectorAll('details[open]')].map((d) => d.parentElement.dataset.stage));
   const cards = [
-    h('div', { class: 'card' },
+    foldButtons($('left'), t),
+    collapsible(h('div', { class: 'card' },
       h('h2', {}, t('ui.globalArgs')),
       pairRows(sim.globals, 'ARG'),
-      addForm(-1, ['ARG'])),
+      addForm(-1, ['ARG'])), 'df:global', t('ui.globalArgs')),
   ];
 
   for (const stage of sim.stages) {
@@ -430,6 +431,7 @@ function renderLeft() {
       instructionRows(raw.instructions),
       addForm(stage.index, ['ENV', 'ARG', 'USER', 'WORKDIR', 'EXPOSE', 'LABEL', 'RUN', 'COPY', 'CMD', 'ENTRYPOINT']),
       splitForm(stage));
+    collapsible(card, `df:stage:${stage.index}`, t('ui.stage', { n: stage.index }));
     card.dataset.stage = String(stage.index);
     if (open.has(card.dataset.stage)) card.querySelector('details')?.setAttribute('open', '');
     cards.push(card);

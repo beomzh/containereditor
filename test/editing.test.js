@@ -109,3 +109,34 @@ test('CronJob options and Secret stringData are in the form', () => {
   assert.match(added, /stringData:\n {2}greeting: hello/);
   assert.deepEqual(k8s.validate(added).filter((d) => d.severity === 'error'), []);
 });
+
+test('Secret types, labels and annotations, and PersistentVolume sources', () => {
+  const k8s = createK8s(YAML);
+  const group = (text, id) => k8s.form(text, 0).groups.find((g) => g.id === id);
+  const field = (text, path) => k8s.form(text, 0).groups.flatMap((g) => g.fields).find((f) => f.path.join('.') === path);
+  const codes = (text) => k8s.validate(text).map((d) => d.code);
+
+  const secret = k8s.template('Secret');
+  assert.equal(field(secret, 'type').type, 'select');
+  assert.ok(field(secret, 'type').options.includes('kubernetes.io/ssh-auth'));
+  const tls = k8s.setValue(secret, 0, ['type'], 'kubernetes.io/tls');
+  assert.equal(codes(tls).filter((c) => c === 'secret-keys').length, 2);
+  assert.ok(!codes(k8s.setValue(secret, 0, ['type'], 'kubernetes.io/basic-auth')).includes('secret-keys'));
+
+  const deployment = k8s.template('Deployment');
+  let changed = k8s.addItem(deployment, 0, group(deployment, 'labels').add, { key: 'team', value: 'a1' });
+  changed = k8s.addItem(changed, 0, group(changed, 'annotations').add, { key: 'prometheus.io/scrape', value: 'true' });
+  assert.match(changed, /labels:\n {4}team: a1/);
+  assert.match(changed, /prometheus\.io\/scrape: "true"/);
+  assert.ok(group(changed, 'podLabels') && group(changed, 'podAnnotations'));
+  assert.ok(codes(k8s.setValue(changed, 0, ['metadata', 'labels', 'team'], 'no spaces here')).includes('label'));
+
+  let pv = k8s.template('PersistentVolume', { name: 'data' });
+  for (const source of ['hostPath', 'local', 'csi', 'iscsi', 'fc', 'nfs']) {
+    pv = k8s.setValue(pv, 0, ['spec', 'volumeSource'], source);
+    assert.match(pv, new RegExp(`\\n  ${source}:`), source);
+    assert.equal(field(pv, 'spec.volumeSource').value, source);
+    assert.deepEqual(k8s.validate(pv).filter((d) => d.severity === 'error'), [], source);
+    assert.equal(/nodeAffinity/.test(pv), source === 'local', source);
+  }
+});

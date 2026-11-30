@@ -158,3 +158,12 @@ dialog.shortcuts td:first-child { width: auto; color: var(--text); white-space: 
 dialog.shortcuts .mine { font-weight: 700; color: var(--accent); }
 dialog.shortcuts h2 { margin: 0 0 8px; font-size: 15px; }
 dialog.shortcuts button { margin-top: 10px; }
+
+/* collapsible sections and the YAML key next to a field name */
+.fold { border: 0; background: none; padding: 0 4px 0 0; color: var(--muted); line-height: 1; flex: none; }
+.foldable { cursor: pointer; user-select: none; }
+.card.collapsed { padding-bottom: 10px; }
+.card.collapsed > :not(:first-child) { display: none !important; }
+.card.collapsed > :first-child { margin-bottom: 0; }
+.fold-all { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 4px; }
+.yaml-key { margin-left: 6px; color: var(--muted); font-size: 11px; }

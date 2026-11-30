@@ -177,3 +177,74 @@ export function attachShortcutHelp(button, t) {
   });
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
 }
+
+// ---------- collapsible sections ----------
+const COLLAPSED_KEY = 'containereditor.v1.collapsed';
+const collapsed = new Set((() => {
+  try {
+    return JSON.parse(localStorage.getItem(COLLAPSED_KEY)) ?? [];
+  } catch (e) {
+    console.warn('[FOLD] not readable:', e.message);
+    return [];
+  }
+})());
+
+function remember() {
+  try {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
+  } catch (e) {
+    console.warn('[FOLD] not saved:', e.message);
+  }
+}
+
+function setFolded(card, folded) {
+  card.classList.toggle('collapsed', folded);
+  const toggle = card.querySelector(':scope > :first-child > .fold');
+  toggle.textContent = folded ? '▸' : '▾';
+  toggle.setAttribute('aria-expanded', String(!folded));
+}
+
+/** Gives a card a ▾ toggle in its first child (the header). The state survives redraws and reloads. */
+export function collapsible(card, id, label) {
+  const header = card.firstElementChild;
+  const toggle = element('button', 'fold');
+  toggle.type = 'button';
+  toggle.setAttribute('aria-label', label);
+  card.dataset.fold = id;
+  header.prepend(toggle);
+  const flip = () => {
+    if (collapsed.has(id)) collapsed.delete(id);
+    else collapsed.add(id);
+    setFolded(card, collapsed.has(id));
+    remember();
+  };
+  toggle.addEventListener('click', (e) => { e.stopPropagation(); flip(); });
+  // A plain title toggles too; headers with their own actions only use the button.
+  if (header.tagName === 'H2') {
+    header.classList.add('foldable');
+    header.addEventListener('click', flip);
+  }
+  setFolded(card, collapsed.has(id));
+  return card;
+}
+
+/** Folds or unfolds every section inside `root`. */
+export function foldAll(root, folded) {
+  for (const card of root.querySelectorAll('[data-fold]')) {
+    if (folded) collapsed.add(card.dataset.fold);
+    else collapsed.delete(card.dataset.fold);
+    setFolded(card, folded);
+  }
+  remember();
+}
+
+export function foldButtons(root, t) {
+  const row = element('div', 'fold-all');
+  for (const [key, folded] of [['ui.expandAll', false], ['ui.collapseAll', true]]) {
+    const button = element('button', 'link', t(key));
+    button.type = 'button';
+    button.addEventListener('click', () => foldAll(root, folded));
+    row.append(button);
+  }
+  return row;
+}

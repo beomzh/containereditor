@@ -192,6 +192,7 @@ The editors behave like common code editors. Press **F1** or **⌨ Shortcuts** t
 - `RUN dnf install -y tel` suggests `telnet`; package names follow the distribution (`apt`, `dnf`, `apk`, `pip`, `npm`).
 - Values typed in the side forms are applied immediately.
 - Light, dark or system theme: choose it in the header.
+- Each section of the side panels folds with ▾; **Expand all / Collapse all** at the top.
 
 ## Kubernetes YAML
 

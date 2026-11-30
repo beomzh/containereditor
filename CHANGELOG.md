@@ -12,6 +12,11 @@ Compared with 0.3.0: the editor can be opened from another computer. Impact: opt
 ### Added
 - **Code-editor behaviour**: quote and bracket pairs, indent, comment, move, duplicate and delete lines, and a shortcut window (F1) for Windows/Linux and macOS.
 - **More suggestions**: package names by distribution (`tel` → `telnet`), well-known labels, `root` for `USER`; form fields show every choice.
+- **Folding sections** in both side panels, with expand and collapse all.
+- **Labels and annotations**: add, edit and remove them for objects and Pods, with well-known names.
+- **Secret types**: all built-in types to choose from; missing required keys are reported.
+- **PersistentVolume storage kinds**: nfs, hostPath, local, csi, iscsi and fc.
+- **YAML key names** shown next to form labels (for example `ingressClassName`).
 - **Theme choice**: system, light or dark.
 - **More form options**: CronJob history limits, time zone, suspend and start deadline; Job completions, parallelism, deadline and TTL; update strategy and others. Counts below 0 are reported.
 - **Secret `stringData`**: always offered next to `data`.

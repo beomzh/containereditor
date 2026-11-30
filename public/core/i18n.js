@@ -159,6 +159,8 @@ export const MESSAGES = {
   'ui.themeAuto': ['Theme: system', '테마: 시스템', '主题：跟随系统', 'テーマ: システム'],
   'ui.themeLight': ['Light', '밝게', '浅色', 'ライト'],
   'ui.themeDark': ['Dark', '어둡게', '深色', 'ダーク'],
+  'ui.expandAll': ['Expand all', '모두 펼치기', '全部展开', 'すべて開く'],
+  'ui.collapseAll': ['Collapse all', '모두 접기', '全部折叠', 'すべて閉じる'],
   'ui.title': ['Container Editor', 'Container Editor', 'Container Editor', 'Container Editor'],
   'ui.new': ['New…', '새로 만들기…', '新建…', '新規作成…'],
   'ui.open': ['Open', '열기', '打开', '開く'],
