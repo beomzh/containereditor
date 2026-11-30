@@ -1,7 +1,8 @@
 // Completion candidates for Kubernetes YAML at a cursor position. Works on half-written text,
 // so the context comes from indentation rather than a YAML parser.
 
-import { KINDS, SECRET_TYPES, ANNOTATION_KEYS } from './k8s.js';
+import { KINDS, SECRET_TYPES } from './k8s.js';
+import { ANNOTATIONS, ANNOTATION_KEYS } from './annotations.js';
 import { COMMON_IMAGES } from './complete-dockerfile.js';
 
 const API_VERSIONS = {
@@ -25,7 +26,7 @@ const labels = o({
   'app.kubernetes.io/managed-by': x('Helm', 'Kustomize'), app: leaf, 'app.openshift.io/runtime': x('java', 'nodejs', 'python', 'golang', 'nginx'),
   environment: x('dev', 'staging', 'prod'), tier: x('frontend', 'backend'),
 });
-const annotations = o(Object.fromEntries(ANNOTATION_KEYS.map((key) => [key, leaf])));
+const annotations = o(Object.fromEntries(ANNOTATION_KEYS.map((key) => [key, ANNOTATIONS[key].values ? x(...ANNOTATIONS[key].values.map((v) => JSON.stringify(v))) : leaf])));
 const metadata = o({ name: leaf, namespace: leaf, labels, annotations });
 const keyRef = (kind) => o({ name: ref(kind), key: leaf });
 const resource = o({ cpu: x('100m', '250m', '500m', '1'), memory: x('128Mi', '256Mi', '512Mi', '1Gi') });

@@ -120,7 +120,9 @@ test('Secret types, labels and annotations, and PersistentVolume sources', () =>
   assert.equal(field(secret, 'type').type, 'select');
   assert.ok(field(secret, 'type').options.includes('kubernetes.io/ssh-auth'));
   const tls = k8s.setValue(secret, 0, ['type'], 'kubernetes.io/tls');
-  assert.equal(codes(tls).filter((c) => c === 'secret-keys').length, 2);
+  assert.ok(!codes(tls).includes('secret-keys')); // the required keys are added
+  const emptied = k8s.removeAt(k8s.removeAt(tls, 0, ['data', 'tls.crt']), 0, ['data', 'tls.key']);
+  assert.equal(codes(emptied).filter((c) => c === 'secret-keys').length, 2);
   assert.ok(!codes(k8s.setValue(secret, 0, ['type'], 'kubernetes.io/basic-auth')).includes('secret-keys'));
 
   const deployment = k8s.template('Deployment');
@@ -181,4 +183,53 @@ test('only mistyped built-in Secret types are reported', () => {
   assert.ok(codes('kubernetes.io/tsl').includes('secret-type'));
   assert.ok(!codes('example.com/kubernetes.io/custom').includes('secret-type'));
   assert.ok(!codes('my-company/token').includes('secret-type'));
+});
+
+test('changing a Secret type updates its data without losing typed values', () => {
+  const k8s = createK8s(YAML);
+  const keys = (text) => Object.keys(YAML.parse(text).data ?? {});
+  const secret = k8s.template('Secret');
+  const tls = k8s.setValue(secret, 0, ['type'], 'kubernetes.io/tls');
+  assert.deepEqual(keys(tls), ['tls.crt', 'tls.key']);
+  assert.deepEqual(k8s.validate(tls).filter((d) => d.severity === 'error'), []);
+  assert.deepEqual(keys(k8s.setValue(tls, 0, ['type'], 'kubernetes.io/ssh-auth')), ['ssh-privatekey']);
+
+  const typed = k8s.setValue(secret, 0, ['data', 'password'], 'my-real-password');
+  assert.deepEqual(keys(k8s.setValue(typed, 0, ['type'], 'kubernetes.io/tls')), ['password', 'tls.crt', 'tls.key']);
+  const token = k8s.setValue(secret, 0, ['type'], 'kubernetes.io/service-account-token');
+  assert.match(token, /kubernetes\.io\/service-account\.name: default/);
+});
+
+test('PersistentVolume storage can be unset, init containers can be added', () => {
+  const k8s = createK8s(YAML);
+  const pv = k8s.template('PersistentVolume');
+  const none = k8s.setValue(pv, 0, ['spec', 'volumeSource'], '');
+  assert.doesNotMatch(none, /nfs:/);
+  assert.equal(k8s.form(none, 0).groups.find((g) => g.id === 'source').fields.length, 1);
+  assert.ok(k8s.validate(none).some((d) => d.code === 'volume-source'));
+  // The form's "(not set)" goes through removeAt.
+  assert.doesNotMatch(k8s.removeAt(pv, 0, ['spec', 'volumeSource']), /nfs:/);
+  const tls = k8s.setValue(k8s.template('Secret'), 0, ['type'], 'kubernetes.io/tls');
+  assert.doesNotMatch(k8s.removeAt(tls, 0, ['type']), /tls\.crt/);
+
+  const deployment = k8s.template('Deployment');
+  const add = k8s.form(deployment, 0).groups.find((g) => g.id === 'containers').add;
+  const text = k8s.addItem(deployment, 0, add, { target: 'initContainers', name: 'setup', image: 'busybox:1.36' });
+  assert.equal(YAML.parse(text).spec.template.spec.initContainers[0].name, 'setup');
+  assert.ok(k8s.form(text, 0).groups.some((g) => g.label === 'setup (init)'));
+});
+
+test('annotation values are checked where a wrong one is ignored', async () => {
+  const { checkAnnotation } = await import('../public/core/annotations.js');
+  const key = 'haproxy.router.openshift.io/timeout';
+  assert.equal(checkAnnotation(key, '30s'), null);
+  assert.equal(checkAnnotation(key, '30'), 'no-unit');
+  assert.equal(checkAnnotation(key, '30 sec'), 'invalid');
+  assert.equal(checkAnnotation('nginx.ingress.kubernetes.io/proxy-read-timeout', '60'), null);
+  assert.equal(checkAnnotation('example.com/anything', 'x y'), null);
+  const k8s = createK8s(YAML);
+  const route = k8s.template('Route').replace('name: app\n', 'name: app\n  annotations:\n    haproxy.router.openshift.io/timeout: "30"\n');
+  assert.ok(k8s.validate(route).some((d) => d.code === 'annotation'));
+  const typed = 'kind: Route\nmetadata:\n  annotations:\n    haproxy.router.openshift.io/timeout: ';
+  assert.ok(completeK8s(typed, typed.length).items.some((i) => i.label === '"30s"'));
 });

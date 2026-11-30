@@ -1,4 +1,5 @@
-import { createK8s, KINDS, ANNOTATION_KEYS, LABEL_NAMES } from './core/k8s.js';
+import { createK8s, KINDS, LABEL_NAMES } from './core/k8s.js';
+import { ANNOTATIONS, ANNOTATION_KEYS } from './core/annotations.js';
 import { completeK8s } from './core/complete-k8s.js';
 import { COMMON_IMAGES } from './core/complete-dockerfile.js';
 import { attachAutocomplete } from './autocomplete.js';
@@ -455,6 +456,7 @@ function fieldRow(doc, field, id) {
   if (control.type !== 'checkbox' && control.tagName !== 'SELECT' && field.path.join('.') !== 'metadata.name') {
     if (field.path.at(-1) === 'image') attachChoices(control, COMMON_IMAGES.filter((i) => i !== 'scratch'));
     if (field.path.at(-1) === 'ingressClassName') attachChoices(control, INGRESS_CLASSES);
+    if (field.path.at(-2) === 'annotations') attachChoices(control, ANNOTATIONS[field.path.at(-1)]?.values ?? []);
     liveInput(control, (raw) => {
       // A half-typed number waits until it is one.
       if (field.type === 'number' && !/^\d+$/.test(raw)) return;
@@ -462,6 +464,8 @@ function fieldRow(doc, field, id) {
     }, typing, () => { leftSignature = ''; scheduleLeft(); });
   }
 
+  // Known annotations say which form their value takes.
+  const rule = field.path.at(-2) === 'annotations' ? ANNOTATIONS[field.path.at(-1)] : null;
   return h('div', { class: 'field' },
     // The real YAML key is shown next to the friendly name.
     h('label', { htmlFor: id, title: field.path.join('.') }, name,
@@ -483,7 +487,8 @@ function fieldRow(doc, field, id) {
         title: t('k8s.ui.removeField', { name }),
         'aria-label': t('k8s.ui.removeField', { name }),
         onclick: () => edit((text) => k8s.removeAt(text, doc, field.path)),
-      }, '×') : null));
+      }, '×') : null),
+    rule?.hint ? h('div', { class: 'muted' }, t(rule.hint)) : null);
 }
 
 function addForm(doc, kind, group) {
@@ -496,7 +501,7 @@ function addForm(doc, kind, group) {
     let control;
     if (input.type === 'select' || input.type === 'boolean') {
       const options = optionList(input.options ?? (input.type === 'boolean' ? ['false', 'true'] : []));
-      control = h('select', { 'aria-label': label, title: label }, options.map((o) => h('option', { value: o.value }, o.label)));
+      control = h('select', { 'aria-label': label, title: label }, options.map((o, n) => h('option', { value: o.value }, input.options?.[n]?.labelKey ? t(input.options[n].labelKey) : o.label)));
     } else if (input.type === 'text') {
       control = h('textarea', { class: `mono${secret ? ' masked' : ''}`, placeholder: label, 'aria-label': label, spellcheck: 'false' });
     } else {
@@ -507,11 +512,24 @@ function addForm(doc, kind, group) {
       if (target === 'annotations') attachChoices(control, ANNOTATION_KEYS);
       if (['labels', 'selector', 'matchLabels'].includes(target)) attachChoices(control, LABEL_NAMES);
     }
+    if (input.name === 'image') attachChoices(control, COMMON_IMAGES.filter((i) => i !== 'scratch'));
     if (drafts.has(key)) control.value = drafts.get(key);
     control.dataset.key = key;
     control.addEventListener('input', () => drafts.set(key, control.value));
     return { name: input.name, key, control };
   });
+
+  // For annotations the value choices and the expected format follow the chosen key.
+  let hint = null;
+  if (String(add.path.at(-1)) === 'annotations') {
+    const [keyInput, valueInput] = controls.map((c) => c.control);
+    const rule = () => (Object.hasOwn(ANNOTATIONS, keyInput.value) ? ANNOTATIONS[keyInput.value] : null);
+    hint = h('div', { class: 'muted' });
+    const show = () => { hint.textContent = rule()?.hint ? t(rule().hint) : ''; };
+    for (const type of ['input', 'change', 'blur']) keyInput.addEventListener(type, show);
+    attachChoices(valueInput, () => rule()?.values ?? []);
+    show();
+  }
 
   return h('form', {
     class: 'add',
@@ -526,6 +544,7 @@ function addForm(doc, kind, group) {
   },
   h('div', { class: 'title' }, title),
   controls.map((c) => c.control),
+  hint,
   h('button', { type: 'submit' }, t('ui.add')));
 }
 

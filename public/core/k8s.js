@@ -1,9 +1,12 @@
 // Kubernetes / OpenShift YAML: parsing, checks, form model and comment-preserving edits.
 // Runs in the browser and in node. The yaml library is injected through createK8s().
 
+import { ANNOTATION_KEYS, checkAnnotation } from './annotations.js';
 import { LocalizedError, translate, normalizeLang, LANGUAGES } from './i18n.js';
 import { K8S_MESSAGES } from './k8s-i18n.js';
 import { parseImageRef } from './imageref.js';
+
+export { ANNOTATION_KEYS };
 
 export const KINDS = ['Deployment', 'StatefulSet', 'Job', 'CronJob', 'Service', 'ConfigMap', 'Secret', 'Ingress', 'Route', 'PersistentVolumeClaim', 'PersistentVolume'];
 
@@ -43,13 +46,6 @@ export const SECRET_TYPES = {
   'kubernetes.io/service-account-token': [],
   'bootstrap.kubernetes.io/token': ['token-id', 'token-secret'],
 };
-export const ANNOTATION_KEYS = [
-  'kubernetes.io/description', 'kubernetes.io/change-cause', 'prometheus.io/scrape', 'prometheus.io/port', 'prometheus.io/path',
-  'nginx.ingress.kubernetes.io/rewrite-target', 'nginx.ingress.kubernetes.io/ssl-redirect', 'nginx.ingress.kubernetes.io/proxy-body-size',
-  'haproxy.router.openshift.io/timeout', 'haproxy.router.openshift.io/ip_whitelist', 'router.openshift.io/cookie_name',
-  'cert-manager.io/cluster-issuer', 'openshift.io/display-name', 'openshift.io/description', 'argocd.argoproj.io/sync-wave',
-  'kubernetes.io/service-account.name', 'storageclass.kubernetes.io/is-default-class',
-];
 export const LABEL_NAMES = [
   'app', 'app.kubernetes.io/name', 'app.kubernetes.io/instance', 'app.kubernetes.io/version', 'app.kubernetes.io/component',
   'app.kubernetes.io/part-of', 'app.kubernetes.io/managed-by', 'app.openshift.io/runtime', 'environment', 'tier', 'version', 'team',
@@ -66,6 +62,17 @@ const SOURCE_TEMPLATES = {
 };
 // local volumes must say which node holds the disk.
 const LOCAL_AFFINITY = { required: { nodeSelectorTerms: [{ matchExpressions: [{ key: 'kubernetes.io/hostname', operator: 'In', values: ['node-1'] }] }] } };
+// What a new Secret type starts with. Values equal to one of these are placeholders and may be replaced.
+const SECRET_PLACEHOLDERS = {
+  'kubernetes.io/tls': { 'tls.crt': 'REPLACE_WITH_CERTIFICATE', 'tls.key': 'REPLACE_WITH_PRIVATE_KEY' },
+  'kubernetes.io/dockerconfigjson': { '.dockerconfigjson': '{"auths":{}}' },
+  'kubernetes.io/dockercfg': { '.dockercfg': '{}' },
+  'kubernetes.io/basic-auth': { username: 'app', password: 'change-me' },
+  'kubernetes.io/ssh-auth': { 'ssh-privatekey': 'REPLACE_WITH_SSH_KEY' },
+  'bootstrap.kubernetes.io/token': { 'token-id': 'abcdef', 'token-secret': '0123456789abcdef' },
+  Opaque: { username: 'app', password: 'change-me' },
+};
+const SERVICE_ACCOUNT_ANNOTATION = 'kubernetes.io/service-account.name';
 const QUANTITY = /^\+?(\d+(?:\.\d*)?|\.\d+)(m|n|u|k|M|G|T|P|E|Ki|Mi|Gi|Ti|Pi|Ei|[eE][+-]?\d+)?$/;
 const SECRET_NAME = /(PASSWORD|PASSWD|SECRET|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY|ACCESS[_-]?KEY|CREDENTIAL)/i;
 const NOT_A_SECRET = /([_.-](FILE|PATH|DIR|NAME)|(File|Path))$/i;
@@ -600,6 +607,12 @@ export function createK8s(YAML) {
     }
     ctx.kind = kind;
     ctx.namespace = namespace;
+    for (const [key, value] of entries(meta.annotations)) {
+      const problem = str(value) === null ? null : checkAnnotation(key, str(value));
+      const path = ['metadata', 'annotations', key];
+      if (problem === 'invalid') at('warning', path, 'annotation', 'k8s.diag.annotationValue', { key: clip(key), value: clip(value) });
+      if (problem === 'no-unit') at('warning', path, 'annotation', 'k8s.diag.annotationUnit', { key: clip(key), value: clip(value) });
+    }
     for (const [key, value] of entries(meta.labels)) {
       const text = str(value);
       if (text === null || !LABEL_VALUE.test(text)) at('error', ['metadata', 'labels', key], 'label', 'k8s.diag.labelValue', { key: clip(key), value: clip(value) });
@@ -1173,9 +1186,9 @@ export function createK8s(YAML) {
         select(['spec', 'tls', 'termination'], 'k8s.field.termination', ['', 'edge', 'passthrough', 'reencrypt']),
       ]);
     } else if (kind === 'PersistentVolume') {
-      const source = VOLUME_SOURCES.find((name) => get(js, ['spec', name]) !== undefined) ?? 'nfs';
+      const source = VOLUME_SOURCES.find((name) => get(js, ['spec', name]) !== undefined) ?? '';
       const chooser = { path: ['spec', 'volumeSource'], labelKey: 'k8s.field.volumeSource', label: 'volumeSource', type: 'select', value: source };
-      chooser.options = [...new Set([...Object.keys(SOURCE_TEMPLATES), source])];
+      chooser.options = [...new Set(['', ...Object.keys(SOURCE_TEMPLATES), source])];
       group('spec', 'k8s.group.spec', [
         field(['spec', 'capacity', 'storage'], 'k8s.field.storage', 'string'),
         select(['spec', 'accessModes', 0], 'k8s.field.accessMode', ACCESS_MODES),
@@ -1192,7 +1205,7 @@ export function createK8s(YAML) {
         iscsi: [of(['targetPortal'], 'targetPortal'), of(['iqn'], 'iqn'), of(['lun'], 'lun', 'number'), of(['fsType'], 'fsType')],
         fc: [of(['targetWWNs', 0], 'targetWWN'), of(['lun'], 'lun', 'number'), of(['fsType'], 'fsType')],
       }[source] ?? [];
-      group('source', 'k8s.group.volumeSource', [chooser, ...inputs], undefined, source);
+      group('source', 'k8s.group.volumeSource', [chooser, ...inputs], undefined, source || undefined);
     } else {
       group('spec', 'k8s.group.spec', [
         field(['spec', 'storageClassName'], 'k8s.field.storageClassName', 'string'),
@@ -1229,13 +1242,19 @@ export function createK8s(YAML) {
       settings.push(field([...pod.path, 'terminationGracePeriodSeconds'], 'k8s.field.terminationGracePeriodSeconds', 'number'));
       settings.push(field([...pod.path, 'securityContext', 'runAsNonRoot'], 'k8s.field.runAsNonRoot', 'boolean'));
       group('spec', 'k8s.group.spec', settings);
-      group('containers', 'k8s.group.containers', [], adder('container', [...pod.path, 'containers'], 'k8s.group.addContainer',
-        [['name', 'name'], ['image', 'image']]));
+      group('containers', 'k8s.group.containers', [], {
+        ...adder('container', [...pod.path, 'containers'], 'k8s.group.addContainer', [['target', 'containerKind'], ['name', 'name'], ['image', 'image']]),
+        inputs: [
+          { name: 'target', labelKey: 'k8s.field.containerKind', type: 'select', options: [{ value: 'containers', labelKey: 'k8s.field.appContainer' }, { value: 'initContainers', labelKey: 'k8s.field.initContainer' }] },
+          { name: 'name', labelKey: 'k8s.field.name', type: 'string' },
+          { name: 'image', labelKey: 'k8s.field.image', type: 'string' },
+        ],
+      });
 
       for (const { c, path, init } of containersOf(pod)) {
         const i = path.at(-1);
         const id = init ? `init-${i}` : String(i);
-        const title = str(c.name) ?? `#${i}`;
+        const title = `${str(c.name) ?? `#${i}`}${init ? ' (init)' : ''}`;
         const fields = [
           // Removing the name field removes the whole container.
           field([...path, 'name'], 'k8s.field.name', 'string', '', { removable: true }),
@@ -1494,11 +1513,14 @@ export function createK8s(YAML) {
     return { next, parsed };
   }
 
-  function setValue(text, docIndex, path, value) {
+  const plainSet = (text, docIndex, path, value) => setValue(text, docIndex, path, value, { special: false });
+
+  function setValue(text, docIndex, path, value, { special = true } = {}) {
     const opened = open(text, docIndex);
     const { doc } = opened;
     if (!Array.isArray(path) || !path.length) fail('k8s.err.path', { path: '' });
     if (knownKind(doc.js) === 'PersistentVolume' && path.join('.') === 'spec.volumeSource') return changeSource(text, opened, value);
+    if (special && knownKind(doc.js) === 'Secret' && path.join('.') === 'type') return changeSecretType(text, docIndex, value);
     const result = coerce(doc.js, path, value);
 
     let existing = doc.yaml.contents;
@@ -1550,16 +1572,46 @@ export function createK8s(YAML) {
   /** Replaces the storage of a PersistentVolume with another kind of source. */
   function changeSource(text, opened, name) {
     const { doc } = opened;
-    if (!Object.hasOwn(SOURCE_TEMPLATES, name)) return text;
+    if (name !== '' && !Object.hasOwn(SOURCE_TEMPLATES, name)) return text;
     const spec = doc.yaml.get('spec', true);
     if (!YAML.isMap(spec)) fail('k8s.err.path', { path: 'spec' });
-    if (spec.has(name)) return text;
+    if (name !== '' && spec.has(name)) return text;
+    if (name === '' && !VOLUME_SOURCES.some((source) => spec.has(source))) return text;
     for (const source of VOLUME_SOURCES) spec.delete(source);
+    // "not set": the storage is removed and the checks ask for one.
+    if (name === '') {
+      spec.delete('nodeAffinity');
+      return replaceBody(opened, serialize(opened));
+    }
     // The node rule belongs to local volumes only.
     if (name !== 'local') spec.delete('nodeAffinity');
     attach(spec, name, createNode(doc.yaml, SOURCE_TEMPLATES[name]), ['spec', name]);
     if (name === 'local' && !spec.has('nodeAffinity')) attach(spec, 'nodeAffinity', createNode(doc.yaml, LOCAL_AFFINITY), ['spec', 'nodeAffinity']);
     return replaceBody(opened, serialize(opened));
+  }
+
+  /**
+   * Changes a Secret's type and makes its data fit: placeholders of the old type go away and the keys
+   * the new type needs appear. Values someone typed are never removed.
+   */
+  function changeSecretType(text, docIndex, type) {
+    const before = load(text).docs[docIndex].js;
+    if ((str(before.type) ?? 'Opaque') === type) return text;
+    const placeholders = new Set(Object.values(SECRET_PLACEHOLDERS).flatMap((entry) => Object.entries(entry).map(([k, v]) => `${k}\n${v}`)));
+    const wanted = type === 'Opaque' ? {} : SECRET_PLACEHOLDERS[type] ?? {};
+    let out = plainSet(text, docIndex, ['type'], type);
+    for (const [key, value] of entries(before.data)) {
+      const decoded = decodeBase64(str(value) ?? '').text;
+      if (!Object.hasOwn(wanted, key) && placeholders.has(`${key}\n${decoded}`)) out = removeAt(out, docIndex, ['data', key], true);
+    }
+    for (const [key, value] of Object.entries(wanted)) {
+      const now = load(out).docs[docIndex].js;
+      if (!Object.hasOwn(map(now.data), key) && !Object.hasOwn(map(now.stringData), key)) out = plainSet(out, docIndex, ['data', key], value);
+    }
+    if (type === 'kubernetes.io/service-account-token' && !map(map(before.metadata).annotations)[SERVICE_ACCOUNT_ANNOTATION]) {
+      out = plainSet(out, docIndex, ['metadata', 'annotations', SERVICE_ACCOUNT_ANNOTATION], 'default');
+    }
+    return out;
   }
 
   function sameData(yamlDoc, js) {
@@ -1589,6 +1641,11 @@ export function createK8s(YAML) {
     const opened = open(text, docIndex);
     const { doc } = opened;
     if (!Array.isArray(path) || !path.length) fail('k8s.err.path', { path: '' });
+    // "(not set)" in a form arrives here for these choosers, which are not plain keys.
+    if (exact !== true) {
+      if (knownKind(doc.js) === 'PersistentVolume' && path.join('.') === 'spec.volumeSource') return changeSource(text, opened, '');
+      if (knownKind(doc.js) === 'Secret' && path.join('.') === 'type') return changeSecretType(text, docIndex, 'Opaque');
+    }
     const target = exact === true ? path : entryPath(path);
     const chain = [doc.yaml.contents];
     for (const key of target) {
@@ -1703,9 +1760,10 @@ export function createK8s(YAML) {
         const name = required('name');
         if (name.length > 63 || !DNS_LABEL.test(name)) fail('k8s.err.name', { kind: 'container', name: clip(name) });
         const parentPath = path.slice(0, -1);
-        unique(path, 'name', name);
+        const target = values.target === 'initContainers' ? 'initContainers' : 'containers';
+        unique([...parentPath, 'containers'], 'name', name);
         unique([...parentPath, 'initContainers'], 'name', name);
-        append(path, {
+        append([...parentPath, target], {
           name, image: required('image'),
           resources: { requests: { cpu: '100m', memory: '128Mi' }, limits: { memory: '256Mi' } },
           securityContext: { allowPrivilegeEscalation: false },

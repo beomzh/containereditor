@@ -30,6 +30,10 @@ Compared with 0.3.0: the editor can be opened from another computer. Impact: opt
 
 ### Fixed
 - **The CronJob template** now sets the history limits (3 and 1, the Kubernetes defaults).
+- **Changing a Secret type updates its data**: keys the new type needs are added and old placeholders removed; values you typed are kept.
+- **PersistentVolume storage can be set to "(not set)"**, which removes it.
+- **Annotation values are suggested** with their format (for example `30s` for HAProxy timeouts) and checked.
+- **Add an init container** from the form, and pick its image from the list.
 - **Choice lists no longer reopen** after a value is picked.
 - **The object description card** above the form was removed.
 - **Side forms apply while you type**; before, a value took effect only after leaving the field.
