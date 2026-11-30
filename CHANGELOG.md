@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
+Compared with 0.4.0: Gradle, Rust and S2I templates, S2I builder images with a guide, and two fixes. Impact: optional
+
 ### Added
 - **Java (Gradle) template** in the web editor and `new gradle`, with the Gradle version as `ARG GRADLE_VERSION`.
 - **Rust and S2I templates** (`new rust`, `new s2i`).
@@ -112,7 +116,8 @@ First version: a local web editor for Dockerfile / Containerfile (Korean UI). Im
 - **FROM check**: image and tag lookup in the registry.
 - **Result preview**: stage flow, final process, environment, files and layers without running a build.
 
-[Unreleased]: https://github.com/beomzh/containereditor/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/beomzh/containereditor/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/beomzh/containereditor/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/beomzh/containereditor/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/beomzh/containereditor/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/beomzh/containereditor/compare/v0.1.0...v0.2.0

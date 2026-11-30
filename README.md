@@ -111,7 +111,7 @@ Building images is not available inside this container with Podman. To build, in
 Needs Node.js 22 or later.
 
 ```bash
-npm install -g github:beomzh/containereditor#v0.4.0
+npm install -g github:beomzh/containereditor#v0.5.0
 ```
 
 ```bash
