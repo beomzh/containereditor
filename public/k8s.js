@@ -2,7 +2,7 @@ import { createK8s, KINDS, ANNOTATION_KEYS, LABEL_NAMES } from './core/k8s.js';
 import { completeK8s } from './core/complete-k8s.js';
 import { COMMON_IMAGES } from './core/complete-dockerfile.js';
 import { attachAutocomplete } from './autocomplete.js';
-import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons } from './editing.js';
+import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons, closeChoices } from './editing.js';
 import { K8S_MESSAGES } from './core/k8s-i18n.js';
 import { K8S_UI_MESSAGES } from './k8s-ui-i18n.js';
 import { simulate } from './core/simulator.js';
@@ -403,6 +403,9 @@ function documentsCard() {
 
 const INGRESS_CLASSES = ['nginx', 'openshift-default', 'traefik', 'haproxy', 'alb'];
 
+// Diagnostics that mean two objects do not fit together.
+const CONNECTION_CODES = ['namespace-mismatch', 'backend-port', 'selector-no-match', 'target-port', 'missing-key', 'selector-mismatch'];
+
 function optionList(options) {
   return options.map((o) => (typeof o === 'object' && o !== null ? { value: String(o.value), label: o.label ?? String(o.value) } : { value: String(o), label: String(o) }));
 }
@@ -412,9 +415,19 @@ function commit(doc, field, raw) {
   if (rendering) return;
   edit((text) => {
     if (raw === '' && (field.type === 'number' || field.type === 'select')) return k8s.removeAt(text, doc, field.path);
+    // Renaming also updates the objects that refer to this one.
+    if (field.path.join('.') === 'metadata.name' && raw.trim()) return k8s.renameObject(text, doc, raw.trim());
     const value = field.type === 'number' && Number.isFinite(Number(raw)) && raw.trim() !== '' ? Number(raw) : raw;
     return k8s.setValue(text, doc, field.path, value);
   });
+}
+
+// The YAML key beside the label, unless the label already is that word.
+function yamlKey(field, name) {
+  if (!field.labelKey) return null;
+  const key = String(field.path.findLast((p) => typeof p === 'string'));
+  const plain = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
+  return plain(name) === plain(key) || (key === 'image' && /image|이미지|镜像|イメージ/i.test(name)) ? null : h('code', { class: 'yaml-key' }, key);
 }
 
 function fieldRow(doc, field, id) {
@@ -439,7 +452,7 @@ function fieldRow(doc, field, id) {
   }
   control.dataset.key = key;
   control.addEventListener('change', () => commit(doc, field, field.type === 'boolean' ? control.checked : control.value));
-  if (control.type !== 'checkbox' && control.tagName !== 'SELECT') {
+  if (control.type !== 'checkbox' && control.tagName !== 'SELECT' && field.path.join('.') !== 'metadata.name') {
     if (field.path.at(-1) === 'image') attachChoices(control, COMMON_IMAGES.filter((i) => i !== 'scratch'));
     if (field.path.at(-1) === 'ingressClassName') attachChoices(control, INGRESS_CLASSES);
     liveInput(control, (raw) => {
@@ -452,7 +465,7 @@ function fieldRow(doc, field, id) {
   return h('div', { class: 'field' },
     // The real YAML key is shown next to the friendly name.
     h('label', { htmlFor: id, title: field.path.join('.') }, name,
-      field.labelKey ? h('code', { class: 'yaml-key' }, String(field.path.findLast((p) => typeof p === 'string'))) : null),
+      yamlKey(field, name)),
     h('div', { class: 'control' },
       control,
       field.secret ? h('button', {
@@ -516,12 +529,66 @@ function addForm(doc, kind, group) {
   h('button', { type: 'submit' }, t('ui.add')));
 }
 
+// Namespace and labels shared by several objects, changed in one go.
+const sharedDraft = {};
+
+function sharedCard() {
+  const info = safe('shared', () => k8s.shared(source.value), null);
+  if (!info || info.count < 2) return null;
+  const apply = (fn) => {
+    const before = source.value;
+    if (edit(fn)) toast(t(source.value === before ? 'k8s.ui.nothingToApply' : 'k8s.ui.applied'));
+  };
+  const input = (key, value, placeholder) => {
+    const el = h('input', { class: 'mono', value: sharedDraft[key] ?? value, placeholder, 'aria-label': placeholder, spellcheck: 'false' });
+    el.dataset.key = `shared-${key}`;
+    el.addEventListener('input', () => { sharedDraft[key] = el.value; });
+    return el;
+  };
+  const form = (title, controls, run) => h('form', {
+    class: 'add',
+    onsubmit: (e) => { e.preventDefault(); run(); },
+  }, h('div', { class: 'title' }, title), controls, h('button', { type: 'submit' }, t('k8s.ui.apply')));
+
+  const same = info.namespaces.length === 1;
+  const mixed = same ? '' : t('k8s.ui.sharedMixed', { values: info.namespaces.map((n) => n || t('k8s.ui.sharedNone')).join(', ') });
+  const namespace = input('namespace', same ? info.namespaces[0] : '', mixed || 'namespace');
+  const parts = [form(t('k8s.ui.sharedNamespace'), [namespace, mixed ? h('div', { class: 'muted' }, mixed) : null], () => {
+    delete sharedDraft.namespace;
+    apply((text) => k8s.setNamespaceAll(text, namespace.value.trim()));
+  })];
+
+  if (info.labels.length) {
+    const choices = info.labels.flatMap(({ key, values }) => values.map((value) => ({ key, value })));
+    const which = h('select', { class: 'mono', 'aria-label': t('k8s.ui.sharedRename') },
+      choices.map((c, i) => h('option', { value: String(i) }, `${c.key}: ${c.value}`)));
+    const next = input('newValue', '', t('k8s.ui.sharedNewValue'));
+    parts.push(form(t('k8s.ui.sharedRename'), [which, next], () => {
+      const chosen = choices[Number(which.value)];
+      if (!next.value.trim()) { toast(t('ui.enterValue')); return; }
+      delete sharedDraft.newValue;
+      apply((text) => k8s.renameLabelAll(text, chosen.key, chosen.value, next.value.trim()));
+    }));
+  }
+
+  const key = input('labelKey', '', t('k8s.field.key'));
+  const value = input('labelValue', '', t('k8s.field.value'));
+  attachChoices(key, LABEL_NAMES);
+  parts.push(form(t('k8s.ui.sharedAddLabel'), [key, value], () => {
+    if (!key.value.trim() || !value.value.trim()) { toast(t('ui.enterValue')); return; }
+    delete sharedDraft.labelKey;
+    delete sharedDraft.labelValue;
+    apply((text) => k8s.addLabelAll(text, key.value.trim(), value.value.trim()));
+  }));
+
+  return collapsible(h('div', { class: 'card' }, h('h2', {}, t('k8s.ui.shared')), parts), 'k8s:shared', t('k8s.ui.shared'));
+}
+
 function formCards() {
   const doc = state.docs.find((d) => d.index === state.selected);
   if (!doc) return [];
-  const header = h('div', { class: 'card' },
-    h('h2', {}, docTitle(doc)),
-    KINDS.includes(doc.kind) ? h('p', { class: 'help' }, t(`k8s.ui.help.${doc.kind}`)) : null);
+  // Messages appear in a card only when the form cannot be built.
+  const header = h('div', { class: 'card' }, h('h2', {}, docTitle(doc)));
 
   let form = null;
   try {
@@ -544,7 +611,7 @@ function formCards() {
   }
 
   let n = 0;
-  return [header, ...form.groups.map((group) => {
+  return [...form.groups.map((group) => {
     const title = [group.labelKey ? t(group.labelKey, group.params) : group.id, group.label].filter(Boolean).join(' · ');
     // Lists of entries show how many there are, so a folded section is still informative.
     const counted = ['labels', 'annotations', 'podLabels', 'podAnnotations', 'data', 'stringData'].includes(group.id);
@@ -571,12 +638,12 @@ function renderLeft() {
   const scroll = left.scrollTop;
 
   rendering = true;
+  closeChoices();
   try {
     left.replaceChildren(
       h('ol', { class: 'steps' }, ['k8s.ui.step1', 'k8s.ui.step2', 'k8s.ui.step3'].map((key) => h('li', {}, t(key)))),
       foldButtons(left, t),
-      collapsible(documentsCard(), 'k8s:objects', t('k8s.ui.objects')),
-      ...formCards());
+      ...[collapsible(documentsCard(), 'k8s:objects', t('k8s.ui.objects')), sharedCard(), ...formCards()].filter(Boolean));
   } finally {
     rendering = false;
   }
@@ -599,7 +666,10 @@ function renderOverview() {
   const linkItem = (link) => {
     const missing = link.to === null || link.to === undefined;
     const target = missing ? `${link.label} (${t('k8s.ui.notInFile')})` : `${nameOf(link.to)}${link.label ? ` · ${link.label}` : ''}`;
-    return h('li', { class: missing ? 'missing' : '' }, `→ ${t(`k8s.ui.link.${link.type}`)}: `,
+    // ✓ connected · ! connected but something does not match · ? not in this file
+    const problem = !missing && state.diagnostics.some((d) => d.doc === link.from && CONNECTION_CODES.includes(d.code));
+    const [mark, tone] = missing ? ['?', 'muted'] : problem ? ['!', 'text-warning'] : ['✓', 'text-ok'];
+    return h('li', { class: missing ? 'missing' : '' }, h('strong', { class: tone }, `${mark} `), `${t(`k8s.ui.link.${link.type}`)}: `,
       missing ? target : h('button', { class: 'link', onclick: () => select(link.to) }, target));
   };
 

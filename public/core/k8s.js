@@ -483,6 +483,7 @@ export function createK8s(YAML) {
       workloads,
       sameNamespace,
       find: (kind, name, namespace) => objects.get(kind)?.get(name)?.find((o) => sameNamespace(o.namespace, namespace)) ?? null,
+      elsewhere: (kind, name) => objects.get(kind)?.get(name)?.[0] ?? null,
       select: (selector, namespace) => {
         const wanted = entries(selector);
         if (!wanted.length) return [];
@@ -637,7 +638,10 @@ export function createK8s(YAML) {
   function reference(ctx, kind, name, path, { key = null, optional = false } = {}) {
     const found = ctx.idx.find(kind, name, ctx.namespace);
     if (!found) {
-      if (!optional) ctx.at('info', path, 'ref-external', 'k8s.diag.refExternal', { kind, name: clip(name) });
+      const other = ctx.idx.elsewhere(kind, name);
+      // It is in the file, only in another namespace: almost certainly a mistake.
+      if (other) ctx.at('warning', path, 'namespace-mismatch', 'k8s.diag.otherNamespace', { kind, name: clip(name), namespace: clip(other.namespace), own: clip(ctx.namespace) });
+      else if (!optional) ctx.at('info', path, 'ref-external', 'k8s.diag.refExternal', { kind, name: clip(name) });
       return null;
     }
     if (key !== null && !optional) {
@@ -896,6 +900,10 @@ export function createK8s(YAML) {
     const selected = idx.select(spec.selector, ctx.namespace);
     if (entries(spec.selector).length && !selected.length) {
       const params = { selector: clip(selectorText(spec.selector)) };
+      const other = idx.select(spec.selector, null)[0];
+      if (other && ctx.namespace) {
+        at('warning', ['metadata', 'namespace'], 'namespace-mismatch', 'k8s.diag.selectorOtherNamespace', { namespace: clip(other.namespace), own: clip(ctx.namespace) });
+      }
       if (idx.workloads.length) at('warning', ['spec', 'selector'], 'selector-no-match', 'k8s.diag.selectorNoMatch', params);
       else at('info', ['spec', 'selector'], 'selector-external', 'k8s.diag.selectorExternal', params);
     }
@@ -1853,12 +1861,129 @@ export function createK8s(YAML) {
     return out;
   }
 
+  // ----- editing several objects at once -----
+
+  const CLUSTER_SCOPED = ['PersistentVolume'];
+  const labelPlaces = (js) => {
+    const places = [['metadata', 'labels']];
+    const kind = knownKind(js);
+    if (kind === 'Service') places.push(['spec', 'selector']);
+    if (['Deployment', 'StatefulSet', 'Job'].includes(kind)) places.push(['spec', 'selector', 'matchLabels'], ['spec', 'template', 'metadata', 'labels']);
+    if (kind === 'CronJob') places.push(['spec', 'jobTemplate', 'metadata', 'labels'], ['spec', 'jobTemplate', 'spec', 'template', 'metadata', 'labels']);
+    arr(get(js, ['spec', 'volumeClaimTemplates'])).forEach((_, n) => places.push(['spec', 'volumeClaimTemplates', n, 'metadata', 'labels']));
+    return places;
+  };
+  const knownDocs = (text) => load(text).docs.filter((d) => isMap(d.js) && knownKind(d.js));
+
+  /** What the objects of a file have in common, for the bulk editing form. */
+  function shared(text) {
+    const docs = knownDocs(text);
+    const namespaced = docs.filter((d) => !CLUSTER_SCOPED.includes(knownKind(d.js)));
+    const namespaces = [...new Set(namespaced.map((d) => str(map(d.js.metadata).namespace) ?? ''))];
+    const labels = new Map();
+    for (const doc of docs) {
+      for (const place of labelPlaces(doc.js)) {
+        for (const [key, value] of entries(get(doc.js, place))) {
+          if (typeof value !== 'string') continue;
+          if (!labels.has(key)) labels.set(key, new Set());
+          labels.get(key).add(value);
+        }
+      }
+    }
+    return { count: docs.length, namespaces, labels: [...labels].map(([key, values]) => ({ key, values: [...values] })) };
+  }
+
+  /** Sets (or with '' removes) the namespace of every namespaced object. */
+  function setNamespaceAll(text, namespace) {
+    if (namespace && (namespace.length > 63 || !DNS_LABEL.test(namespace))) fail('k8s.err.name', { kind: 'Namespace', name: clip(namespace) });
+    return knownDocs(text).filter((d) => !CLUSTER_SCOPED.includes(knownKind(d.js)))
+      .reduce((out, d) => setValue(out, d.index, ['metadata', 'namespace'], namespace), text);
+  }
+
+  const labelValue = (value) => {
+    if (!LABEL_VALUE.test(value)) fail('k8s.err.name', { kind: 'label', name: clip(value) });
+    return value;
+  };
+
+  /** Changes a label value everywhere it is written, including selectors and Pod templates. */
+  function renameLabelAll(text, key, from, to) {
+    labelValue(to);
+    let out = text;
+    for (const doc of knownDocs(text)) {
+      for (const place of labelPlaces(doc.js)) {
+        if (map(get(doc.js, place))[key] === from) out = setValue(out, doc.index, [...place, key], to);
+      }
+    }
+    return out;
+  }
+
+  /** Adds a label to every object and Pod template. Selectors are left alone. */
+  function addLabelAll(text, key, value) {
+    if (!key || key.length > 316) fail('k8s.err.required', { field: 'key' });
+    labelValue(value);
+    let out = text;
+    for (const doc of knownDocs(text)) {
+      for (const place of labelPlaces(doc.js).filter((p) => p.at(-1) === 'labels' && !p.includes('volumeClaimTemplates'))) {
+        out = setValue(out, doc.index, [...place, key], value);
+      }
+    }
+    return out;
+  }
+
+  /** Every place an object names another one: [{ kind, name, path }] */
+  function namedReferences(js) {
+    const kind = knownKind(js);
+    const found = [];
+    const add = (target, name, path) => { if (str(name)) found.push({ kind: target, name: str(name), path }); };
+    const pod = podInfo(js);
+    if (pod) found.push(...references(pod).filter((r) => r.path.at(-1) !== 'projected'));
+    const spec = map(js.spec);
+    if (kind === 'StatefulSet') add('Service', spec.serviceName, ['spec', 'serviceName']);
+    if (kind === 'PersistentVolumeClaim') add('PersistentVolume', spec.volumeName, ['spec', 'volumeName']);
+    if (kind === 'Route') {
+      add('Service', map(spec.to).name, ['spec', 'to', 'name']);
+      arr(spec.alternateBackends).forEach((b, n) => add('Service', map(b).name, ['spec', 'alternateBackends', n, 'name']));
+    }
+    if (kind === 'Ingress') {
+      add('Service', map(map(spec.defaultBackend).service).name, ['spec', 'defaultBackend', 'service', 'name']);
+      arr(spec.rules).forEach((rule, r) => arr(map(map(rule).http).paths).forEach((item, n) => {
+        add('Service', map(map(map(item).backend).service).name, ['spec', 'rules', r, 'http', 'paths', n, 'backend', 'service', 'name']);
+      }));
+      arr(spec.tls).forEach((tls, n) => add('Secret', map(tls).secretName, ['spec', 'tls', n, 'secretName']));
+    }
+    return found;
+  }
+
+  /** Renames an object and every reference to it in the same file. */
+  function renameObject(text, docIndex, name) {
+    const target = load(text).docs[docIndex];
+    const kind = target && isMap(target.js) ? knownKind(target.js) : null;
+    const old = str(map(map(target?.js).metadata).name);
+    if (!kind || !old) return setValue(text, docIndex, ['metadata', 'name'], name);
+    if (!validName(kind, name)) fail('k8s.err.name', { kind, name: clip(name) });
+    const namespace = str(map(target.js.metadata).namespace);
+    let out = setValue(text, docIndex, ['metadata', 'name'], name);
+    for (const doc of knownDocs(text)) {
+      const own = str(map(doc.js.metadata).namespace);
+      if (namespace && own && namespace !== own) continue;
+      for (const ref of namedReferences(doc.js)) {
+        if (ref.kind === kind && ref.name === old) out = setValue(out, doc.index, ref.path, name);
+      }
+    }
+    return out;
+  }
+
   return {
     template,
     parse,
     validate,
     form,
     setValue,
+    shared,
+    setNamespaceAll,
+    renameLabelAll,
+    addLabelAll,
+    renameObject,
     removeAt: (text, docIndex, path) => removeAt(text, docIndex, path),
     addItem,
     addDocument,

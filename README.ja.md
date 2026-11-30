@@ -199,6 +199,8 @@ Web エディター上部の **Kubernetes** を開きます。左のフォーム
 - よくある間違いの検査: 何も選ばない selector、リソース制限なし、タグのないイメージ、存在しないオブジェクトの参照
 - **Dockerfile との連携:** `containerPort` と `EXPOSE`、`runAsNonRoot` と `USER`、`command`/`args` が置き換える内容
 - Secret の値は伏せて表示し、ブラウザーには保存しません。
+- **全オブジェクトを一括で:** namespace の一括指定、ラベル値の一括変更 (ラベル・selector・Pod テンプレート)、ラベルの一括追加。名前を変えると参照も更新します。
+- 接続一覧は Deployment ↔ Service ↔ Ingress/Route を表示します: `✓` 正常、`!` 不一致、`?` ファイルにない。
 
 ```bash
 containereditor k8s new Deployment

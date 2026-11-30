@@ -123,6 +123,8 @@ export const K8S_MESSAGES = {
   'k8s.diag.secretKeys': ['A {type} Secret needs the key {key}.', '{type} 유형의 Secret 에는 {key} 키가 필요합니다.', '{type} 类型的 Secret 需要键 {key}。', '{type} 型の Secret にはキー {key} が必要です。'],
   'k8s.diag.serviceAccountName': ['A service account token Secret needs the annotation kubernetes.io/service-account.name.', '서비스 계정 토큰 Secret 에는 kubernetes.io/service-account.name 어노테이션이 필요합니다.', '服务账号令牌 Secret 需要注解 kubernetes.io/service-account.name。', 'サービスアカウントトークンの Secret にはアノテーション kubernetes.io/service-account.name が必要です。'],
   'k8s.diag.localAffinity': ['A local volume needs spec.nodeAffinity to say which node has the disk.', 'local 볼륨에는 디스크가 있는 노드를 정하는 spec.nodeAffinity 가 필요합니다.', 'local 卷需要用 spec.nodeAffinity 指定磁盘所在节点。', 'local ボリュームにはディスクのあるノードを指定する spec.nodeAffinity が必要です。'],
+  'k8s.diag.otherNamespace': ['{kind} "{name}" is in namespace "{namespace}", but this object is in "{own}".', '{kind} "{name}" 은(는) 네임스페이스 "{namespace}" 에 있는데 이 오브젝트는 "{own}" 에 있습니다.', '{kind} "{name}" 位于命名空间 "{namespace}"，但此对象位于 "{own}"。', '{kind} "{name}" は namespace "{namespace}" にありますが、このオブジェクトは "{own}" です。'],
+  'k8s.diag.selectorOtherNamespace': ['The selected Pods are in namespace "{namespace}", but this Service is in "{own}".', '선택하려는 파드는 네임스페이스 "{namespace}" 에 있는데 이 Service 는 "{own}" 에 있습니다.', '要选择的 Pod 位于命名空间 "{namespace}"，但此 Service 位于 "{own}"。', '対象の Pod は namespace "{namespace}" にありますが、この Service は "{own}" です。'],
   'k8s.group.metadata': ['Metadata', '메타데이터', '元数据', 'メタデータ'],
   'k8s.group.spec': ['Settings', '설정', '设置', '設定'],
   'k8s.group.containers': ['Containers', '컨테이너 목록', '容器列表', 'コンテナー一覧'],

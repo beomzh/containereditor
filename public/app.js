@@ -7,7 +7,7 @@ import { LANGUAGES, translate, normalizeLang } from './core/i18n.js';
 import { compatibility } from './core/platforms.js';
 import { createBuildPanel } from './build-panel.js';
 import { completeDockerfile, COMMON_IMAGES, LABEL_KEYS } from './core/complete-dockerfile.js';
-import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons } from './editing.js';
+import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons, closeChoices } from './editing.js';
 import { attachAutocomplete } from './autocomplete.js';
 
 const $ = (id) => document.getElementById(id);
@@ -392,6 +392,7 @@ function splitForm(stage) {
 function renderLeft() {
   if (typing.control?.isConnected && typing.control === document.activeElement) return;
   typing.recorded = null;
+  closeChoices();
   const { sim } = state;
   const open = new Set([...$('left').querySelectorAll('details[open]')].map((d) => d.parentElement.dataset.stage));
   const cards = [

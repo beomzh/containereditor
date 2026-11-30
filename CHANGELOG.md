@@ -12,6 +12,8 @@ Compared with 0.3.0: the editor can be opened from another computer. Impact: opt
 ### Added
 - **Code-editor behaviour**: quote and bracket pairs, indent, comment, move, duplicate and delete lines, and a shortcut window (F1) for Windows/Linux and macOS.
 - **More suggestions**: package names by distribution (`tel` → `telnet`), well-known labels, `root` for `USER`; form fields show every choice.
+- **Edit all objects at once**: one namespace, label values changed everywhere, a label added to all. Renaming an object updates references to it.
+- **Connection checks**: objects referred to in another namespace are reported; each link is marked fine, mismatched or missing.
 - **Folding sections** in both side panels, with expand and collapse all.
 - **Labels and annotations**: add, edit and remove them for objects and Pods, with well-known names.
 - **Secret types**: all built-in types to choose from; missing required keys are reported.
@@ -28,6 +30,8 @@ Compared with 0.3.0: the editor can be opened from another computer. Impact: opt
 
 ### Fixed
 - **The CronJob template** now sets the history limits (3 and 1, the Kubernetes defaults).
+- **Choice lists no longer reopen** after a value is picked.
+- **The object description card** above the form was removed.
 - **Side forms apply while you type**; before, a value took effect only after leaving the field.
 
 ## [0.3.0] - 2026-11-30

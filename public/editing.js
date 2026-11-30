@@ -59,6 +59,8 @@ export function attachKeys(textarea, { unit = '  ' } = {}) {
 
 let openList = null;
 const closeList = () => { openList?.remove(); openList = null; };
+/** For redraws: a removed input does not report that it lost focus. */
+export const closeChoices = closeList;
 
 /**
  * A list of choices under an input. Unlike <datalist> it shows every choice even when the input
@@ -100,7 +102,7 @@ export function attachChoices(input, choices) {
   }
 
   input.setAttribute('autocomplete', 'off');
-  input.addEventListener('focus', () => open(''));
+  // Not on focus: forms are redrawn after a choice and focus comes back, which would reopen the list.
   input.addEventListener('click', () => open(''));
   input.addEventListener('input', (e) => { if (e.isTrusted) open(input.value); });
   input.addEventListener('blur', closeList);

@@ -140,3 +140,37 @@ test('Secret types, labels and annotations, and PersistentVolume sources', () =>
     assert.equal(/nodeAffinity/.test(pv), source === 'local', source);
   }
 });
+
+test('shared namespace and labels change in all objects at once', () => {
+  const k8s = createK8s(YAML);
+  let text = k8s.addDocument(k8s.addDocument(k8s.template('Deployment', { name: 'web' }), 'Service', { name: 'web' }), 'Ingress', { name: 'web' });
+  text = k8s.addDocument(text, 'PersistentVolume', { name: 'disk' });
+  const info = k8s.shared(text);
+  assert.deepEqual([info.count, info.namespaces], [4, ['']]);
+  assert.deepEqual(info.labels.find((l) => l.key === 'app.kubernetes.io/name').values, ['web']);
+
+  const moved = k8s.setNamespaceAll(text, 'shop');
+  assert.equal(moved.match(/namespace: shop/g).length, 3); // not the PersistentVolume
+  assert.equal(k8s.setNamespaceAll(moved, '').match(/namespace:/g), null);
+
+  const relabelled = k8s.renameLabelAll(text, 'app.kubernetes.io/name', 'web', 'shop-web');
+  assert.equal(relabelled.match(/app\.kubernetes\.io\/name: shop-web/g).length, 3); // selector, template, service selector
+  assert.ok(!k8s.validate(relabelled).some((d) => d.severity !== 'info'));
+
+  const labelled = k8s.addLabelAll(text, 'team', 'a1');
+  assert.equal(labelled.match(/team: a1/g).length, 5); // four objects and the Pod template
+  assert.doesNotMatch(labelled.split('---')[0].split('selector:')[1].split('template:')[0], /team/);
+});
+
+test('renaming an object updates references; namespace mismatches are reported', () => {
+  const k8s = createK8s(YAML);
+  const text = k8s.addDocument(k8s.addDocument(k8s.template('Deployment', { name: 'web' }), 'Service', { name: 'web' }), 'Ingress', { name: 'web' });
+  const renamed = k8s.renameObject(text, 1, 'web-svc');
+  assert.match(renamed, /service:\n\s+name: web-svc/);
+  assert.equal(k8s.parse(renamed).docs[1].name, 'web-svc');
+  assert.equal(k8s.parse(renamed).docs[0].name, 'web'); // only the Service was renamed
+
+  const split = k8s.setValue(k8s.setValue(k8s.setValue(text, 0, ['metadata', 'namespace'], 'a'), 1, ['metadata', 'namespace'], 'b'), 2, ['metadata', 'namespace'], 'c');
+  const found = k8s.validate(split).filter((d) => d.code === 'namespace-mismatch');
+  assert.deepEqual(found.map((d) => d.doc).sort(), [1, 2]);
+});
