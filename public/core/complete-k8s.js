@@ -137,9 +137,19 @@ function lookup(kind, path) {
 /** Names of the objects of each kind in the file. */
 function objectNames(text) {
   const names = {};
+  // Line by line: a single regular expression here can backtrack exponentially.
   for (const doc of text.split(/^---.*$/m)) {
-    const kind = /^kind:\s*["']?(\w+)/m.exec(doc)?.[1];
-    const name = /^metadata:\s*\n(?:[ \t]+.*\n)*?  name:\s*["']?([a-z0-9.-]+)/m.exec(`${doc}\n`)?.[1];
+    let kind = null;
+    let name = null;
+    let inMetadata = false;
+    for (const line of doc.split('\n')) {
+      if (/^\S/.test(line)) {
+        inMetadata = /^metadata:/.test(line);
+        kind ??= /^kind:[ \t]*["']?(\w+)/.exec(line)?.[1] ?? null;
+      } else if (inMetadata) {
+        name ??= /^  name:[ \t]*["']?([a-z0-9.-]+)/.exec(line)?.[1] ?? null;
+      }
+    }
     if (kind && name) (names[kind] ??= []).push(name);
   }
   return names;

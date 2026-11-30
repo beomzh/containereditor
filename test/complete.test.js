@@ -9,7 +9,7 @@ import { MESSAGES } from '../public/core/i18n.js';
 // "|" marks the cursor.
 const at = (complete, marked, extra) => {
   const cursor = marked.indexOf('|');
-  const text = marked.slice(0, cursor) + marked.slice(cursor + 1);
+  const text = [marked.slice(0, cursor), marked.slice(cursor + 1)].join('');
   const result = complete(text, cursor, extra);
   const apply = (label) => {
     const found = result.items.find((i) => i.label === label);
@@ -71,7 +71,8 @@ test('Kubernetes: values, references and Dockerfile ports', () => {
 
 test('Kubernetes: accepting a key keeps the YAML valid', () => {
   const lib = createK8s(YAML);
-  const fill = (marked, label, value) => k8s(marked).apply(label).replace('|', value);
+  // The inserted text carries one cursor mark; every mark is replaced.
+  const fill = (marked, label, value) => k8s(marked).apply(label).replaceAll('|', value);
   for (const [marked, label, value] of [
     [deployment('          |'), 'ports', 'containerPort: 80'],
     [deployment('          |'), 'resources', 'limits: {}'],
@@ -108,4 +109,12 @@ test('tag list: prefix first, only allowed registries', async () => {
   assert.deepEqual(await check.listTags('evil.example/a', ''), []);
   assert.deepEqual(await check.listTags('node:1', ''), []);
   assert.deepEqual(seen, ['hub.docker.com']);
+});
+
+test('Kubernetes: odd input cannot stall the name lookup', () => {
+  const text = `kind: ConfigMap\nmetadata:\n${'\t\t\n'.repeat(5000)}---\nkind: Pod\nspec:\n  serviceName: `;
+  const started = Date.now();
+  completeK8s(`kind: StatefulSet\nspec:\n  serviceName: `, 42);
+  completeK8s(`${text}\n---\nkind: StatefulSet\nspec:\n  serviceName: `, text.length + 45);
+  assert.ok(Date.now() - started < 1000);
 });
