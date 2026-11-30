@@ -85,6 +85,10 @@ export function attachChoices(input, choices) {
     selected = -1;
     const box = element('div', 'ac');
     box.setAttribute('role', 'listbox');
+    // Say whose choices these are, so neighbouring fields are not confused.
+    const owner = input.getAttribute('aria-label') || input.placeholder;
+    box.setAttribute('aria-label', owner);
+    if (owner) box.append(element('div', 'ac-owner', owner));
     box.append(...shown.map((value) => {
       const row = element('div', `ac-item${value === input.value ? ' current' : ''}`);
       row.setAttribute('role', 'option');
@@ -106,6 +110,8 @@ export function attachChoices(input, choices) {
   input.addEventListener('click', () => open(''));
   input.addEventListener('input', (e) => { if (e.isTrusted) open(input.value); });
   input.addEventListener('blur', closeList);
+  // Moving to this field closes the list of another one.
+  input.addEventListener('focus', closeList);
   input.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
     const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -113,8 +119,9 @@ export function attachChoices(input, choices) {
       e.preventDefault();
       if (!openList) { open(''); return; }
       selected = (selected + move + shown.length) % shown.length;
-      [...openList.children].forEach((row, i) => row.classList.toggle('on', i === selected));
-      openList.children[selected].scrollIntoView({ block: 'nearest' });
+      const rows = openList.querySelectorAll('.ac-item');
+      rows.forEach((row, i) => row.classList.toggle('on', i === selected));
+      rows[selected].scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter' && openList && selected >= 0) {
       e.preventDefault();
       pick(shown[selected]);

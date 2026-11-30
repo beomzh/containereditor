@@ -295,3 +295,32 @@ test('suggestions and shared label edits stay with the objects they mean somethi
   const labels = 'kind: Service\nmetadata:\n  labels:\n    pod';
   assert.deepEqual(completeK8s(labels, labels.length).items, []);
 });
+
+test('showing only some documents keeps the others intact when edited', async () => {
+  const { splitDocuments, makeView, mergeView } = await import('../public/core/docview.js');
+  const k8s = createK8s(YAML);
+  const full = `# top\n${k8s.addDocument(k8s.addDocument(k8s.template('Deployment', { name: 'a' }), 'Service', { name: 'b' }), 'ConfigMap', { name: 'c' })}`;
+  assert.equal(splitDocuments(full).length, k8s.parse(full).docs.length);
+  assert.equal(splitDocuments('---\nkind: A\n---\n---\nkind: B\n').length, 2);
+
+  const view = makeView(full, [0, 2]);
+  assert.deepEqual(k8s.parse(view.text).docs.map((d) => d.name), ['a', 'c']);
+  assert.doesNotMatch(view.text, /kind: Service/);
+  // line numbers translate both ways
+  const line = view.text.split('\n').indexOf('kind: ConfigMap') + 1;
+  assert.equal(full.split('\n')[view.toFull(line) - 1], 'kind: ConfigMap');
+  assert.equal(view.toView(view.toFull(line)), line);
+  assert.equal(view.toView(full.split('\n').indexOf('kind: Service') + 1), null);
+
+  const unchanged = mergeView(full, [0, 2], view.text);
+  assert.equal(unchanged.text, full);
+  assert.deepEqual(unchanged.visible, [0, 2]);
+
+  const edited = mergeView(full, [0, 2], view.text.replace('LOG_LEVEL: info', 'LOG_LEVEL: debug'));
+  assert.equal(edited.text, full.replace('LOG_LEVEL: info', 'LOG_LEVEL: debug'));
+  const added = mergeView(full, [0], `${makeView(full, [0]).text}---\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: n\n`);
+  assert.deepEqual(k8s.parse(added.text).docs.map((d) => d.kind), ['Deployment', 'Namespace', 'Service', 'ConfigMap']);
+  assert.deepEqual(added.visible, [0, 1]);
+  const removed = mergeView(full, [0, 2], makeView(full, [0]).text);
+  assert.deepEqual(k8s.parse(removed.text).docs.map((d) => d.kind), ['Deployment', 'Service']);
+});

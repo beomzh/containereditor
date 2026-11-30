@@ -167,3 +167,4 @@ dialog.shortcuts button { margin-top: 10px; }
 .card.collapsed > :first-child { margin-bottom: 0; }
 .fold-all { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 4px; }
 .yaml-key { margin-left: 6px; color: var(--muted); font-size: 11px; }
+.ac-owner { padding: 3px 10px; font-size: 11px; color: var(--muted); background: var(--bg); }

@@ -185,7 +185,7 @@ const item = (label, detail, insert = label) => ({ label, insert, detail });
 /**
  * @param {{expose?: string[]}|null} image  facts from the linked Dockerfile
  */
-export function completeK8s(text, cursor, { image = null } = {}) {
+export function completeK8s(text, cursor, { image = null, file = null } = {}) {
   const before = text.slice(0, cursor);
   const lines = text.split('\n');
   const index = before.split('\n').length - 1;
@@ -213,7 +213,8 @@ export function completeK8s(text, cursor, { image = null } = {}) {
     const node = lookup(kind, path)?.children?.[key];
     if (!node) return { from, items: [] };
     if (node.values) return done(node.values.map((value) => item(value, key === 'kind' ? 'c.k.kind' : 'c.v.value')));
-    if (node.ref) return done((objectNames(text)[node.ref] ?? []).map((n) => item(n, 'c.v.inFile')));
+    // `file` is the whole file when the editor shows only part of it.
+    if (node.ref) return done((objectNames(file ?? text)[node.ref] ?? []).map((n) => item(n, 'c.v.inFile')));
     if (node.port) {
       const exposed = (image?.expose ?? []).map((p) => item(p.split('/')[0], 'c.v.fromDockerfile'));
       const seen = new Set(exposed.map((i) => i.label));

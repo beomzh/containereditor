@@ -1,6 +1,7 @@
 import { createK8s, KINDS, LABEL_NAMES } from './core/k8s.js';
 import { ANNOTATIONS, annotationKeysFor, labelFits, isKindSpecificLabel } from './core/annotations.js';
 import { completeK8s } from './core/complete-k8s.js';
+import { makeView, mergeView, splitDocuments } from './core/docview.js';
 import { COMMON_IMAGES } from './core/complete-dockerfile.js';
 import { attachAutocomplete } from './autocomplete.js';
 import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons, closeChoices } from './editing.js';
@@ -22,6 +23,11 @@ const SECRET_KIND = /(^|[\s{,-])["']?kind["']?\s*:\s*(!!str\s+)?["']?Secret(List
 
 let lang = 'en';
 let k8s = null;
+
+// The whole file. The textarea shows all of it, or only the checked objects.
+let fullText = '';
+let view = null; // line translation while only some objects are shown
+const excluded = new Set(); // unchecked objects: hidden, and left out of shared actions
 
 function t(key, params = {}) {
   const entry = K8S_UI_MESSAGES[key] ?? K8S_MESSAGES[key];
@@ -88,11 +94,35 @@ function remember(previous) {
   state.future = [];
 }
 
+// Which segments the editor shows; null means the whole file.
+function visibleIndexes() {
+  if (!excluded.size) return null;
+  const shown = splitDocuments(fullText).map((_, i) => i).filter((i) => !excluded.has(i));
+  // Nothing checked would leave an empty editor, so everything is shown then.
+  return shown.length ? shown : null;
+}
+
+function showText() {
+  const visible = visibleIndexes();
+  view = visible ? makeView(fullText, visible) : null;
+  const text = view ? view.text : fullText;
+  if (source.value !== text) source.value = text;
+}
+
+function setFull(text) {
+  fullText = text;
+  showText();
+}
+
+// Line numbers of the file and of the editor differ while some objects are hidden.
+const toViewLine = (line) => (view ? view.toView(line) : line);
+const toFullLine = (line) => (view ? view.toFull(line) ?? 1 : line);
+
 function setText(text) {
   typing.control = null; // an edit from elsewhere rebuilds the form
-  if (text === source.value) return;
-  remember(source.value);
-  source.value = text;
+  if (text === fullText) return;
+  remember(fullText);
+  setFull(text);
   lastSaved = text;
   typingAt = 0;
   refresh();
@@ -101,7 +131,7 @@ function setText(text) {
 // Edits from the panels; show why when one fails. Returns false on failure.
 function edit(fn) {
   try {
-    setText(fn(source.value));
+    setText(fn(fullText));
     return true;
   } catch (e) {
     console.warn('[EDIT] failed:', e.key ?? e.message);
@@ -117,15 +147,15 @@ const typing = { control: null, recorded: null };
 function liveEdit(fn) {
   let next;
   try {
-    next = fn(source.value);
+    next = fn(fullText);
   } catch (e) {
     console.debug('[EDIT] not applied yet:', e.key ?? e.message);
     return;
   }
-  if (next === source.value) return;
-  if (typing.recorded !== typing.control) remember(source.value);
+  if (next === fullText) return;
+  if (typing.recorded !== typing.control) remember(fullText);
   typing.recorded = typing.control;
-  source.value = next;
+  setFull(next);
   lastSaved = next;
   typingAt = 0;
   refresh();
@@ -134,9 +164,9 @@ function liveEdit(fn) {
 function step(from, to) {
   typing.control = null;
   if (!from.length) return;
-  to.push(source.value);
-  source.value = from.pop();
-  lastSaved = source.value;
+  to.push(fullText);
+  setFull(from.pop());
+  lastSaved = fullText;
   typingAt = 0;
   refresh();
 }
@@ -181,7 +211,7 @@ function imageDiagnostics() {
 }
 
 function analyze() {
-  const text = source.value;
+  const text = fullText;
   const parsed = safe('parse', () => k8s.parse(text), { docs: [], errors: [] });
   state.docs = parsed.docs;
   state.errors = parsed.errors;
@@ -195,13 +225,13 @@ function analyze() {
 
 // ---------- autosave ----------
 function autosave() {
-  const secret = SECRET_KIND.test(source.value) || state.docs.some((d) => d.kind === 'Secret');
+  const secret = SECRET_KIND.test(fullText) || state.docs.some((d) => d.kind === 'Secret');
   if (secret && !state.secret) toast(t('k8s.ui.secretNotSaved'));
   state.secret = secret;
   $('notice').hidden = !secret;
   try {
     if (secret) localStorage.removeItem(STORE);
-    else localStorage.setItem(STORE, JSON.stringify({ text: source.value, name: $('filename').value }));
+    else localStorage.setItem(STORE, JSON.stringify({ text: fullText, name: $('filename').value }));
   } catch (e) {
     console.warn('[STORE] autosave failed:', e.message);
   }
@@ -210,6 +240,8 @@ function autosave() {
 function refresh() {
   if (!k8s) return;
   analyze();
+  // The form follows what is shown.
+  if (view && excluded.has(state.selected)) state.selected = visibleIndexes()?.[0] ?? state.selected;
   autosave();
   renderEditor();
   renderDiagnostics();
@@ -251,7 +283,8 @@ function renderEditor() {
   const lines = source.value.split('\n');
   const severity = {};
   for (const d of state.diagnostics) {
-    if (d.severity === 'error' || (d.severity === 'warning' && severity[d.line] !== 'error')) severity[d.line] = d.severity;
+    const line = toViewLine(d.line);
+    if (d.severity === 'error' || (d.severity === 'warning' && severity[line] !== 'error')) severity[line] = d.severity;
   }
   // The extra lines keep scroll positions aligned with the textarea.
   $('gutter').replaceChildren(...lines.map((_, i) => h('span', { class: severity[i + 1] }, String(i + 1))), h('span', {}, ' '), h('span', {}, ' '));
@@ -264,7 +297,9 @@ function scrollToLine(line) {
   syncScroll();
 }
 
-function goToLine(line) {
+function goToLine(fullLine) {
+  const line = toViewLine(fullLine);
+  if (line === null) return; // the object is hidden
   const lines = source.value.split('\n');
   const start = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0);
   source.focus();
@@ -277,26 +312,43 @@ function select(index, { scroll = true } = {}) {
   typing.control = null;
   state.selected = index;
   const doc = state.docs.find((d) => d.index === index);
-  if (scroll) scrollToLine(doc.line);
+  if (scroll && toViewLine(doc.line) !== null) scrollToLine(toViewLine(doc.line));
   renderSide();
   scheduleLeft();
 }
 
 // The form follows the cursor in the editor.
 function followCursor() {
-  const line = source.value.slice(0, source.selectionStart).split('\n').length;
+  const line = toFullLine(source.value.slice(0, source.selectionStart).split('\n').length);
   const doc = state.docs.filter((d) => d.line <= line).at(-1) ?? state.docs[0];
   if (doc && doc.index !== state.selected) select(doc.index, { scroll: false });
 }
 
+// While objects are unchecked, only the checked ones are listed (with the editor's line numbers).
+function renderFilterNotice() {
+  let bar = $('filtered');
+  if (!bar) {
+    bar = h('div', { id: 'filtered', role: 'status' });
+    $('editor').before(bar);
+  }
+  const visible = view ? visibleIndexes() : null;
+  bar.hidden = !visible;
+  if (visible) {
+    bar.replaceChildren(t('k8s.ui.showingSome', { count: visible.length, total: state.docs.length }), ' ',
+      h('button', { type: 'button', class: 'link', onclick: () => setExcluded([]) }, t('k8s.ui.showAll')));
+  }
+}
+
 function renderDiagnostics() {
-  const count = (s) => state.diagnostics.filter((d) => d.severity === s).length;
+  renderFilterNotice();
+  const shown = state.diagnostics.filter((d) => toViewLine(d.line) !== null);
+  const count = (s) => shown.filter((d) => d.severity === s).length;
   const errors = count('error');
   $('summary').replaceChildren(
     h('span', { class: errors ? 'text-error' : 'text-ok' }, errors ? t('ui.errors', { n: errors }) : t('ui.noErrors')),
     ` · ${t('ui.counts', { w: count('warning'), i: count('info') })}`,
   );
-  $('diagnostics').replaceChildren(...state.diagnostics.map((d) => h('li', {},
+  $('diagnostics').replaceChildren(...shown.map((d) => h('li', {},
     h('button', {
       class: d.severity,
       onclick: () => {
@@ -305,7 +357,7 @@ function renderDiagnostics() {
       },
     },
     h('span', { class: 'tag' }, t(`ui.${d.severity}`)),
-    h('span', { class: 'muted' }, t('ui.line', { line: d.line })),
+    h('span', { class: 'muted' }, t('ui.line', { line: toViewLine(d.line) })),
     h('span', {}, d.message)))));
 }
 
@@ -330,7 +382,7 @@ const docTitle = (d) => `${d.kind || t('k8s.ui.unknownKind')} ${docName(d)}`;
 
 function addKind(kind, name) {
   const options = name ? { name } : {};
-  const empty = !source.value.trim();
+  const empty = !fullText.trim();
   const ok = edit((text) => (empty ? k8s.template(kind, options) : k8s.addDocument(text, kind, options)));
   if (!ok) return;
   select(state.docs.at(-1)?.index ?? 0);
@@ -359,30 +411,32 @@ const kindOptions = () => KINDS.map((kind) => h('option', { value: kind }, `${ki
 let addKindChoice = 'Service';
 let addNameDraft = '';
 
-// Which objects the shared settings and "save selected" act on. Unchecked ones are remembered, so
-// new objects are included by default.
-const excluded = new Set();
+// Which objects are shown and acted on. Unchecked ones are remembered, so new objects are included.
 let knownCount = 0;
 const selectedIndexes = () => state.docs.map((d) => d.index).filter((i) => !excluded.has(i));
 
 function forgetSelectionIfShrunk() {
   // Indexes move when documents disappear, so start over rather than act on the wrong ones.
-  if (state.docs.length < knownCount) excluded.clear();
+  if (state.docs.length < knownCount && excluded.size) {
+    excluded.clear();
+    showText();
+  }
   knownCount = state.docs.length;
 }
 
 function setExcluded(indexes) {
   excluded.clear();
   for (const i of indexes) excluded.add(i);
+  showText();
   leftSignature = '';
-  scheduleLeft();
+  refresh();
 }
 
 function saveSelected() {
   const chosen = selectedIndexes();
   if (!chosen.length) { toast(t('k8s.ui.nothingSelected')); return; }
   try {
-    const text = k8s.extract(source.value, chosen);
+    const text = k8s.extract(fullText, chosen);
     const name = ($('filename').value || 'k8s.yaml').replace(/(\.ya?ml)?$/i, '-selected.yaml');
     const url = URL.createObjectURL(new Blob([text], { type: 'text/yaml' }));
     h('a', { href: url, download: name }).click();
@@ -411,10 +465,10 @@ function documentsCard() {
     const check = h('input', {
       type: 'checkbox', checked: !excluded.has(d.index), 'aria-label': t('k8s.ui.include', { name: docTitle(d) }), title: t('k8s.ui.include', { name: docTitle(d) }),
       onchange: () => {
-        if (check.checked) excluded.delete(d.index);
-        else excluded.add(d.index);
-        leftSignature = '';
-        scheduleLeft();
+        const next = new Set(excluded);
+        if (check.checked) next.delete(d.index);
+        else next.add(d.index);
+        setExcluded(next);
       },
     });
     check.dataset.key = `include-${d.index}`;
@@ -616,12 +670,12 @@ const sharedDraft = {};
 function sharedCard() {
   if (state.docs.length < 2) return null;
   const chosen = selectedIndexes();
-  const info = safe('shared', () => k8s.shared(source.value, chosen), null);
+  const info = safe('shared', () => k8s.shared(fullText, chosen), null);
   if (!info) return null;
   const apply = (fn) => {
     if (!chosen.length) { toast(t('k8s.ui.nothingSelected')); return; }
-    const before = source.value;
-    if (edit(fn)) toast(t(source.value === before ? 'k8s.ui.nothingToApply' : 'k8s.ui.applied'));
+    const before = fullText;
+    if (edit(fn)) toast(t(fullText === before ? 'k8s.ui.nothingToApply' : 'k8s.ui.applied'));
   };
   const input = (key, value, placeholder) => {
     const el = h('input', { class: 'mono', value: sharedDraft[key] ?? value, placeholder, 'aria-label': placeholder, spellcheck: 'false' });
@@ -678,7 +732,7 @@ function formCards() {
 
   let form = null;
   try {
-    form = k8s.form(source.value, doc.index);
+    form = k8s.form(fullText, doc.index);
   } catch (e) {
     console.warn('[FORM] not available:', e.key ?? e.message);
     if (!state.errors.length) header.append(h('p', { class: 'text-error' }, errorText(e)));
@@ -714,7 +768,7 @@ function renderLeft() {
   if (typing.control?.isConnected && typing.control === document.activeElement) return;
   typing.recorded = null;
   forgetSelectionIfShrunk();
-  const signature = JSON.stringify([lang, state.selected, [...excluded], source.value, state.diagnostics.map((d) => `${d.doc}${d.severity}`)]);
+  const signature = JSON.stringify([lang, state.selected, [...excluded], fullText, state.diagnostics.map((d) => `${d.doc}${d.severity}`)]);
   if (signature === leftSignature) return;
   leftSignature = signature;
 
@@ -745,7 +799,7 @@ function renderLeft() {
 
 // ---------- right: connections, images, Dockerfile ----------
 function renderOverview() {
-  const { objects, links } = safe('summary', () => k8s.summary(source.value), { objects: [], links: [] });
+  const { objects, links } = safe('summary', () => k8s.summary(fullText), { objects: [], links: [] });
   const nameOf = (index) => {
     const o = objects.find((x) => x.doc === index) ?? state.docs.find((x) => x.index === index);
     return o ? `${o.kind} ${o.name ?? t('k8s.ui.unnamed')}` : `#${index + 1}`;
@@ -884,10 +938,10 @@ async function checkImages() {
 
 // ---------- files ----------
 function save() {
-  const url = URL.createObjectURL(new Blob([source.value], { type: 'text/yaml' }));
+  const url = URL.createObjectURL(new Blob([fullText], { type: 'text/yaml' }));
   h('a', { href: url, download: $('filename').value || 'k8s.yaml' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  state.downloaded = source.value;
+  state.downloaded = fullText;
 }
 
 async function openFile(file) {
@@ -897,10 +951,12 @@ async function openFile(file) {
     const text = (await file.text()).replace(/\r\n?/g, '\n');
     $('filename').value = file.name;
     state.selected = 0;
+    excluded.clear();
+    view = null;
     state.downloaded = text;
     revealed.clear();
     drafts.clear();
-    if (text === source.value) refresh();
+    if (text === fullText) refresh();
     else setText(text);
     toast(t('ui.opened', { name: file.name }));
   } catch (e) {
@@ -927,7 +983,20 @@ source.addEventListener('input', () => {
   const now = Date.now();
   if (now - typingAt > 800) remember(lastSaved);
   typingAt = now;
-  lastSaved = source.value;
+  const visible = view ? visibleIndexes() : null;
+  if (visible) {
+    // Write the edited part back into the whole file and keep what is hidden hidden.
+    const merged = mergeView(fullText, visible, source.value);
+    fullText = merged.text;
+    const total = splitDocuments(fullText).length;
+    excluded.clear();
+    for (let i = 0; i < total; i++) if (!merged.visible.includes(i)) excluded.add(i);
+    knownCount = total;
+    view = makeView(fullText, merged.visible);
+  } else {
+    fullText = source.value;
+  }
+  lastSaved = fullText;
   refresh();
   followCursor();
 });
@@ -985,13 +1054,13 @@ window.addEventListener('pageshow', (e) => {
 });
 // A Secret has no autosaved copy, so leaving would lose unsaved work.
 window.addEventListener('beforeunload', (e) => {
-  if (state.secret && source.value !== state.downloaded) e.preventDefault();
+  if (state.secret && fullText !== state.downloaded) e.preventDefault();
 });
 
 // Suggestions in the editor and choices for image fields.
 const suggestions = attachAutocomplete({
   textarea: source, t, indent: true,
-  complete: (text, cursor) => completeK8s(text, cursor, { image: state.linked ? state.docker?.image ?? null : null }),
+  complete: (text, cursor) => completeK8s(text, cursor, { image: state.linked ? state.docker?.image ?? null : null, file: fullText }),
 });
 $('suggest').addEventListener('click', suggestions.open);
 attachKeys(source, { unit: '  ' });
@@ -1024,9 +1093,9 @@ applyLanguage(startLang);
 try {
   const YAML = await import('/vendor/yaml/index.js');
   k8s = createK8s(YAML);
-  source.value = saved?.text ?? starter();
+  setFull(saved?.text ?? starter());
   $('filename').value = saved?.name || 'k8s.yaml';
-  lastSaved = source.value;
+  lastSaved = fullText;
   state.docker = readDockerfile();
   for (const id of ['new', 'open', 'save', 'check', 'source', 'suggest']) $(id).disabled = false;
   applyLanguage(lang);

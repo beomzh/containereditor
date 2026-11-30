@@ -12,7 +12,7 @@ Compared with 0.3.0: the editor can be opened from another computer. Impact: opt
 ### Added
 - **Code-editor behaviour**: quote and bracket pairs, indent, comment, move, duplicate and delete lines, and a shortcut window (F1) for Windows/Linux and macOS.
 - **More suggestions**: package names by distribution (`tel` → `telnet`), well-known labels, `root` for `USER`; form fields show every choice.
-- **Choose which objects** an action applies to (checkboxes), and save only the chosen ones.
+- **Choose which objects** to work on (checkboxes): the editor and problem list show only those, actions apply to them, and they can be saved on their own.
 - **Edit objects together**: one namespace, label values changed everywhere, a label added to all. Renaming an object updates references to it.
 - **Connection checks**: objects referred to in another namespace are reported; each link is marked fine, mismatched or missing.
 - **Folding sections** in both side panels, with expand and collapse all.
@@ -37,6 +37,7 @@ Compared with 0.3.0: the editor can be opened from another computer. Impact: opt
 - **Annotation values are suggested** with their format (for example `30s` for HAProxy timeouts) and checked.
 - **Add an init container** from the form, and pick its image from the list.
 - **Suggestions fit the object**: `pod-security` is offered only for Namespaces (and left out of shared label edits); annotation keys follow the kind (nginx for Ingress, HAProxy for Route, and so on).
+- **Choice lists name their field**, so key and value suggestions are not confused.
 - **Choice lists no longer reopen** after a value is picked.
 - **The object description card** above the form was removed.
 - **Side forms apply while you type**; before, a value took effect only after leaving the field.

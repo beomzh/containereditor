@@ -46,3 +46,4 @@ select { min-width: 0; max-width: 100%; }
 .docs li { align-items: center; }
 .docs input[type="checkbox"] { flex: none; margin: 0 4px 0 0; }
 .selection { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+#filtered { padding: 4px 10px; background: var(--bg); border-bottom: 1px solid var(--border); font-size: 12px; }
