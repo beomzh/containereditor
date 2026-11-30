@@ -6,7 +6,7 @@ import { TEMPLATES } from './core/templates.js';
 import { LANGUAGES, translate, normalizeLang } from './core/i18n.js';
 import { compatibility } from './core/platforms.js';
 import { createBuildPanel } from './build-panel.js';
-import { completeDockerfile, COMMON_IMAGES, LABEL_KEYS } from './core/complete-dockerfile.js';
+import { completeDockerfile, COMMON_IMAGES, S2I_IMAGES, LABEL_KEYS } from './core/complete-dockerfile.js';
 import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons, closeChoices } from './editing.js';
 import { attachAutocomplete } from './autocomplete.js';
 
@@ -249,7 +249,7 @@ const userChoices = () => {
   return completeDockerfile(text, text.length).items.map((i) => i.label);
 };
 const CHOICES = {
-  image: () => COMMON_IMAGES,
+  image: () => [...COMMON_IMAGES, ...S2I_IMAGES],
   USER: userChoices,
   EXPOSE: () => ['80', '443', '3000', '5000', '8000', '8080', '8443', '9090'],
   LABEL: () => LABEL_KEYS,

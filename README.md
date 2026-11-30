@@ -222,7 +222,7 @@ These are checks for common mistakes, not full cluster schema validation. The ed
 | `validate [file]` | Syntax and best-practice checks (`--strict`, `--json`) |
 | `check [file]` | `FROM` images exist? Platform table. `--platform linux/amd64,linux/arm64` fails if one is unsupported |
 | `preview [file]` | Stages and the resulting image (`--online` reads base image settings) |
-| `new [template]` | `node`, `go`, `python`, `java`, `gradle`, `windows`, `blank` |
+| `new [template]` | `node`, `go`, `python`, `java`, `gradle`, `rust`, `s2i`, `windows`, `blank` |
 | `add` / `set` / `remove` / `from` | Edit instructions, for example `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | Work with stages |
 | `build [file]` | Build with Docker or Podman (`--dry-run` shows the commands) |

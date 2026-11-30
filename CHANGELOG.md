@@ -6,8 +6,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 - **Java (Gradle) template** in the web editor and `new gradle`, with the Gradle version as `ARG GRADLE_VERSION`.
+- **Rust and S2I templates** (`new rust`, `new s2i`).
+- **S2I builder images** (Red Hat UBI 9) among the `FROM` suggestions.
 
 ### Fixed
+- **Java (Maven) template**: the jar is now named `app.jar`, which the container starts; before, it failed unless the project already used that name.
 - **The suggestion list no longer hides items** behind its hint line when you move through it with the arrow keys.
 
 ## [0.4.0] - 2026-11-30

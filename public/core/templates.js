@@ -52,11 +52,11 @@ WORKDIR /src
 COPY pom.xml ./
 RUN mvn -q dependency:go-offline
 COPY src ./src
-RUN mvn -q package -DskipTests
+RUN mvn -q package -DskipTests && cp target/*.jar app.jar
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-COPY --from=build /src/target/*.jar ./
+COPY --from=build /src/app.jar ./
 RUN useradd --system --uid 10001 spring
 USER spring
 EXPOSE 8080
@@ -78,6 +78,29 @@ RUN useradd --system --uid 10001 spring
 USER spring
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
+`,
+  rust: `ARG RUST_VERSION=1
+
+FROM rust:\${RUST_VERSION}-slim-bookworm AS build
+# The [package] name in Cargo.toml
+ARG APP_NAME=app
+WORKDIR /src
+COPY . .
+RUN cargo build --release && cp "target/release/\${APP_NAME}" /app
+
+FROM gcr.io/distroless/cc-debian12:nonroot
+COPY --from=build /app /app
+USER nonroot:nonroot
+EXPOSE 8080
+ENTRYPOINT ["/app"]
+`,
+  s2i: `# Source-to-Image (S2I) builder image: "assemble" builds the app, "run" starts it.
+FROM registry.access.redhat.com/ubi9/nodejs-22:1
+COPY --chown=1001:0 . /tmp/src
+RUN /usr/libexec/s2i/assemble
+EXPOSE 8080
+USER 1001
+CMD ["/usr/libexec/s2i/run"]
 `,
   windows: `# escape=\`
 FROM mcr.microsoft.com/windows/servercore:ltsc2022
