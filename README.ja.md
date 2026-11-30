@@ -153,6 +153,189 @@ containereditor serve --allow-host 192.168.0.10 --lang ja
 - `-p 8080:4173` の場合は、表示された URL のポートを 8080 に置き換えます。
 - **通信は暗号化されない HTTP です。** 信頼できるネットワークでのみ使うか、前段に HTTPS リバースプロキシを置いてください。
 
+## プライベートレジストリ
+
+公開イメージはログインなしで pull できます。ログインが必要なのは非公開リポジトリだけです (ここでの確認とクラスターの pull の両方)。
+
+「イメージ確認」で非公開イメージを読むには、ログインファイルを作ります (読み取り専用アカウント推奨):
+
+```bash
+podman login --authfile ./auth.json harbor.example.com
+```
+
+そのファイルをコマンドラインやサーバーに指定します:
+
+```bash
+CONTAINEREDITOR_AUTH_FILE=./auth.json containereditor check Dockerfile
+```
+
+エディターをコンテナーで使う場合 (rootless Podman。Docker では `--userns` の代わりに `--user "$(id -u)"`):
+
+```bash
+podman run --rm --init -p 127.0.0.1:4173:4173 --userns=keep-id:uid=1000,gid=1000 \
+  -v "$PWD/auth.json:/run/auth.json:ro,Z" -e CONTAINEREDITOR_AUTH_FILE=/run/auth.json containereditor
+```
+
+Kubernetes ではファイルを Secret にし、Deployment に次の部分を追加します:
+
+```bash
+kubectl create secret generic containereditor-registry --from-file=auth.json
+```
+
+```yaml
+          env:
+            - name: CONTAINEREDITOR_AUTH_FILE
+              value: /run/registry/auth.json
+          volumeMounts:
+            - name: registry-login
+              mountPath: /run/registry
+              readOnly: true
+      volumes:
+        - name: registry-login
+          secret:
+            secretName: containereditor-registry
+```
+
+- ファイルにあるレジストリにのみ HTTPS でログイン情報を使います。独自 CA は `NODE_EXTRA_CA_CERTS=/path/ca.pem` で指定します。
+- Docker Desktop はパスワードをシステムのキーチェーンに保存するため読み取れません。`podman login --authfile` か、パスワードを含む `auth.json` を使ってください。不要になったら削除し、コミットしないでください。
+- 確認に成功するのはエディターがイメージを読めることを意味します。ノードが pull できるかは、ノードのネットワークと `imagePullSecrets` によります。
+
+## Kubernetes で動かす
+
+マニフェストは [`deploy/kubernetes/`](deploy/kubernetes) にあります。サーバーはクラスターで動き、手元のコンピューターから開きます。`registry.example.com` は使用するレジストリに置き換えてください。
+
+### 1. イメージをレジストリに登録する
+
+```bash
+podman build -t registry.example.com/containereditor:v0.6.0 https://github.com/beomzh/containereditor.git#v0.6.0
+```
+
+```bash
+podman login registry.example.com
+```
+
+```bash
+podman push registry.example.com/containereditor:v0.6.0
+```
+
+プライベートレジストリの場合は pull 用の Secret を作り、マニフェストの `imagePullSecrets` のコメントを外します:
+
+```bash
+kubectl create secret docker-registry regcred --docker-server=registry.example.com --docker-username=USER --docker-password=PASSWORD
+```
+
+### 2. 接続方法を選ぶ
+
+| 状況 | マニフェスト | ブラウザーのアドレス | トークン |
+|---|---|---|---|
+| 手元に `kubectl` がある | `port-forward.yaml` | `http://localhost:4173` | 不要 |
+| `kubectl` はサーバーにしかない | `port-forward.yaml` + SSH | `http://localhost:4173` | 不要 |
+| ブラウザーのみ、ドメインなし | `nodeport.yaml` | `http://ノードIP:30417/?access=トークン` | 必要 |
+| ブラウザーのみ、ドメインあり | `ingress.yaml` | `https://editor.example.com/?access=トークン` | 必要 |
+
+### 3. アクセストークン (nodeport と ingress)
+
+マニフェストを適用する**前に**作成します:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/create-token.sh
+```
+
+```bash
+sh create-token.sh
+```
+
+スクリプトは Secret を作成してトークンを表示します (`-n namespace`、再表示は `--show`、交換して再起動は `--rotate`)。POSIX シェル (Linux、macOS、WSL、Git Bash) が必要です。スクリプトを使わない場合:
+
+```bash
+kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)
+```
+
+値を確認してアドレスに付けます:
+
+```bash
+kubectl get secret containereditor-token -o jsonpath='{.data.token}' | base64 -d; echo
+```
+
+自分の値を使う場合 (`A-Z a-z 0-9 . _ ~ -` で 16 文字以上) は Secret を作り直して再起動します:
+
+```bash
+kubectl delete secret containereditor-token
+```
+
+```bash
+kubectl create secret generic containereditor-token --from-literal=token=MyOwnToken_at_least_16_chars
+```
+
+```bash
+kubectl rollout restart deployment/containereditor
+```
+
+`kubectl logs deployment/containereditor` にもトークン付きのアドレスが出力されるため、ログと Secret を参照できる人を制限してください。`?access=` 付きのアドレスで一度開けば、以降は Cookie で維持されます。
+
+### 4. 適用して接続する
+
+選んだマニフェスト (例: `nodeport.yaml`) を取得し、イメージ (とホスト名) を直して適用します:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/nodeport.yaml
+```
+
+```bash
+kubectl apply -f nodeport.yaml
+```
+
+**A. 手元に `kubectl` がある**
+
+```bash
+kubectl port-forward service/containereditor 4173:4173
+```
+
+`http://localhost:4173` を開きます。コマンドは実行したままにします。
+
+**B. `kubectl` はサーバーにしかない**
+
+サーバーで:
+
+```bash
+kubectl port-forward service/containereditor 4173:4173
+```
+
+手元の別のターミナルで:
+
+```bash
+ssh -N -L 4173:127.0.0.1:4173 user@SERVER
+```
+
+その後、手元で `http://localhost:4173` を開きます。`port-forward --address 0.0.0.0` はトークンなしで公開されるため使わないでください。
+
+**C. ブラウザーのみ、ドメインなし**
+
+```bash
+kubectl get nodes -o wide
+```
+
+手元から到達できる `INTERNAL-IP` (または `EXTERNAL-IP`) とポート `30417` を使います。ファイアウォールでこのポートを許可してください。
+
+**D. ブラウザーのみ、ドメインあり**
+
+`ingress.yaml` の `editor.example.com` を変更し、記載の TLS Secret を作成して、DNS を ingress controller に向けます。OpenShift では Ingress の部分と `runAsUser` の行を削除し、`--allow-host` に同じ名前を指定して Route を作ります:
+
+```bash
+oc create route edge containereditor --service=containereditor --port=http --hostname=editor.apps.example.com
+```
+
+### 5. うまくいかないとき
+
+| 症状 | 確認すること |
+|---|---|
+| `401` | トークンがないか誤り。`?access=トークン` 付きで開いてください。 |
+| `403 forbidden host` | アドレスの名前が `--allow-host` と異なります。 |
+| `ImagePullBackOff` | イメージ名、ノードからレジストリへの到達性、`imagePullSecrets` (`kubectl describe pod -l app.kubernetes.io/name=containereditor`) |
+| 接続タイムアウト | ファイアウォール、ノード IP、`kubectl get pod,svc` |
+
+Kubernetes 内ではイメージをビルドできません (Docker ソケットがないため)。編集と検査は使えます。
+
 ## Web エディター
 
 | 領域 | 機能 |

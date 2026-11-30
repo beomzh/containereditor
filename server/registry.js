@@ -1,6 +1,7 @@
 // Reads image:tag existence and config from a container registry (Registry HTTP API v2).
 
 import { parseImageRef } from '../public/core/imageref.js';
+import { loadAuth } from './auth.js';
 import { logger } from './log.js';
 
 const ACCEPT = [
@@ -20,12 +21,16 @@ const PUBLIC_REGISTRIES = [
 const PUBLIC_SUFFIXES = ['.gcr.io', '.pkg.dev', '.azurecr.io'];
 // Token services that live on a different host than their registry.
 const TOKEN_HOSTS = ['auth.docker.io', 'gitlab.com', 'sso.redhat.com'];
+// The one other host each of these registries may receive its own password.
+const LOGIN_HOSTS = { 'registry-1.docker.io': 'auth.docker.io', 'registry.gitlab.com': 'gitlab.com', 'registry.redhat.io': 'sso.redhat.com' };
 
 export function allowedRegistry(host, extra = process.env.CONTAINEREDITOR_REGISTRIES ?? '') {
   const added = extra.split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
   const name = host.toLowerCase();
   return PUBLIC_REGISTRIES.includes(name) || added.includes(name) || PUBLIC_SUFFIXES.some((s) => name.endsWith(s));
 }
+
+const registryHost = (registry) => (registry === 'docker.io' ? 'registry-1.docker.io' : registry);
 
 const TIMEOUT_MS = 10_000;
 const CACHE_MS = 10 * 60_000;
@@ -43,29 +48,44 @@ function editDistance(a, b) {
   return row[b.length];
 }
 
-export function createChecker(fetchImpl = fetch) {
+export function createChecker(fetchImpl = fetch, { auth = loadAuth() } = {}) {
   const request = (url, options = {}) => fetchImpl(url, { ...options, signal: AbortSignal.timeout(TIMEOUT_MS) });
 
-  // On 401, fetch an anonymous bearer token and retry once.
+  // A registry the operator logged in to is one they want to be contacted.
+  const allowed = (host) => allowedRegistry(host) || auth.hosts.includes(host.toLowerCase());
+  const loggedIn = (parsed) => Boolean(auth.credential(registryHost(parsed.registry), parsed.repository));
+
+  // On 401, answer with a token (using the login for this registry, if any) and retry once.
   async function authed(url, options, session) {
-    const headers = { ...options.headers, ...(session.token ? { Authorization: `Bearer ${session.token}` } : {}) };
+    const headers = { ...options.headers, ...(session.authorization ? { Authorization: session.authorization } : {}) };
     const res = await request(url, { ...options, headers });
-    if (res.status !== 401 || session.token) return res;
+    if (res.status !== 401 || session.authorization) return res;
     const challenge = res.headers.get('www-authenticate') ?? '';
+    const host = new URL(url).host;
+    const login = auth.credential(host, session.repository);
+    if (/^Basic /i.test(challenge) && login) {
+      session.authorization = `Basic ${login}`;
+      return authed(url, options, session);
+    }
     if (!/^Bearer /i.test(challenge)) return res;
     const params = Object.fromEntries([...challenge.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
     if (!params.realm?.startsWith('https://')) return res;
     const tokenUrl = new URL(params.realm);
-    if (tokenUrl.host !== new URL(url).host && !TOKEN_HOSTS.includes(tokenUrl.host) && !allowedRegistry(tokenUrl.host)) {
+    if (tokenUrl.host !== host && !TOKEN_HOSTS.includes(tokenUrl.host) && !allowed(tokenUrl.host)) {
       log('warn', `token service refused: ${tokenUrl.host}`);
       return res;
     }
     for (const key of ['service', 'scope']) if (params[key]) tokenUrl.searchParams.set(key, params[key]);
-    const tokenRes = await request(tokenUrl, {});
+    // The password goes only to the registry itself, its known login service, or a host named by the operator.
+    const trusted = tokenUrl.host === host || LOGIN_HOSTS[host] === tokenUrl.host
+      || (process.env.CONTAINEREDITOR_REGISTRIES ?? '').toLowerCase().split(',').map((h) => h.trim()).includes(tokenUrl.host);
+    if (login && !trusted) log('warn', `login not sent to ${tokenUrl.host}; add it to CONTAINEREDITOR_REGISTRIES if it serves ${host}`);
+    const tokenRes = await request(tokenUrl, login && trusted ? { headers: { Authorization: `Basic ${login}` } } : {});
     if (!tokenRes.ok) return res;
     const body = await tokenRes.json();
-    session.token = body.token ?? body.access_token;
-    if (!session.token) return res;
+    const token = body.token ?? body.access_token;
+    if (!token) return res;
+    session.authorization = `Bearer ${token}`;
     return authed(url, options, session);
   }
 
@@ -126,10 +146,10 @@ export function createChecker(fetchImpl = fetch) {
     if (!parsed.ok) return { status: 'invalid', key: parsed.key, params: parsed.params };
     const { registry, repository } = parsed;
     const reference = parsed.digest ?? parsed.tag;
-    const host = registry === 'docker.io' ? 'registry-1.docker.io' : registry;
-    if (!allowedRegistry(host)) return { status: 'blocked', registry, repository, reference: parsed.digest ?? parsed.tag, key: 'reg.notAllowed', params: { host } };
+    const host = registryHost(registry);
+    if (!allowed(host)) return { status: 'blocked', registry, repository, reference: parsed.digest ?? parsed.tag, key: 'reg.notAllowed', params: { host } };
     const base = `https://${host}/v2/${repository}`;
-    const session = {};
+    const session = { repository };
     const info = { registry, repository, reference };
 
     const head = await authed(`${base}/manifests/${reference}`, { method: 'HEAD', headers: { Accept: ACCEPT } }, session);
@@ -148,7 +168,7 @@ export function createChecker(fetchImpl = fetch) {
       return { status: 'not_found', ...info, suggestions, key: 'reg.notFound' };
     }
     if (head.status === 401 || head.status === 403) {
-      return { status: 'auth_required', ...info, key: 'reg.auth' };
+      return { status: 'auth_required', ...info, key: loggedIn(parsed) ? 'reg.authFailed' : 'reg.auth' };
     }
     if (head.status === 429) return { status: 'rate_limited', ...info, key: 'reg.rate' };
     return { status: 'error', ...info, key: 'reg.http', params: { status: head.status } };
@@ -160,14 +180,15 @@ export function createChecker(fetchImpl = fetch) {
   async function listTags(repository, prefix = '') {
     const parsed = parseImageRef(repository);
     if (!parsed.ok || parsed.explicitTag || parsed.digest) return [];
-    const host = parsed.registry === 'docker.io' ? 'registry-1.docker.io' : parsed.registry;
-    if (!allowedRegistry(host)) return [];
+    const host = registryHost(parsed.registry);
+    if (!allowed(host)) return [];
     const key = `${parsed.registry}/${parsed.repository}|${prefix}`;
     const hit = tagCache.get(key);
     if (hit && Date.now() - hit.at < CACHE_MS) return hit.tags;
     try {
       let names;
-      if (parsed.registry === 'docker.io') {
+      // Docker Hub's search API takes no registry login, so private repositories use the registry API.
+      if (parsed.registry === 'docker.io' && !loggedIn(parsed)) {
         const url = new URL(`https://hub.docker.com/v2/repositories/${parsed.repository}/tags`);
         url.searchParams.set('page_size', '100');
         if (prefix) url.searchParams.set('name', prefix);
@@ -175,7 +196,7 @@ export function createChecker(fetchImpl = fetch) {
         if (!res.ok) return [];
         names = ((await res.json()).results ?? []).map((r) => r.name);
       } else {
-        const res = await authed(`https://${host}/v2/${parsed.repository}/tags/list?n=1000`, {}, {});
+        const res = await authed(`https://${host}/v2/${parsed.repository}/tags/list?n=1000`, {}, { repository: parsed.repository });
         if (!res.ok) return [];
         names = (await res.json()).tags ?? [];
       }

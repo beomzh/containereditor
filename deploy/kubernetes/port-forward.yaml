@@ -1,0 +1,55 @@
+# For yourself: nothing is exposed and no token is needed.
+#   kubectl apply -f port-forward.yaml
+#   kubectl port-forward service/containereditor 4173:4173   -> http://localhost:4173
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: containereditor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: containereditor
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: containereditor
+    spec:
+      # For a private registry, create the Secret and uncomment these two lines.
+      # imagePullSecrets:
+      #   - name: regcred
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # OpenShift: remove this line (it assigns its own user)
+      containers:
+        - name: containereditor
+          image: registry.example.com/containereditor:v0.6.0 # change to your registry
+          ports:
+            - name: http
+              containerPort: 4173
+          readinessProbe:
+            tcpSocket:
+              port: 4173
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: containereditor
+spec:
+  selector:
+    app.kubernetes.io/name: containereditor
+  ports:
+    - name: http
+      port: 4173
+      targetPort: 4173
