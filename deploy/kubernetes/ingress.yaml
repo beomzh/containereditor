@@ -1,0 +1,84 @@
+# Other computers connect to https://editor.example.com/?access=<token>.
+# Change the host name in all three places; it must match what people type.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: containereditor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: containereditor
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: containereditor
+    spec:
+      # For a private registry, create the Secret and uncomment these two lines.
+      # imagePullSecrets:
+      #   - name: regcred
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # OpenShift: remove this line (it assigns its own user)
+      containers:
+        - name: containereditor
+          image: registry.example.com/containereditor:v0.6.0 # change to your registry
+          args: ["serve", "--allow-host", "editor.example.com"]
+          env:
+            # Created separately, never written in this file:
+            # kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)
+            - name: CONTAINEREDITOR_ACCESS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: containereditor-token
+                  key: token
+          ports:
+            - name: http
+              containerPort: 4173
+          readinessProbe:
+            tcpSocket:
+              port: 4173
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: containereditor
+spec:
+  selector:
+    app.kubernetes.io/name: containereditor
+  ports:
+    - name: http
+      port: 4173
+      targetPort: 4173
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: containereditor
+spec:
+  tls:
+    - hosts:
+        - editor.example.com
+      secretName: containereditor-tls # kubectl create secret tls containereditor-tls --cert=... --key=...
+  rules:
+    - host: editor.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: containereditor
+                port:
+                  number: 4173

@@ -153,6 +153,132 @@ containereditor serve --allow-host 192.168.0.10 --lang ko
 - `-p 8080:4173` 처럼 바꿨다면 출력된 주소의 포트를 8080 으로 바꿔 접속하세요.
 - **통신은 암호화되지 않은 HTTP 입니다.** 믿을 수 있는 네트워크에서만 쓰거나 앞에 HTTPS 리버스 프록시를 두세요.
 
+## Kubernetes 에서 실행하기
+
+매니페스트는 [`deploy/kubernetes/`](deploy/kubernetes) 에 있습니다. 서버는 클러스터에서 돌고, 내 컴퓨터에서 접속합니다. `registry.example.com` 은 사용하는 레지스트리로 바꾸세요.
+
+### 1. 이미지를 레지스트리에 올리기
+
+```bash
+podman build -t registry.example.com/containereditor:v0.6.0 https://github.com/beomzh/containereditor.git#v0.6.0
+```
+
+```bash
+podman login registry.example.com
+```
+
+```bash
+podman push registry.example.com/containereditor:v0.6.0
+```
+
+사설 레지스트리라면 pull Secret 을 만들고 매니페스트의 `imagePullSecrets` 주석을 풉니다:
+
+```bash
+kubectl create secret docker-registry regcred --docker-server=registry.example.com --docker-username=USER --docker-password=PASSWORD
+```
+
+### 2. 접속 방법 고르기
+
+| 내 상황 | 매니페스트 | 브라우저 주소 | 토큰 |
+|---|---|---|---|
+| 내 컴퓨터에 `kubectl` 이 있음 | `port-forward.yaml` | `http://localhost:4173` | 필요 없음 |
+| 서버에만 `kubectl` 이 있음 | `port-forward.yaml` + SSH | `http://localhost:4173` | 필요 없음 |
+| 브라우저만, 도메인 없음 | `nodeport.yaml` | `http://노드IP:30417/?access=토큰` | 필요 |
+| 브라우저만, 도메인 있음 | `ingress.yaml` | `https://editor.example.com/?access=토큰` | 필요 |
+
+### 3. 접속 토큰 (nodeport, ingress)
+
+매니페스트를 적용하기 **전에** 만듭니다:
+
+```bash
+kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)
+```
+
+토큰 값을 확인해 주소에 넣습니다:
+
+```bash
+kubectl get secret containereditor-token -o jsonpath='{.data.token}' | base64 -d; echo
+```
+
+원하는 값을 쓰려면(`A-Z a-z 0-9 . _ ~ -` 16자 이상) Secret 을 다시 만들고 재시작합니다:
+
+```bash
+kubectl delete secret containereditor-token
+```
+
+```bash
+kubectl create secret generic containereditor-token --from-literal=token=MyOwnToken_at_least_16_chars
+```
+
+```bash
+kubectl rollout restart deployment/containereditor
+```
+
+`kubectl logs deployment/containereditor` 에도 토큰이 포함된 주소가 출력되므로, 로그와 Secret 을 볼 수 있는 사람을 제한하세요. `?access=` 가 붙은 주소로 한 번 접속하면 쿠키로 유지됩니다.
+
+### 4. 적용하고 접속하기
+
+고른 매니페스트(예: `nodeport.yaml`)를 받아 이미지(와 도메인)를 고친 뒤 적용합니다:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/nodeport.yaml
+```
+
+```bash
+kubectl apply -f nodeport.yaml
+```
+
+**A. 내 컴퓨터에 `kubectl` 이 있음**
+
+```bash
+kubectl port-forward service/containereditor 4173:4173
+```
+
+`http://localhost:4173` 을 엽니다. 명령은 켜 둔 채로 두세요.
+
+**B. 서버에만 `kubectl` 이 있음**
+
+서버에서:
+
+```bash
+kubectl port-forward service/containereditor 4173:4173
+```
+
+내 컴퓨터의 다른 터미널에서:
+
+```bash
+ssh -N -L 4173:127.0.0.1:4173 user@SERVER
+```
+
+그다음 내 컴퓨터에서 `http://localhost:4173` 을 엽니다. `port-forward --address 0.0.0.0` 은 토큰 없이 노출되므로 쓰지 마세요.
+
+**C. 브라우저만, 도메인 없음**
+
+```bash
+kubectl get nodes -o wide
+```
+
+내 컴퓨터에서 닿는 `INTERNAL-IP`(또는 `EXTERNAL-IP`)와 포트 `30417` 을 씁니다. 방화벽에서 이 포트를 허용해야 합니다.
+
+**D. 브라우저만, 도메인 있음**
+
+`ingress.yaml` 의 `editor.example.com` 을 바꾸고, 거기 적힌 TLS Secret 을 만들고, DNS 를 ingress controller 로 향하게 합니다. OpenShift 는 Ingress 부분과 `runAsUser` 줄을 지우고, `--allow-host` 에 같은 이름을 적은 뒤 Route 를 만듭니다:
+
+```bash
+oc create route edge containereditor --service=containereditor --port=http --hostname=editor.apps.example.com
+```
+
+### 5. 안 될 때
+
+| 증상 | 확인할 것 |
+|---|---|
+| `401` | 토큰이 없거나 틀림. `?access=토큰` 이 붙은 주소로 여세요. |
+| `403 forbidden host` | 주소의 이름이 `--allow-host` 의 값과 다름. |
+| `ImagePullBackOff` | 이미지 이름, 노드에서 레지스트리 접속, `imagePullSecrets` (`kubectl describe pod -l app.kubernetes.io/name=containereditor`) |
+| 연결 시간 초과 | 방화벽, 노드 IP, `kubectl get pod,svc` |
+
+Kubernetes 안에서는 이미지 빌드를 할 수 없습니다(Docker 소켓이 없음). 편집과 검사는 됩니다.
+
 ## 웹 에디터
 
 | 영역 | 기능 |

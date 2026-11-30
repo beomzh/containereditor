@@ -153,6 +153,132 @@ containereditor serve --allow-host 192.168.0.10 --lang zh
 - 若使用 `-p 8080:4173`，请把网址中的端口改为 8080。
 - **通信为未加密的 HTTP。** 仅在可信网络中使用，或在前面加 HTTPS 反向代理。
 
+## 在 Kubernetes 上运行
+
+清单文件在 [`deploy/kubernetes/`](deploy/kubernetes)。服务器运行在集群中，你从自己的电脑访问。请将 `registry.example.com` 换成你的镜像仓库。
+
+### 1. 将镜像推送到仓库
+
+```bash
+podman build -t registry.example.com/containereditor:v0.6.0 https://github.com/beomzh/containereditor.git#v0.6.0
+```
+
+```bash
+podman login registry.example.com
+```
+
+```bash
+podman push registry.example.com/containereditor:v0.6.0
+```
+
+如果是私有仓库，请创建拉取 Secret，并取消清单中 `imagePullSecrets` 的注释：
+
+```bash
+kubectl create secret docker-registry regcred --docker-server=registry.example.com --docker-username=USER --docker-password=PASSWORD
+```
+
+### 2. 选择访问方式
+
+| 你的情况 | 清单 | 浏览器地址 | 令牌 |
+|---|---|---|---|
+| 本机有 `kubectl` | `port-forward.yaml` | `http://localhost:4173` | 不需要 |
+| 只有服务器有 `kubectl` | `port-forward.yaml` + SSH | `http://localhost:4173` | 不需要 |
+| 只用浏览器，没有域名 | `nodeport.yaml` | `http://节点IP:30417/?access=令牌` | 需要 |
+| 只用浏览器，有域名 | `ingress.yaml` | `https://editor.example.com/?access=令牌` | 需要 |
+
+### 3. 访问令牌（nodeport 与 ingress）
+
+在应用清单**之前**创建：
+
+```bash
+kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)
+```
+
+查看令牌值并放入地址：
+
+```bash
+kubectl get secret containereditor-token -o jsonpath='{.data.token}' | base64 -d; echo
+```
+
+如需使用自定义值（`A-Z a-z 0-9 . _ ~ -` 且至少 16 个字符），请重建 Secret 并重启：
+
+```bash
+kubectl delete secret containereditor-token
+```
+
+```bash
+kubectl create secret generic containereditor-token --from-literal=token=MyOwnToken_at_least_16_chars
+```
+
+```bash
+kubectl rollout restart deployment/containereditor
+```
+
+`kubectl logs deployment/containereditor` 也会打印带令牌的地址，请限制可读取日志和 Secret 的人员。用带 `?access=` 的地址打开一次后，由 Cookie 保持登录。
+
+### 4. 应用并连接
+
+下载所选清单（例如 `nodeport.yaml`），修改镜像（和主机名）后应用：
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/nodeport.yaml
+```
+
+```bash
+kubectl apply -f nodeport.yaml
+```
+
+**A. 本机有 `kubectl`**
+
+```bash
+kubectl port-forward service/containereditor 4173:4173
+```
+
+打开 `http://localhost:4173`。保持该命令运行。
+
+**B. 只有服务器有 `kubectl`**
+
+在服务器上：
+
+```bash
+kubectl port-forward service/containereditor 4173:4173
+```
+
+在本机的另一个终端：
+
+```bash
+ssh -N -L 4173:127.0.0.1:4173 user@SERVER
+```
+
+然后在本机打开 `http://localhost:4173`。不要使用 `port-forward --address 0.0.0.0`，那会在没有令牌的情况下暴露编辑器。
+
+**C. 只用浏览器，没有域名**
+
+```bash
+kubectl get nodes -o wide
+```
+
+使用本机可访问的 `INTERNAL-IP`（或 `EXTERNAL-IP`）和端口 `30417`。防火墙需放行该端口。
+
+**D. 只用浏览器，有域名**
+
+修改 `ingress.yaml` 中的 `editor.example.com`，创建其中指定的 TLS Secret，并将 DNS 指向 ingress controller。在 OpenShift 上删除 Ingress 部分和 `runAsUser` 行，在 `--allow-host` 中写相同名称，然后创建 Route：
+
+```bash
+oc create route edge containereditor --service=containereditor --port=http --hostname=editor.apps.example.com
+```
+
+### 5. 遇到问题时
+
+| 现象 | 检查 |
+|---|---|
+| `401` | 缺少令牌或令牌错误。请用 `?access=令牌` 打开。 |
+| `403 forbidden host` | 地址中的名称与 `--allow-host` 不一致。 |
+| `ImagePullBackOff` | 镜像名称、节点能否访问仓库、`imagePullSecrets` (`kubectl describe pod -l app.kubernetes.io/name=containereditor`) |
+| 连接超时 | 防火墙、节点 IP、`kubectl get pod,svc` |
+
+在 Kubernetes 中无法构建镜像（没有 Docker 套接字）。编辑和检查可用。
+
 ## 网页编辑器
 
 | 区域 | 功能 |

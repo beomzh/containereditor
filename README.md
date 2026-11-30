@@ -156,6 +156,132 @@ containereditor serve --allow-host 192.168.0.10
 - With `-p 8080:4173`, replace the port in the printed address with 8080.
 - **Traffic is plain HTTP.** Use it only on a network you trust, or put an HTTPS reverse proxy in front.
 
+## Run on Kubernetes
+
+Manifests are in [`deploy/kubernetes/`](deploy/kubernetes). The server runs in the cluster and you open it from your own computer. Replace `registry.example.com` with your registry.
+
+### 1. Put the image in a registry
+
+```bash
+podman build -t registry.example.com/containereditor:v0.6.0 https://github.com/beomzh/containereditor.git#v0.6.0
+```
+
+```bash
+podman login registry.example.com
+```
+
+```bash
+podman push registry.example.com/containereditor:v0.6.0
+```
+
+If the registry is private, create a pull Secret and uncomment `imagePullSecrets` in the manifest:
+
+```bash
+kubectl create secret docker-registry regcred --docker-server=registry.example.com --docker-username=USER --docker-password=PASSWORD
+```
+
+### 2. Choose how your computer reaches it
+
+| Your situation | Manifest | Address in the browser | Token |
+|---|---|---|---|
+| Your computer has `kubectl` | `port-forward.yaml` | `http://localhost:4173` | not needed |
+| Only a server has `kubectl` | `port-forward.yaml` + SSH | `http://localhost:4173` | not needed |
+| Browser only, no domain | `nodeport.yaml` | `http://NODE-IP:30417/?access=TOKEN` | required |
+| Browser only, with a domain | `ingress.yaml` | `https://editor.example.com/?access=TOKEN` | required |
+
+### 3. The access token (nodeport and ingress)
+
+Create it **before** applying the manifest:
+
+```bash
+kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)
+```
+
+Read it, and put it in the address:
+
+```bash
+kubectl get secret containereditor-token -o jsonpath='{.data.token}' | base64 -d; echo
+```
+
+To use your own value (16+ characters of `A-Z a-z 0-9 . _ ~ -`), recreate the Secret and restart:
+
+```bash
+kubectl delete secret containereditor-token
+```
+
+```bash
+kubectl create secret generic containereditor-token --from-literal=token=MyOwnToken_at_least_16_chars
+```
+
+```bash
+kubectl rollout restart deployment/containereditor
+```
+
+`kubectl logs deployment/containereditor` also prints the address with the token, so limit who can read logs and Secrets. Open the address with `?access=` once; a cookie keeps you signed in.
+
+### 4. Apply and connect
+
+Download the manifest you chose (here `nodeport.yaml`), change the image (and host name), then apply it:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/nodeport.yaml
+```
+
+```bash
+kubectl apply -f nodeport.yaml
+```
+
+**A. Your computer has `kubectl`**
+
+```bash
+kubectl port-forward service/containereditor 4173:4173
+```
+
+Open `http://localhost:4173`. Keep the command running.
+
+**B. Only a server has `kubectl`**
+
+On the server:
+
+```bash
+kubectl port-forward service/containereditor 4173:4173
+```
+
+On your computer, in another terminal:
+
+```bash
+ssh -N -L 4173:127.0.0.1:4173 user@SERVER
+```
+
+Then open `http://localhost:4173` on your computer. Do not use `port-forward --address 0.0.0.0`: it would expose the editor without a token.
+
+**C. Browser only, no domain**
+
+```bash
+kubectl get nodes -o wide
+```
+
+Use the `INTERNAL-IP` (or `EXTERNAL-IP`) that your computer can reach, port `30417`. Firewalls must allow that port.
+
+**D. Browser only, with a domain**
+
+Change `editor.example.com` in `ingress.yaml`, create the TLS Secret named there and point DNS at the ingress controller. On OpenShift, delete the Ingress part and the `runAsUser` line, set the same name in `--allow-host`, and create a Route:
+
+```bash
+oc create route edge containereditor --service=containereditor --port=http --hostname=editor.apps.example.com
+```
+
+### 5. If it does not work
+
+| What you see | Check |
+|---|---|
+| `401` | No or wrong token. Open the address with `?access=TOKEN`. |
+| `403 forbidden host` | The name in the address is not the one in `--allow-host`. |
+| `ImagePullBackOff` | Image name, registry reachability from the nodes, and `imagePullSecrets` (`kubectl describe pod -l app.kubernetes.io/name=containereditor`) |
+| Connection timeout | Firewall, the node IP, and `kubectl get pod,svc` |
+
+Inside Kubernetes the editor cannot build images (there is no Docker socket). Editing and checks work.
+
 ## Web editor
 
 | Area | What it does |

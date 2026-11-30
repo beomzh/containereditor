@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- **Kubernetes manifests** in `deploy/kubernetes/` (port-forward, NodePort, Ingress) and a guide in four languages: how another computer connects, the access token, private registries and common errors.
+
 ## [0.6.0] - 2026-11-30
 
 Compared with 0.5.0: permissions (RBAC), DaemonSet, GPU, deleting objects and tool images. Impact: optional
