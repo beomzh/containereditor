@@ -95,6 +95,20 @@ containereditor serve --lang ko
 
 언어: 영어(기본), 한국어, 중국어, 일본어.
 
+## 입력 중 추천(자동완성)
+
+옵션을 외울 필요가 없습니다. 두 편집기 모두 입력하는 동안 후보를 설명과 함께 보여줍니다.
+
+| 키 | 동작 |
+|---|---|
+| `↑` `↓` 후 `Enter` 또는 `Tab` | 선택해서 넣기 |
+| `Esc` | 닫기 |
+| `Ctrl+Space`, `Alt+/` (macOS 는 `Option+/`), **추천** 버튼 | 추천 열기 |
+
+- Dockerfile: 지시어, 옵션, 이미지와 실제 태그, 스테이지 이름, 변수, 사용자, 포트
+- Kubernetes: 현재 위치에 맞는 키, 허용 값, 파일 안의 ConfigMap·Secret·Service 이름, Dockerfile 의 포트
+- 자유롭게 쓰는 값(이미지, 포트, 경로)에서는 화살표로 고르지 않으면 `Enter` 가 입력한 값을 그대로 둡니다.
+
 ## Kubernetes YAML
 
 웹 에디터 위쪽의 **Kubernetes** 를 누릅니다. 왼쪽 폼을 채우면 가운데 YAML 이 바뀌고, 주석은 유지됩니다.

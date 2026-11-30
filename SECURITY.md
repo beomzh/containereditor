@@ -18,7 +18,7 @@ Only the latest minor release receives security fixes until 1.0.
 | Builds from the browser | Off unless started with `--allow-build`. Require a random token (passed in the URL fragment, sent as a custom header), reject other origins, accept JSON only. |
 | Paths | Browser builds keep the context and the destination inside `--workspace`, following symlinks. Existing files and non-empty folders are never overwritten. |
 | Commands | Docker/Podman are started without a shell. Your Dockerfile is written to a temporary file that is removed after the build. |
-| Outbound requests | Only when you check images (and `preview --online`), over HTTPS: known public registries named in `FROM`, their token services, and Docker Hub for tag suggestions. Any other host is contacted only if listed in `CONTAINEREDITOR_REGISTRIES`. No telemetry. |
+| Outbound requests | When you check images (and `preview --online`) or type an image tag in an editor (tag suggestions), over HTTPS: known public registries named in `FROM`, their token services, and Docker Hub for tag suggestions. Any other host is contacted only if listed in `CONTAINEREDITOR_REGISTRIES`. No telemetry. |
 | Credentials | No registry login is read, stored or sent by this tool. Docker/Podman use their own configuration during builds. |
 | Dependencies | One runtime package, `yaml` (ISC, no dependencies of its own), pinned with a lock file. |
 | Kubernetes YAML | Files are edited only; no cluster is contacted. Documents containing a Secret are not autosaved in the browser. |

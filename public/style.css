@@ -131,3 +131,12 @@ legend { padding: 0; margin-bottom: 4px; }
 .apps { display: flex; gap: 2px; margin-right: 6px; }
 .apps a { padding: 3px 10px; border: 1px solid var(--border); border-radius: 6px; color: inherit; text-decoration: none; }
 .apps a[aria-current="page"] { border-color: var(--accent); font-weight: 600; }
+
+/* suggestion popup */
+.ac { position: fixed; z-index: 30; max-height: 260px; overflow-y: auto; min-width: 280px; max-width: min(560px, 92vw); background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+.ac-item { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; padding: 4px 10px; cursor: pointer; }
+.ac-item code { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-item span { color: var(--muted); font-size: 11px; text-align: right; }
+.ac-item.on { background: var(--accent); color: #fff; }
+.ac-item.on span { color: #fff; }
+.ac-title { position: sticky; bottom: 0; background: var(--bg); color: var(--muted); font-size: 11px; padding: 3px 10px; }

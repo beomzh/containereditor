@@ -16,6 +16,8 @@ Compared with 0.2.0: renamed to containereditor, Kubernetes YAML editing, and ru
 
 ### Added
 - **Kubernetes YAML editor** (web and `containereditor k8s`): forms and checks for Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route and PersistentVolumeClaim, linked with the Dockerfile.
+- **Suggestions while typing** in both editors: instructions, keys and values with descriptions, real image tags, names from the file; choices in form fields.
+- **Typing an image tag now contacts the registry** to list tags (previously only "Check images" did).
 - **One runtime dependency**: `yaml` 2.9.1 (ISC).
 - **`Dockerfile` for the editor itself**: web editor and command line without Node.js or npm, with a Docker quick start in four languages.
 - **Step-by-step quick start** in the README, with a troubleshooting table.

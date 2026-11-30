@@ -139,6 +139,12 @@ export function createApp({
       if (req.method !== 'GET') return json(res, 405, { message: 'method not allowed' });
 
       if (url.pathname === '/api/info') return json(res, 200, { buildEnabled: allowBuild });
+      if (url.pathname === '/api/tags') {
+        const repository = url.searchParams.get('repository') ?? '';
+        const prefix = url.searchParams.get('prefix') ?? '';
+        if (!repository || repository.length > 300 || !/^[\w.-]{0,128}$/.test(prefix)) return json(res, 400, { tags: [] });
+        return json(res, 200, { tags: await checkImage.listTags?.(repository, prefix) ?? [] });
+      }
       if (url.pathname === '/api/check-image') {
         const ref = url.searchParams.get('ref') ?? '';
         const platform = url.searchParams.get('platform') ?? 'linux/amd64';

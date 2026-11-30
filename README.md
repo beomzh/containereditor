@@ -98,6 +98,20 @@ Then open http://localhost:4173. More commands are under [Command line](#command
 
 Language: English (default), 한국어, 简体中文, 日本語.
 
+## Suggestions while typing
+
+You do not need to memorise the options: both editors suggest them as you type, each with a short description.
+
+| Key | Action |
+|---|---|
+| `↑` `↓`, then `Enter` or `Tab` | choose and insert |
+| `Esc` | close |
+| `Ctrl+Space`, `Alt+/` (`Option+/` on macOS), or **Suggest** | show suggestions |
+
+- Dockerfile: instructions, options, images and their real tags, stage names, variables, users, ports.
+- Kubernetes: keys that fit the position, allowed values, names of ConfigMaps, Secrets and Services in the file, ports from your Dockerfile.
+- Where any value is allowed (image, port, path), `Enter` keeps what you typed unless you pick a suggestion with the arrows.
+
 ## Kubernetes YAML
 
 Open **Kubernetes** at the top of the web editor. Fill in the form on the left; the YAML in the middle changes with it, and your comments are kept.

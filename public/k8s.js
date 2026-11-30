@@ -1,4 +1,7 @@
 import { createK8s, KINDS } from './core/k8s.js';
+import { completeK8s } from './core/complete-k8s.js';
+import { COMMON_IMAGES } from './core/complete-dockerfile.js';
+import { attachAutocomplete } from './autocomplete.js';
 import { K8S_MESSAGES } from './core/k8s-i18n.js';
 import { K8S_UI_MESSAGES } from './k8s-ui-i18n.js';
 import { simulate } from './core/simulator.js';
@@ -392,7 +395,7 @@ function fieldRow(doc, field, id) {
     control = h('textarea', { id, class: `mono${hidden ? ' masked' : ''}`, spellcheck: 'false', rows: Math.min(8, value.split('\n').length + 1) });
     control.value = value;
   } else {
-    control = h('input', { id, class: 'mono', type: hidden ? 'password' : 'text', value, spellcheck: 'false', autocomplete: 'off', inputMode: field.type === 'number' ? 'numeric' : 'text' });
+    control = h('input', { id, class: 'mono', type: hidden ? 'password' : 'text', value, spellcheck: 'false', autocomplete: 'off', inputMode: field.type === 'number' ? 'numeric' : 'text', list: field.path.at(-1) === 'image' ? 'dl-images' : undefined });
   }
   control.dataset.key = key;
   control.addEventListener('change', () => commit(doc, field, field.type === 'boolean' ? control.checked : control.value));
@@ -692,6 +695,7 @@ function applyLanguage(next) {
   for (const el of document.querySelectorAll('[data-i18n-label]')) el.setAttribute('aria-label', t(el.dataset.i18nLabel));
   $('new').replaceChildren(h('option', { value: '' }, t('ui.new')), ...(k8s ? kindOptions() : []));
   $('language').value = lang;
+  $('suggest').title = t('c.hint');
 }
 
 // ---------- events and start ----------
@@ -758,6 +762,14 @@ window.addEventListener('beforeunload', (e) => {
   if (state.secret && source.value !== state.downloaded) e.preventDefault();
 });
 
+// Suggestions in the editor and choices for image fields.
+const suggestions = attachAutocomplete({
+  textarea: source, t, indent: true,
+  complete: (text, cursor) => completeK8s(text, cursor, { image: state.linked ? state.docker?.image ?? null : null }),
+});
+$('suggest').addEventListener('click', suggestions.open);
+document.body.append(h('datalist', { id: 'dl-images' }, COMMON_IMAGES.filter((i) => i !== 'scratch').map((value) => h('option', { value }))));
+
 for (const [code, name] of Object.entries(LANGUAGES)) $('language').append(h('option', { value: code }, name));
 $('language').addEventListener('change', (e) => {
   applyLanguage(e.target.value);
@@ -789,7 +801,7 @@ try {
   $('filename').value = saved?.name || 'k8s.yaml';
   lastSaved = source.value;
   state.docker = readDockerfile();
-  for (const id of ['new', 'open', 'save', 'check', 'source']) $(id).disabled = false;
+  for (const id of ['new', 'open', 'save', 'check', 'source', 'suggest']) $(id).disabled = false;
   applyLanguage(lang);
   refresh();
 } catch (e) {

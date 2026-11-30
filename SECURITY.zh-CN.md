@@ -18,7 +18,7 @@
 | 浏览器构建 | 默认关闭，需 `--allow-build`；需要随机令牌（经 URL 片段传递，以自定义请求头发送），拒绝其他来源，仅接受 JSON。 |
 | 路径 | 浏览器构建的上下文和目标位置（跟随符号链接后）必须在 `--workspace` 内；不覆盖已有文件和非空目录。 |
 | 命令执行 | 不经 shell 启动 Docker/Podman；Dockerfile 写入临时文件，构建后删除。 |
-| 对外请求 | 仅在检查镜像时（含 `preview --online`），经 HTTPS 访问：`FROM` 中的已知公共仓库、其令牌服务、用于标签建议的 Docker Hub。其他主机仅在列入 `CONTAINEREDITOR_REGISTRIES` 时才会访问。无遥测。 |
+| 对外请求 | 在检查镜像时（含 `preview --online`）以及在编辑器中输入镜像标签时（标签建议），经 HTTPS 访问：`FROM` 中的已知公共仓库、其令牌服务、用于标签建议的 Docker Hub。其他主机仅在列入 `CONTAINEREDITOR_REGISTRIES` 时才会访问。无遥测。 |
 | 凭据 | 本工具不读取、保存或发送仓库登录信息；构建时由 Docker/Podman 使用其自身配置。 |
 | 依赖 | 仅一个运行时包 `yaml`（ISC，自身无依赖），由 lock 文件固定。 |
 | Kubernetes YAML | 仅编辑文件，不连接任何集群。含 Secret 的文档不会在浏览器中自动保存。 |

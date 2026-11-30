@@ -95,6 +95,20 @@ containereditor serve --lang zh
 
 语言：英语（默认）、韩语、中文、日语。
 
+## 输入建议（自动补全）
+
+无需记住各种选项：两个编辑器都会在输入时给出带说明的候选项。
+
+| 按键 | 作用 |
+|---|---|
+| `↑` `↓` 后按 `Enter` 或 `Tab` | 选择并插入 |
+| `Esc` | 关闭 |
+| `Ctrl+Space`、`Alt+/`（macOS 为 `Option+/`）或 **建议** 按钮 | 显示建议 |
+
+- Dockerfile：指令、选项、镜像及其实际标签、阶段名称、变量、用户、端口。
+- Kubernetes：符合当前位置的键、允许的值、文件中的 ConfigMap、Secret、Service 名称、Dockerfile 中的端口。
+- 在可自由填写的位置（镜像、端口、路径），除非用方向键选择，否则 `Enter` 保留你输入的内容。
+
 ## Kubernetes YAML
 
 点击网页编辑器顶部的 **Kubernetes**。填写左侧表单，中间的 YAML 随之改变，注释会保留。

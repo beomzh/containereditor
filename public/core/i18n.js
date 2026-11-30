@@ -1,6 +1,7 @@
 // Every user-facing message. Each entry is [en, ko, zh, ja]; English is the default.
 
 import { K8S_MESSAGES } from './k8s-i18n.js';
+import { COMPLETE_MESSAGES } from './complete-i18n.js';
 import { K8S_UI_MESSAGES } from '../k8s-ui-i18n.js';
 
 export const LANGUAGES = { en: 'English', ko: '한국어', zh: '简体中文', ja: '日本語' };
@@ -8,6 +9,7 @@ const ORDER = Object.keys(LANGUAGES);
 
 export const MESSAGES = {
   ...K8S_MESSAGES,
+  ...COMPLETE_MESSAGES,
   ...K8S_UI_MESSAGES,
   // parser
   'parse.escape': ['The escape directive must be \\ or `: {value}', 'escape 지시어는 \\ 또는 ` 만 가능합니다: {value}', 'escape 指令只能是 \\ 或 `：{value}', 'escape ディレクティブは \\ か ` のみです: {value}'],

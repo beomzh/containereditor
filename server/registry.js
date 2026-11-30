@@ -154,7 +154,46 @@ export function createChecker(fetchImpl = fetch) {
     return { status: 'error', ...info, key: 'reg.http', params: { status: head.status } };
   }
 
-  return async function checkImage(ref, platform = 'linux/amd64') {
+  const tagCache = new Map();
+
+  /** Tags of a repository for completion. Returns [] when they cannot be read. */
+  async function listTags(repository, prefix = '') {
+    const parsed = parseImageRef(repository);
+    if (!parsed.ok || parsed.explicitTag || parsed.digest) return [];
+    const host = parsed.registry === 'docker.io' ? 'registry-1.docker.io' : parsed.registry;
+    if (!allowedRegistry(host)) return [];
+    const key = `${parsed.registry}/${parsed.repository}|${prefix}`;
+    const hit = tagCache.get(key);
+    if (hit && Date.now() - hit.at < CACHE_MS) return hit.tags;
+    try {
+      let names;
+      if (parsed.registry === 'docker.io') {
+        const url = new URL(`https://hub.docker.com/v2/repositories/${parsed.repository}/tags`);
+        url.searchParams.set('page_size', '100');
+        if (prefix) url.searchParams.set('name', prefix);
+        const res = await request(url, {});
+        if (!res.ok) return [];
+        names = ((await res.json()).results ?? []).map((r) => r.name);
+      } else {
+        const res = await authed(`https://${host}/v2/${parsed.repository}/tags/list?n=1000`, {}, {});
+        if (!res.ok) return [];
+        names = (await res.json()).tags ?? [];
+      }
+      // The typed tag itself, then its variants ("22-alpine"), then longer versions ("22.23").
+      const rank = (n) => (n === prefix ? 0 : prefix && n.startsWith(`${prefix}-`) ? 1 : n.startsWith(prefix) ? 2 : 3);
+      const tags = names.filter((n) => typeof n === 'string' && /^[\w.-]{1,128}$/.test(n) && n.includes(prefix))
+        .sort((a, b) => rank(a) - rank(b) || a.length - b.length || b.localeCompare(a, 'en', { numeric: true }))
+        .slice(0, 40);
+      if (tagCache.size > 500) tagCache.clear();
+      tagCache.set(key, { at: Date.now(), tags });
+      return tags;
+    } catch (e) {
+      log('warn', `tag list failed: repo=${repository} reason=${e.message}`);
+      return [];
+    }
+  }
+
+  async function checkImage(ref, platform = 'linux/amd64') {
     const key = `${ref}|${platform}`;
     const hit = cache.get(key);
     if (fetchImpl === fetch && hit && Date.now() - hit.at < CACHE_MS) return hit.value;
@@ -171,5 +210,8 @@ export function createChecker(fetchImpl = fetch) {
       cache.set(key, { at: Date.now(), value });
     }
     return value;
-  };
+  }
+
+  checkImage.listTags = listTags;
+  return checkImage;
 }
