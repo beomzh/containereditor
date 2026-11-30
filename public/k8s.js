@@ -450,9 +450,13 @@ function saveSelected() {
 function selectionControls() {
   const all = state.docs.map((d) => d.index);
   const button = (key, run) => h('button', { type: 'button', class: 'link', onclick: run }, t(key));
+  // One checkbox for both: it checks everything, or clears everything when all are checked.
+  const chosen = selectedIndexes().length;
+  const every = h('input', { type: 'checkbox', checked: chosen === all.length, onchange: () => setExcluded(every.checked ? [] : all) });
+  every.indeterminate = chosen > 0 && chosen < all.length;
+  every.dataset.key = 'include-all';
   return h('div', { class: 'selection' },
-    button('k8s.ui.selectAll', () => setExcluded([])),
-    button('k8s.ui.selectNone', () => setExcluded(all)),
+    h('label', { class: 'every' }, every, t('k8s.ui.selectAll')),
     button('k8s.ui.selectOnly', () => setExcluded(all.filter((i) => i !== state.selected))),
     button('k8s.ui.saveSelected', saveSelected));
 }

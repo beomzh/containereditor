@@ -43,7 +43,6 @@ export const K8S_UI_MESSAGES = {
   'k8s.ui.nothingToApply': ['Nothing to change.', '바꿀 것이 없습니다.', '没有可修改的内容。', '変更するものはありません。'],
   'k8s.ui.include': ['Show and include {name}', '{name} 표시·작업 대상에 포함', '显示并纳入 {name}', '{name} を表示して対象に含める'],
   'k8s.ui.selectAll': ['Select all', '전체 선택', '全选', 'すべて選択'],
-  'k8s.ui.selectNone': ['Select none', '전체 해제', '全不选', 'すべて解除'],
   'k8s.ui.selectOnly': ['Only the open one', '보고 있는 것만', '仅当前对象', '表示中のみ'],
   'k8s.ui.selected': ['Applies to {count} of {total} objects', '{total}개 중 {count}개에 적용', '应用于 {total} 个对象中的 {count} 个', '{total} 件中 {count} 件に適用'],
   'k8s.ui.saveSelected': ['Save selected', '선택한 것 저장', '保存所选', '選択分を保存'],
