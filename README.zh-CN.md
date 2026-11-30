@@ -165,6 +165,39 @@ containereditor serve --allow-host 192.168.0.10 --lang zh
 
 语言：英语（默认）、韩语、中文、日语。
 
+## 使用 S2I 镜像构建
+
+S2I（Source-to-Image）镜像已经内置了对应语言的构建方法。在**新建…** 中选择 **S2I**，或运行 `containereditor new s2i`：
+
+```dockerfile
+FROM registry.access.redhat.com/ubi9/nodejs-22:1
+COPY --chown=1001:0 . /tmp/src
+RUN /usr/libexec/s2i/assemble
+EXPOSE 8080
+USER 1001
+CMD ["/usr/libexec/s2i/run"]
+```
+
+1. `COPY` 将你的目录放到 **`/tmp/src`**。`assemble` **从这里读取。**
+2. `assemble` 将其中的内容移动或构建到应用目录。
+3. 容器启动时由 `run` 启动应用。
+
+| 镜像（UBI 9） | 脚本位置、用户 | `assemble` 从 `/tmp/src` 读取 | 结果位置 | `run` 启动 |
+|---|---|---|---|---|
+| `nodejs-22`, `nodejs-24` | `/usr/libexec/s2i`, 1001 | `package.json`：`npm install`，如有 `npm run build` 则执行，然后移除开发依赖 | `/opt/app-root/src` | `npm run start` |
+| `python-312` | `/usr/libexec/s2i`, 1001 | `requirements.txt`、`setup.py` 或 `pyproject.toml`：`pip install` | `/opt/app-root/src` | `app.sh`，否则 `app.py` |
+| `openjdk-17`, `openjdk-21` | `/usr/local/s2i`, 185 | `pom.xml`：Maven 构建 | `/deployments` | `/deployments` 中的 jar |
+
+- 修改 `FROM` 时，脚本位置和用户也要按上表一起修改。
+- 设置写在 `RUN .../assemble` **之前**的 `ENV` 中，例如 `ENV NPM_BUILD=compile`（构建脚本名）、`NPM_RUN=dev`（启动脚本）或 `APP_FILE=main.py`。
+- 整个目录都会被复制。请在 `.dockerignore` 中写上 `node_modules`、`.git` 和机密文件。
+
+其他镜像规则不同。可以直接阅读脚本了解它做什么（`podman` 用法相同）：
+
+```bash
+docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i/assemble
+```
+
 ## 输入建议（自动补全）
 
 无需记住各种选项：两个编辑器都会在输入时给出带说明的候选项。

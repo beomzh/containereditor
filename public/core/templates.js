@@ -94,7 +94,11 @@ USER nonroot:nonroot
 EXPOSE 8080
 ENTRYPOINT ["/app"]
 `,
-  s2i: `# Source-to-Image (S2I) builder image: "assemble" builds the app, "run" starts it.
+  s2i: `# Source-to-Image (S2I) builder image
+# 1. COPY puts your folder (package.json and sources) into /tmp/src, where "assemble" reads it.
+# 2. "assemble" runs npm install and "npm run build" (if any); the app ends up in /opt/app-root/src.
+# 3. "run" starts it with "npm run start".
+# To read the script: docker run --rm <this image> cat /usr/libexec/s2i/assemble
 FROM registry.access.redhat.com/ubi9/nodejs-22:1
 COPY --chown=1001:0 . /tmp/src
 RUN /usr/libexec/s2i/assemble

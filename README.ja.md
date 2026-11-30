@@ -165,6 +165,39 @@ containereditor serve --allow-host 192.168.0.10 --lang ja
 
 言語: 英語 (既定)、韓国語、中国語、日本語。
 
+## S2I イメージでビルドする
+
+S2I (Source-to-Image) イメージは、その言語のビルド方法をあらかじめ備えています。**新規作成…** で **S2I** を選ぶか、`containereditor new s2i` を実行します:
+
+```dockerfile
+FROM registry.access.redhat.com/ubi9/nodejs-22:1
+COPY --chown=1001:0 . /tmp/src
+RUN /usr/libexec/s2i/assemble
+EXPOSE 8080
+USER 1001
+CMD ["/usr/libexec/s2i/run"]
+```
+
+1. `COPY` が手元のフォルダーを **`/tmp/src`** に置きます。`assemble` は **ここを読みます。**
+2. `assemble` がその内容をアプリのフォルダーに移すか、ビルドします。
+3. コンテナーが起動すると `run` がアプリを実行します。
+
+| イメージ (UBI 9) | スクリプトの場所、ユーザー | `assemble` が `/tmp/src` から読むもの | 出力先 | `run` が起動するもの |
+|---|---|---|---|---|
+| `nodejs-22`, `nodejs-24` | `/usr/libexec/s2i`, 1001 | `package.json`: `npm install`、`npm run build` があれば実行、その後開発用依存を削除 | `/opt/app-root/src` | `npm run start` |
+| `python-312` | `/usr/libexec/s2i`, 1001 | `requirements.txt`、`setup.py`、`pyproject.toml`: `pip install` | `/opt/app-root/src` | `app.sh`、なければ `app.py` |
+| `openjdk-17`, `openjdk-21` | `/usr/local/s2i`, 185 | `pom.xml`: Maven ビルド | `/deployments` | `/deployments` の jar |
+
+- `FROM` を変えるときは、スクリプトの場所とユーザーも表に合わせて変えます。
+- 設定は `RUN .../assemble` の**前に** `ENV` で書きます。例: `ENV NPM_BUILD=compile` (ビルドスクリプト名)、`NPM_RUN=dev` (起動するスクリプト)、`APP_FILE=main.py`。
+- フォルダー全体がコピーされます。`.dockerignore` に `node_modules`、`.git`、秘密ファイルを書いてください。
+
+ほかのイメージはルールが異なります。スクリプトの内容は直接読んで確認できます (`podman` でも同じです):
+
+```bash
+docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i/assemble
+```
+
 ## 入力候補 (自動補完)
 
 オプションを覚える必要はありません。どちらのエディターも入力中に説明付きの候補を表示します。
