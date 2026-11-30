@@ -93,6 +93,14 @@ containereditor serve --lang zh
 ssh -N -L 4173:localhost:4173 user@server
 ```
 
+**IP 会变化的服务器（DHCP）。** `--allow-any-ip` 接受发往任意 IPv4 地址的请求，无需列出地址。把输出网址中的 `SERVER-IP` 换成服务器当前 IP 后打开：
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-any-ip --lang zh
+```
+
+仍然需要令牌。域名若未用 `--allow-host` 列出仍会被拒绝。IP 变化后，请再用带 `?access=…` 的网址访问一次。
+
 **开放到网络。** 把 `192.168.0.10` 换成你将在浏览器中输入的服务器地址或名称。使用 Docker：
 
 ```bash

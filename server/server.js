@@ -11,7 +11,7 @@ import { createChecker } from './registry.js';
 import { detectEngine, planBuild, runBuild, commandLines } from './builder.js';
 import { LocalizedError } from '../public/core/i18n.js';
 import { logger, setVerbose } from './log.js';
-import { createGate, isLoopback, accessToken } from './access.js';
+import { createGate, isLoopback, accessToken, localAddresses } from './access.js';
 
 const ROOT = fileURLToPath(new URL('../public', import.meta.url));
 // The YAML library's browser build, served from node_modules so no bundler or CDN is needed.
@@ -63,12 +63,13 @@ export function createApp({
   detect = detectEngine,
   build = runBuild,
   allowHosts = [],
+  allowAnyIp = false,
   access = null,
   allowRemoteBuild = false,
 } = {}) {
   const root = resolve(workspace);
   let building = false;
-  const gate = createGate({ allowHosts, token: access });
+  const gate = createGate({ allowHosts, anyIp: allowAnyIp, token: access });
   // With remote access on, building stays limited to this machine unless allowed explicitly.
   const buildBlocked = (req) => gate.remote && !allowRemoteBuild
     && !(isLoopback(req.socket.remoteAddress) && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? ''));
@@ -186,16 +187,19 @@ export function createApp({
 }
 
 /**
- * Starts the server. Returns `url` for this machine and, with allowed hosts, `remoteUrls`.
+ * Starts the server. Returns `url` for this machine and, with remote access, `remoteUrls`.
+ * Inside a container in any-IP mode the host's address is unknown, so the URL has SERVER-IP.
  */
 export function serve({ port = 4173, container = process.env.CONTAINEREDITOR_CONTAINER === '1', ...options } = {}) {
   setVerbose(true);
   const allowHosts = options.allowHosts ?? [];
-  const access = allowHosts.length ? accessToken(options.access) : null;
+  const anyIp = Boolean(options.allowAnyIp);
+  const remote = anyIp || allowHosts.length > 0;
+  const access = remote ? accessToken(options.access) : null;
   // A published port reaches a container on its external interface.
-  const host = container || allowHosts.length ? '0.0.0.0' : '127.0.0.1';
-  if (container && !allowHosts.length) log('warn', 'listening on all container interfaces; publish the port as -p 127.0.0.1:4173:4173');
-  if (allowHosts.length) log('warn', `remote access is on for ${allowHosts.join(', ')}; traffic is not encrypted (HTTP)`);
+  const host = container || remote ? '0.0.0.0' : '127.0.0.1';
+  if (container && !remote) log('warn', 'listening on all container interfaces; publish the port as -p 127.0.0.1:4173:4173');
+  if (remote) log('warn', `remote access is on for ${[...allowHosts, ...(anyIp ? ['any IPv4 address'] : [])].join(', ')}; traffic is not encrypted (HTTP)`);
   const token = randomBytes(24).toString('hex');
   const server = createApp({ ...options, allowHosts, access, token });
   return new Promise((done, failed) => {
@@ -208,7 +212,12 @@ export function serve({ port = 4173, container = process.env.CONTAINEREDITOR_CON
         if (options.allowBuild && (name === 'localhost' || options.allowRemoteBuild)) url.hash = `token=${token}`;
         return url.href;
       };
-      done({ server, url: address('localhost'), remoteUrls: allowHosts.map(address) });
+      let ips = [];
+      if (anyIp) ips = container ? [] : localAddresses().filter((ip) => !allowHosts.includes(ip));
+      const remoteUrls = [...allowHosts, ...ips].map(address);
+      // The placeholder cannot go through URL, which would lowercase it.
+      if (anyIp && container) remoteUrls.push(address('server-ip.invalid').replace('server-ip.invalid', 'SERVER-IP'));
+      done({ server, url: address('localhost'), remoteUrls });
     });
   });
 }

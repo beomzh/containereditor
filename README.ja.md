@@ -93,6 +93,14 @@ containereditor serve --lang ja
 ssh -N -L 4173:localhost:4173 user@server
 ```
 
+**IP が変わるサーバー (DHCP)。** `--allow-any-ip` は任意の IPv4 アドレス宛のリクエストを受け付けるため、アドレスの指定は不要です。表示された URL の `SERVER-IP` をサーバーの現在の IP に置き換えて開きます:
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-any-ip --lang ja
+```
+
+トークンは引き続き必要です。ドメイン名は `--allow-host` に指定しない限り拒否します。IP が変わった後は、`?access=…` 付きの URL でもう一度アクセスしてください。
+
 **ネットワークに公開する。** `192.168.0.10` はブラウザーに入力するサーバーのアドレスか名前に置き換えます。Docker の場合:
 
 ```bash

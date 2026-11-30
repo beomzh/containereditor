@@ -93,6 +93,14 @@ containereditor serve --lang ko
 ssh -N -L 4173:localhost:4173 user@server
 ```
 
+**IP 가 바뀌는 서버(DHCP).** `--allow-any-ip` 는 어떤 IPv4 주소로 온 요청이든 받으므로 주소를 적지 않아도 됩니다. 출력된 주소의 `SERVER-IP` 를 서버의 현재 IP 로 바꿔 접속하세요:
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-any-ip --lang ko
+```
+
+토큰은 계속 필요합니다. 도메인 이름은 `--allow-host` 에 적지 않으면 거부합니다. IP 가 바뀐 뒤에는 `?access=…` 가 붙은 주소로 한 번 다시 접속하세요.
+
 **네트워크에 열기.** `192.168.0.10` 는 브라우저에 입력할 서버의 주소나 이름으로 바꾸세요. Docker:
 
 ```bash

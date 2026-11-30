@@ -243,6 +243,31 @@ test('remote access: allowed hosts only, token required, building stays local', 
   assert.equal((await post(open, openCookie)).status, 200);
 });
 
+test('any-IP mode accepts IPv4 literals only and still needs the token', async (t) => {
+  const dir = await temp(t);
+  const access = 'y'.repeat(32);
+  const app = createApp({ workspace: dir, allowAnyIp: true, access, allowBuild: true, token: 'c'.repeat(48) });
+  await new Promise((done) => app.listen(0, '127.0.0.1', done));
+  t.after(() => app.close());
+  const port = app.address().port;
+  for (const host of ['192.168.0.10', '10.9.8.7', 'localhost']) {
+    assert.equal((await call(port, { headers: { host: `${host}:${port}` } })).status, 401, host);
+    assert.equal((await call(port, { headers: { host: `${host}:${port}`, cookie: `ce_access_${port}=${access}` } })).status, 200, host);
+  }
+  // Domain names (the DNS rebinding path) and look-alikes stay refused.
+  for (const host of ['evil.example', '192.168.0.10.evil.example', '999.1.1.1', '[fe80::1]', '0x7f.1']) {
+    assert.equal((await call(port, { headers: { host, cookie: `ce_access_${port}=${access}` } })).status, 403, host);
+  }
+  const info = await call(port, { path: '/api/info', headers: { host: `192.168.0.10:${port}`, cookie: `ce_access_${port}=${access}` } });
+  assert.match(info.data, /"remoteBuildBlocked":true/);
+
+  const { localAddresses } = await import('../server/access.js');
+  assert.deepEqual(localAddresses({ lo: [{ family: 'IPv4', address: '127.0.0.1', internal: true }], eth0: [{ family: 'IPv4', address: '10.0.0.5', internal: false }, { family: 'IPv6', address: 'fe80::1', internal: false }, { family: 'IPv4', address: '169.254.1.1', internal: false }] }), ['10.0.0.5']);
+  const inContainer = await serve({ port: 0, container: true, allowAnyIp: true });
+  assert.match(inContainer.remoteUrls[0], /^http:\/\/SERVER-IP:\d+\/\?access=[0-9a-f]{48}$/);
+  inContainer.server.close();
+});
+
 test('remote access options are validated and the default stays local', async () => {
   const { normalizeHosts, accessToken } = await import('../server/access.js');
   assert.deepEqual(normalizeHosts(['Srv.Corp.local,10.0.0.5', '10.0.0.5']), ['srv.corp.local', '10.0.0.5']);

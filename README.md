@@ -96,6 +96,14 @@ By default only the machine running it can open the editor.
 ssh -N -L 4173:localhost:4173 user@server
 ```
 
+**Server whose IP changes (DHCP).** `--allow-any-ip` accepts requests to any IPv4 address, so you do not list it. Open the printed address with `SERVER-IP` replaced by the server's current IP:
+
+```bash
+docker run --rm --init -p 4173:4173 containereditor serve --allow-any-ip
+```
+
+The token is still required. Domain names are still refused unless listed with `--allow-host`. After the IP changes, open the address with `?access=…` once again.
+
 **Open it to the network.** Replace `192.168.0.10` with the address or name of your server, as you will type it in the browser. With Docker:
 
 ```bash

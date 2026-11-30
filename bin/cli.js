@@ -27,7 +27,7 @@ const OPTIONS = {
   engine: { type: 'string' }, 'dry-run': { type: 'boolean' },
   dockerfile: { type: 'string' }, doc: { type: 'string' },
   port: { type: 'string' }, 'allow-build': { type: 'boolean' }, workspace: { type: 'string' },
-  'allow-host': { type: 'string', multiple: true }, 'allow-remote-build': { type: 'boolean' },
+  'allow-host': { type: 'string', multiple: true }, 'allow-remote-build': { type: 'boolean' }, 'allow-any-ip': { type: 'boolean' },
 };
 const PAIRED = ['ARG', 'ENV', 'LABEL'];
 
@@ -312,13 +312,15 @@ export async function main(argv, io = {}) {
       if (!(await stat(workspace).catch(() => null))?.isDirectory()) throw new LocalizedError('build.noContext', { path: workspace });
       const allowHosts = normalizeHosts(values['allow-host']);
       const allowRemoteBuild = Boolean(values['allow-remote-build']);
-      if (allowRemoteBuild && (!allowHosts.length || !values['allow-build'])) {
-        throw new LocalizedError('cli.missingArg', { what: '--allow-host, --allow-build' });
+      const allowAnyIp = Boolean(values['allow-any-ip']);
+      const remote = allowAnyIp || allowHosts.length > 0;
+      if (allowRemoteBuild && (!remote || !values['allow-build'])) {
+        throw new LocalizedError('cli.missingArg', { what: '--allow-host | --allow-any-ip, --allow-build' });
       }
       // A fixed token keeps bookmarks working across restarts.
-      const access = allowHosts.length ? accessToken(env.CONTAINEREDITOR_ACCESS_TOKEN) : null;
+      const access = remote ? accessToken(env.CONTAINEREDITOR_ACCESS_TOKEN) : null;
       try {
-        const { server, url, remoteUrls } = await serve({ port, allowBuild: values['allow-build'], workspace, allowHosts, access, allowRemoteBuild });
+        const { server, url, remoteUrls } = await serve({ port, allowBuild: values['allow-build'], workspace, allowHosts, allowAnyIp, access, allowRemoteBuild });
         // As PID 1 in a container, stop requests are ignored unless handled.
         for (const signal of ['SIGINT', 'SIGTERM']) {
           process.once(signal, () => { server.close(); server.closeAllConnections(); process.exit(0); });
@@ -330,11 +332,16 @@ export async function main(argv, io = {}) {
           return link.href;
         };
         out(t('cli.serving', { url: localized(url) }));
-        for (const remoteUrl of remoteUrls) out(t('remote.serving', { url: localized(remoteUrl) }));
-        if (allowHosts.length) err(t('remote.warning'));
+        for (const remoteUrl of remoteUrls) {
+          // localized() would lowercase the SERVER-IP placeholder.
+          const link = localized(remoteUrl.replace('SERVER-IP', 'server-ip.invalid')).replace('server-ip.invalid', 'SERVER-IP');
+          out(t('remote.serving', { url: link }));
+        }
+        if (remoteUrls.some((u) => u.includes('SERVER-IP'))) err(t('remote.replaceIp'));
+        if (remote) err(t('remote.warning'));
         if (values['allow-build']) {
           err(t('cli.servingBuild', { path: workspace }));
-          if (allowHosts.length) err(t(allowRemoteBuild ? 'remote.buildOn' : 'remote.buildOff'));
+          if (remote) err(t(allowRemoteBuild ? 'remote.buildOn' : 'remote.buildOff'));
         }
       } catch (e) {
         if (e.code === 'EADDRINUSE') throw new LocalizedError('cli.portInUse', { port });
