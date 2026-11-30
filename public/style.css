@@ -140,3 +140,13 @@ legend { padding: 0; margin-bottom: 4px; }
 .ac-item.on { background: var(--accent); color: #fff; }
 .ac-item.on span { color: #fff; }
 .ac-title { position: sticky; bottom: 0; background: var(--bg); color: var(--muted); font-size: 11px; padding: 3px 10px; }
+
+/* choice lists and the shortcut window */
+.ac-item.current code { font-weight: 700; }
+dialog.shortcuts { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 16px; max-width: 94vw; max-height: 90vh; overflow: auto; }
+dialog.shortcuts::backdrop { background: rgba(0, 0, 0, .45); }
+dialog.shortcuts th, dialog.shortcuts td { text-align: left; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--border); }
+dialog.shortcuts td:first-child { width: auto; color: var(--text); white-space: normal; }
+dialog.shortcuts .mine { font-weight: 700; color: var(--accent); }
+dialog.shortcuts h2 { margin: 0 0 8px; font-size: 15px; }
+dialog.shortcuts button { margin-top: 10px; }

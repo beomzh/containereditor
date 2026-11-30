@@ -182,11 +182,21 @@ You do not need to memorise the options: both editors suggest them as you type, 
 - Kubernetes: keys that fit the position, allowed values, names of ConfigMaps, Secrets and Services in the file, ports from your Dockerfile.
 - Where any value is allowed (image, port, path), `Enter` keeps what you typed unless you pick a suggestion with the arrows.
 
+## Editing keys
+
+The editors behave like common code editors. Press **F1** or **⌨ Shortcuts** to see every key for Windows/Linux and macOS.
+
+- Typing `"` `'` `` ` `` `(` `[` `{` adds the pair; with text selected it surrounds it.
+- `Tab` / `Shift+Tab` indent; `Esc` then `Tab` leaves the editor.
+- `Ctrl/Cmd+/` comments lines, `Alt/Option+↑↓` moves them (add `Shift` to duplicate).
+- `RUN dnf install -y tel` suggests `telnet`; package names follow the distribution (`apt`, `dnf`, `apk`, `pip`, `npm`).
+- Values typed in the side forms are applied immediately.
+
 ## Kubernetes YAML
 
 Open **Kubernetes** at the top of the web editor. Fill in the form on the left; the YAML in the middle changes with it, and your comments are kept.
 
-- Kinds: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim.
+- Kinds: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume.
 - Finds common mistakes: selectors that match nothing, missing resource limits, untagged images, references to missing objects.
 - **Linked with your Dockerfile:** `containerPort` against `EXPOSE`, `runAsNonRoot` against `USER`, and what `command`/`args` replace.
 - Secret values are shown masked and are never saved in the browser.

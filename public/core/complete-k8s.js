@@ -6,7 +6,7 @@ import { COMMON_IMAGES } from './complete-dockerfile.js';
 
 const API_VERSIONS = {
   Deployment: 'apps/v1', StatefulSet: 'apps/v1', Job: 'batch/v1', CronJob: 'batch/v1', Service: 'v1',
-  ConfigMap: 'v1', Secret: 'v1', Ingress: 'networking.k8s.io/v1', Route: 'route.openshift.io/v1', PersistentVolumeClaim: 'v1',
+  ConfigMap: 'v1', Secret: 'v1', Ingress: 'networking.k8s.io/v1', Route: 'route.openshift.io/v1', PersistentVolumeClaim: 'v1', PersistentVolume: 'v1',
 };
 
 // Schema helpers: o = object, list = list of objects, v = value with choices.
@@ -18,7 +18,14 @@ const ref = (kind) => ({ ref: kind });
 const bool = v('true', 'false');
 const leaf = {};
 
-const metadata = o({ name: leaf, namespace: leaf, labels: o({ 'app.kubernetes.io/name': leaf }), annotations: o({}) });
+// Labels recommended by Kubernetes, plus the ones OpenShift consoles use.
+const labels = o({
+  'app.kubernetes.io/name': leaf, 'app.kubernetes.io/instance': leaf, 'app.kubernetes.io/version': leaf,
+  'app.kubernetes.io/component': x('frontend', 'backend', 'database', 'cache'), 'app.kubernetes.io/part-of': leaf,
+  'app.kubernetes.io/managed-by': x('Helm', 'Kustomize'), app: leaf, 'app.openshift.io/runtime': x('java', 'nodejs', 'python', 'golang', 'nginx'),
+  environment: x('dev', 'staging', 'prod'), tier: x('frontend', 'backend'),
+});
+const metadata = o({ name: leaf, namespace: leaf, labels, annotations: o({}) });
 const keyRef = (kind) => o({ name: ref(kind), key: leaf });
 const resource = o({ cpu: x('100m', '250m', '500m', '1'), memory: x('128Mi', '256Mi', '512Mi', '1Gi') });
 const probe = o({
@@ -47,7 +54,7 @@ const podSpec = (restart) => o({
   securityContext: o({ runAsNonRoot: bool, runAsUser: x('1000', '10001'), fsGroup: x('1000') }),
 });
 const podTemplate = (restart) => o({ metadata, spec: podSpec(restart) });
-const selector = o({ matchLabels: o({ 'app.kubernetes.io/name': leaf }) });
+const selector = o({ matchLabels: labels });
 const claimSpec = { accessModes: v('ReadWriteOnce', 'ReadOnlyMany', 'ReadWriteMany', 'ReadWriteOncePod'), resources: o({ requests: o({ storage: x('1Gi', '10Gi', '50Gi') }) }), storageClassName: leaf };
 const jobSpec = { template: podTemplate(['Never', 'OnFailure']), backoffLimit: x('0', '3', '6'), completions: x('1'), parallelism: x('1') };
 
@@ -56,12 +63,20 @@ const SPECS = {
   StatefulSet: { spec: o({ replicas: x('1', '3'), serviceName: ref('Service'), selector, template: podTemplate(['Always']), volumeClaimTemplates: list({ metadata, spec: o(claimSpec) }) }) },
   Job: { spec: o(jobSpec) },
   CronJob: { spec: o({ schedule: x('"0 3 * * *"', '"*/5 * * * *"', '"@daily"'), concurrencyPolicy: v('Allow', 'Forbid', 'Replace'), successfulJobsHistoryLimit: x('3'), failedJobsHistoryLimit: x('1'), jobTemplate: o({ spec: o(jobSpec) }) }) },
-  Service: { spec: o({ type: v('ClusterIP', 'NodePort', 'LoadBalancer', 'ExternalName'), selector: o({ 'app.kubernetes.io/name': leaf }), ports: list({ name: x('http', 'https'), port: x('80', '443'), targetPort: { port: true }, protocol: v('TCP', 'UDP'), nodePort: x('30080') }), clusterIP: x('None') }) },
+  Service: { spec: o({ type: v('ClusterIP', 'NodePort', 'LoadBalancer', 'ExternalName'), selector: labels, ports: list({ name: x('http', 'https'), port: x('80', '443'), targetPort: { port: true }, protocol: v('TCP', 'UDP'), nodePort: x('30080') }), clusterIP: x('None') }) },
   ConfigMap: { data: o({}), immutable: bool },
   Secret: { type: v('Opaque', 'kubernetes.io/tls', 'kubernetes.io/dockerconfigjson', 'kubernetes.io/basic-auth'), data: o({}), stringData: o({}), immutable: bool },
   Ingress: { spec: o({ ingressClassName: x('nginx', 'traefik'), tls: list({ hosts: leaf, secretName: ref('Secret') }), rules: list({ host: x('app.example.com'), http: o({ paths: list({ path: x('/', '/api'), pathType: v('Prefix', 'Exact', 'ImplementationSpecific'), backend: o({ service: o({ name: ref('Service'), port: o({ number: x('80', '8080'), name: x('http') }) }) }) }) }) }) }) },
   Route: { spec: o({ host: x('app.apps.example.com'), path: x('/'), to: o({ kind: v('Service'), name: ref('Service'), weight: x('100') }), port: o({ targetPort: { port: true } }), tls: o({ termination: v('edge', 'passthrough', 'reencrypt'), insecureEdgeTerminationPolicy: v('Redirect', 'Allow', 'None') }) }) },
-  PersistentVolumeClaim: { spec: o(claimSpec) },
+  PersistentVolumeClaim: { spec: o({ ...claimSpec, volumeName: ref('PersistentVolume') }) },
+  PersistentVolume: {
+    spec: o({
+      capacity: o({ storage: x('1Gi', '10Gi', '100Gi') }), accessModes: claimSpec.accessModes, persistentVolumeReclaimPolicy: v('Retain', 'Delete', 'Recycle'),
+      storageClassName: leaf, mountOptions: leaf, nfs: o({ server: leaf, path: x('/exports'), readOnly: bool }),
+      hostPath: o({ path: x('/data'), type: v('DirectoryOrCreate', 'Directory', 'File') }), local: o({ path: x('/mnt/disks') }),
+      csi: o({ driver: leaf, volumeHandle: leaf }),
+    }),
+  },
 };
 
 const root = (kind) => ({ apiVersion: { values: API_VERSIONS[kind] ? [API_VERSIONS[kind]] : [...new Set(Object.values(API_VERSIONS))] }, kind: v(...KINDS), metadata, ...(SPECS[kind] ?? {}) });

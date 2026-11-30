@@ -179,11 +179,21 @@ containereditor serve --allow-host 192.168.0.10 --lang ko
 - Kubernetes: 현재 위치에 맞는 키, 허용 값, 파일 안의 ConfigMap·Secret·Service 이름, Dockerfile 의 포트
 - 자유롭게 쓰는 값(이미지, 포트, 경로)에서는 화살표로 고르지 않으면 `Enter` 가 입력한 값을 그대로 둡니다.
 
+## 편집 단축키
+
+흔히 쓰는 코드 편집기처럼 동작합니다. **F1** 이나 **⌨ 단축키** 버튼을 누르면 Windows/Linux·macOS 키가 모두 나옵니다.
+
+- `"` `'` `` ` `` `(` `[` `{` 를 치면 짝이 함께 생기고, 글자를 선택하고 치면 감쌉니다.
+- `Tab` / `Shift+Tab` 으로 들여쓰기, 편집기에서 빠져나갈 때는 `Esc` 후 `Tab`.
+- `Ctrl/Cmd+/` 주석, `Alt/Option+↑↓` 줄 이동(`Shift` 를 더하면 복제).
+- `RUN dnf install -y tel` 을 치면 `telnet` 을 추천합니다. 패키지 이름은 배포판(`apt`, `dnf`, `apk`, `pip`, `npm`)에 맞춥니다.
+- 옆 폼에 입력한 값은 바로 반영됩니다.
+
 ## Kubernetes YAML
 
 웹 에디터 위쪽의 **Kubernetes** 를 누릅니다. 왼쪽 폼을 채우면 가운데 YAML 이 바뀌고, 주석은 유지됩니다.
 
-- 지원 종류: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim
+- 지원 종류: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume
 - 자주 하는 실수 검사: 아무것도 못 고르는 selector, 리소스 제한 없음, 태그 없는 이미지, 없는 오브젝트 참조
 - **Dockerfile 연계:** `containerPort` 와 `EXPOSE`, `runAsNonRoot` 와 `USER`, `command`/`args` 가 덮는 대상
 - Secret 값은 가려서 보여주고 브라우저에 저장하지 않습니다.

@@ -179,11 +179,21 @@ containereditor serve --allow-host 192.168.0.10 --lang zh
 - Kubernetes：符合当前位置的键、允许的值、文件中的 ConfigMap、Secret、Service 名称、Dockerfile 中的端口。
 - 在可自由填写的位置（镜像、端口、路径），除非用方向键选择，否则 `Enter` 保留你输入的内容。
 
+## 编辑快捷键
+
+编辑方式与常见代码编辑器一致。按 **F1** 或 **⌨ 快捷键** 按钮可查看 Windows/Linux 和 macOS 的全部按键。
+
+- 输入 `"` `'` `` ` `` `(` `[` `{` 自动补全另一半；选中文本后输入即可包围。
+- `Tab` / `Shift+Tab` 缩进；先按 `Esc` 再按 `Tab` 离开编辑器。
+- `Ctrl/Cmd+/` 注释，`Alt/Option+↑↓` 移动行（加 `Shift` 复制行）。
+- 输入 `RUN dnf install -y tel` 会建议 `telnet`；包名随发行版而定（`apt`、`dnf`、`apk`、`pip`、`npm`）。
+- 侧边表单中输入的值会立即生效。
+
 ## Kubernetes YAML
 
 点击网页编辑器顶部的 **Kubernetes**。填写左侧表单，中间的 YAML 随之改变，注释会保留。
 
-- 支持类型：Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim
+- 支持类型：Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume
 - 检查常见错误：匹配不到任何对象的 selector、缺少资源限制、未指定标签的镜像、引用不存在的对象
 - **与 Dockerfile 联动：** `containerPort` 对照 `EXPOSE`，`runAsNonRoot` 对照 `USER`，以及 `command`/`args` 覆盖的内容
 - Secret 值以掩码显示，且不会保存在浏览器中。

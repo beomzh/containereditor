@@ -40,6 +40,7 @@ export const K8S_UI_MESSAGES = {
   'k8s.ui.short.Secret': ['passwords and keys', '비밀번호와 키', '密码和密钥', 'パスワードと鍵'],
   'k8s.ui.short.Ingress': ['web access from outside', '외부 웹 접속', '外部 Web 访问', '外部からの Web アクセス'],
   'k8s.ui.short.Route': ['outside access (OpenShift)', '외부 접속 (OpenShift)', '外部访问（OpenShift）', '外部公開 (OpenShift)'],
+  'k8s.ui.short.PersistentVolume': ['real storage (admin)', '실제 저장소 (관리자)', '实际存储（管理员）', '実ストレージ (管理者)'],
   'k8s.ui.short.PersistentVolumeClaim': ['disk space', '저장 공간', '存储空间', 'ストレージ'],
 
   'k8s.ui.help.Deployment': ['Keeps the chosen number of copies (Pods) of your app running and updates them without downtime.', '앱 복제본(Pod)을 원하는 개수로 유지하고, 중단 없이 업데이트합니다.', '让应用保持指定数量的副本（Pod），并可不停机更新。', 'アプリのコピー (Pod) を指定数で動かし続け、無停止で更新します。'],
@@ -51,6 +52,7 @@ export const K8S_UI_MESSAGES = {
   'k8s.ui.help.Secret': ['Stores passwords and keys. Values are only base64-encoded, not encrypted, so do not commit this file.', '비밀번호와 키를 저장합니다. 값은 암호화가 아닌 base64 인코딩이므로 이 파일을 커밋하지 마세요.', '保存密码和密钥。值只是 base64 编码而非加密，请勿提交此文件。', 'パスワードや鍵を保存します。値は暗号化ではなく base64 なので、このファイルはコミットしないでください。'],
   'k8s.ui.help.Ingress': ['Sends web requests from outside the cluster to a Service by host name and path.', '클러스터 밖의 웹 요청을 호스트와 경로에 따라 Service 로 보냅니다.', '按主机名和路径把集群外的 Web 请求转给 Service。', 'クラスター外の Web リクエストをホスト名とパスで Service に振り分けます。'],
   'k8s.ui.help.Route': ['OpenShift only. Publishes a Service on an outside host name.', 'OpenShift 전용. Service 를 외부 호스트 이름으로 공개합니다.', '仅限 OpenShift：通过外部主机名公开 Service。', 'OpenShift 専用。Service を外部ホスト名で公開します。'],
+  'k8s.ui.help.PersistentVolume': ['Describes storage that exists, such as an NFS export. A PersistentVolumeClaim then uses it. Usually created by a cluster administrator.', 'NFS 처럼 실제로 있는 저장소를 등록합니다. PersistentVolumeClaim 이 이를 가져다 씁니다. 보통 클러스터 관리자가 만듭니다.', '登记实际存在的存储（如 NFS 导出），再由 PersistentVolumeClaim 使用。通常由集群管理员创建。', 'NFS エクスポートなど実在するストレージを登録し、PersistentVolumeClaim が利用します。通常はクラスター管理者が作成します。'],
   'k8s.ui.help.PersistentVolumeClaim': ['Asks the cluster for disk space that survives Pod restarts.', 'Pod 가 재시작해도 유지되는 저장 공간을 요청합니다.', '向集群申请 Pod 重启后仍保留的存储空间。', 'Pod の再起動後も残るストレージを要求します。'],
 
   'k8s.ui.overview': ['How the objects connect', '객체 연결 관계', '对象之间的关系', 'オブジェクトのつながり'],

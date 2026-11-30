@@ -10,9 +10,15 @@ Compared with 0.3.0: the editor can be opened from another computer. Impact: opt
 - **New opt-in network exposure**: `--allow-host` requires an access token for every request and keeps builds local unless `--allow-remote-build`. Without it nothing changes.
 
 ### Added
+- **Code-editor behaviour**: quote and bracket pairs, indent, comment, move, duplicate and delete lines, and a shortcut window (F1) for Windows/Linux and macOS.
+- **More suggestions**: package names by distribution (`tel` → `telnet`), well-known labels, `root` for `USER`; form fields show every choice.
+- **PersistentVolume** in the Kubernetes editor, with a link from PersistentVolumeClaim `volumeName`.
 - **Podman**: quick start in four languages, tested rootless in CI together with `build --engine podman`. The editor's `Dockerfile` now names its base image in full.
 - **`serve --allow-any-ip`** for servers whose address changes (DHCP): any IPv4 address, token still required.
 - **`serve --allow-host`** with `CONTAINEREDITOR_ACCESS_TOKEN` for a fixed token, and a README section covering the SSH tunnel and remote access.
+
+### Fixed
+- **Side forms apply while you type**; before, a value took effect only after leaving the field.
 
 ## [0.3.0] - 2026-11-30
 

@@ -179,11 +179,21 @@ containereditor serve --allow-host 192.168.0.10 --lang ja
 - Kubernetes: 位置に合うキー、指定できる値、ファイル内の ConfigMap・Secret・Service 名、Dockerfile のポート
 - 自由に入力できる値 (イメージ、ポート、パス) では、矢印で選ばない限り `Enter` は入力内容を保ちます。
 
+## 編集キー
+
+一般的なコードエディターと同じように操作できます。**F1** か **⌨ ショートカット** で Windows/Linux と macOS の全キーを表示します。
+
+- `"` `'` `` ` `` `(` `[` `{` を入力すると対になり、選択して入力すると囲みます。
+- `Tab` / `Shift+Tab` でインデント。エディターから出るには `Esc` の後に `Tab`。
+- `Ctrl/Cmd+/` でコメント、`Alt/Option+↑↓` で行移動 (`Shift` を加えると複製)。
+- `RUN dnf install -y tel` と入力すると `telnet` を提案します。パッケージ名はディストリビューション (`apt`、`dnf`、`apk`、`pip`、`npm`) に合わせます。
+- 横のフォームに入力した値はすぐに反映されます。
+
 ## Kubernetes YAML
 
 Web エディター上部の **Kubernetes** を開きます。左のフォームを入力すると中央の YAML が変わり、コメントは保持されます。
 
-- 対応する種類: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim
+- 対応する種類: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume
 - よくある間違いの検査: 何も選ばない selector、リソース制限なし、タグのないイメージ、存在しないオブジェクトの参照
 - **Dockerfile との連携:** `containerPort` と `EXPOSE`、`runAsNonRoot` と `USER`、`command`/`args` が置き換える内容
 - Secret の値は伏せて表示し、ブラウザーには保存しません。

@@ -2,6 +2,7 @@ import { createK8s, KINDS } from './core/k8s.js';
 import { completeK8s } from './core/complete-k8s.js';
 import { COMMON_IMAGES } from './core/complete-dockerfile.js';
 import { attachAutocomplete } from './autocomplete.js';
+import { attachKeys, attachChoices, attachShortcutHelp, liveInput } from './editing.js';
 import { K8S_MESSAGES } from './core/k8s-i18n.js';
 import { K8S_UI_MESSAGES } from './k8s-ui-i18n.js';
 import { simulate } from './core/simulator.js';
@@ -87,6 +88,7 @@ function remember(previous) {
 }
 
 function setText(text) {
+  typing.control = null; // an edit from elsewhere rebuilds the form
   if (text === source.value) return;
   remember(source.value);
   source.value = text;
@@ -109,7 +111,27 @@ function edit(fn) {
   }
 }
 
+// Form values apply while they are typed, one undo step per field.
+const typing = { control: null, recorded: null };
+function liveEdit(fn) {
+  let next;
+  try {
+    next = fn(source.value);
+  } catch (e) {
+    console.debug('[EDIT] not applied yet:', e.key ?? e.message);
+    return;
+  }
+  if (next === source.value) return;
+  if (typing.recorded !== typing.control) remember(source.value);
+  typing.recorded = typing.control;
+  source.value = next;
+  lastSaved = next;
+  typingAt = 0;
+  refresh();
+}
+
 function step(from, to) {
+  typing.control = null;
   if (!from.length) return;
   to.push(source.value);
   source.value = from.pop();
@@ -251,6 +273,7 @@ function goToLine(line) {
 
 function select(index, { scroll = true } = {}) {
   if (!state.docs.some((d) => d.index === index)) return;
+  typing.control = null;
   state.selected = index;
   const doc = state.docs.find((d) => d.index === index);
   if (scroll) scrollToLine(doc.line);
@@ -395,10 +418,18 @@ function fieldRow(doc, field, id) {
     control = h('textarea', { id, class: `mono${hidden ? ' masked' : ''}`, spellcheck: 'false', rows: Math.min(8, value.split('\n').length + 1) });
     control.value = value;
   } else {
-    control = h('input', { id, class: 'mono', type: hidden ? 'password' : 'text', value, spellcheck: 'false', autocomplete: 'off', inputMode: field.type === 'number' ? 'numeric' : 'text', list: field.path.at(-1) === 'image' ? 'dl-images' : undefined });
+    control = h('input', { id, class: 'mono', type: hidden ? 'password' : 'text', value, spellcheck: 'false', autocomplete: 'off', inputMode: field.type === 'number' ? 'numeric' : 'text' });
   }
   control.dataset.key = key;
   control.addEventListener('change', () => commit(doc, field, field.type === 'boolean' ? control.checked : control.value));
+  if (control.type !== 'checkbox' && control.tagName !== 'SELECT') {
+    if (field.path.at(-1) === 'image') attachChoices(control, COMMON_IMAGES.filter((i) => i !== 'scratch'));
+    liveInput(control, (raw) => {
+      // A half-typed number waits until it is one.
+      if (field.type === 'number' && !/^\d+$/.test(raw)) return;
+      liveEdit((text) => k8s.setValue(text, doc, field.path, field.type === 'number' ? Number(raw) : raw));
+    }, typing, () => { leftSignature = ''; scheduleLeft(); });
+  }
 
   return h('div', { class: 'field' },
     h('label', { htmlFor: id, title: field.path.join('.') }, name),
@@ -495,6 +526,8 @@ function formCards() {
 }
 
 function renderLeft() {
+  if (typing.control?.isConnected && typing.control === document.activeElement) return;
+  typing.recorded = null;
   const signature = JSON.stringify([lang, state.selected, source.value, state.diagnostics.map((d) => `${d.doc}${d.severity}`)]);
   if (signature === leftSignature) return;
   leftSignature = signature;
@@ -696,6 +729,7 @@ function applyLanguage(next) {
   $('new').replaceChildren(h('option', { value: '' }, t('ui.new')), ...(k8s ? kindOptions() : []));
   $('language').value = lang;
   $('suggest').title = t('c.hint');
+  $('keys').title = 'F1';
 }
 
 // ---------- events and start ----------
@@ -719,6 +753,8 @@ source.addEventListener('keydown', (e) => {
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (k8s) save(); }
 });
+// Should a pointerup ever get lost, the next key press frees the form again.
+document.addEventListener('keydown', () => { pointerDown = false; }, true);
 // A native select popup may swallow pointerup, so selects do not hold the form back.
 document.addEventListener('pointerdown', (e) => { pointerDown = !e.target.closest?.('select'); }, true);
 for (const type of ['pointerup', 'pointercancel', 'dragend']) {
@@ -768,7 +804,8 @@ const suggestions = attachAutocomplete({
   complete: (text, cursor) => completeK8s(text, cursor, { image: state.linked ? state.docker?.image ?? null : null }),
 });
 $('suggest').addEventListener('click', suggestions.open);
-document.body.append(h('datalist', { id: 'dl-images' }, COMMON_IMAGES.filter((i) => i !== 'scratch').map((value) => h('option', { value }))));
+attachKeys(source, { unit: '  ' });
+attachShortcutHelp($('keys'), t);
 
 for (const [code, name] of Object.entries(LANGUAGES)) $('language').append(h('option', { value: code }, name));
 $('language').addEventListener('change', (e) => {

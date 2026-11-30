@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as YAML from 'yaml';
+import { applyKey, SHORTCUTS } from '../public/core/keys.js';
+import { completeDockerfile } from '../public/core/complete-dockerfile.js';
+import { completeK8s } from '../public/core/complete-k8s.js';
+import { packagesFor } from '../public/core/packages.js';
+import { createK8s } from '../public/core/k8s.js';
+import { MESSAGES } from '../public/core/i18n.js';
+
+// "|" is the cursor, two of them a selection.
+const parse = (marked) => {
+  const parts = marked.split('|');
+  const value = parts.join('');
+  return { value, start: parts[0].length, end: parts.length === 3 ? parts[0].length + parts[1].length : parts[0].length };
+};
+const show = ({ value, start, end }) => (start === end ? [value.slice(0, start), value.slice(start)].join('|') : [value.slice(0, start), value.slice(start, end), value.slice(end)].join('|'));
+const press = (marked, key, mods = {}, unit = '  ') => {
+  const result = applyKey(parse(marked), { key, ...mods }, unit);
+  return result ? show(result) : null;
+};
+
+test('quotes and brackets come in pairs, like in VS Code', () => {
+  assert.equal(press('ENV A=|', '"'), 'ENV A="|"');
+  assert.equal(press('CMD |', '['), 'CMD [|]');
+  assert.equal(press('CMD ["x|"]', '"'), 'CMD ["x"|]');
+  assert.equal(press('CMD ["x"|]', ']'), 'CMD ["x"]|');
+  assert.equal(press('a "|"', 'Backspace'), 'a |');
+  assert.equal(press('run |abc| now', '('), 'run (|abc|) now');
+  assert.equal(press("don|", "'"), null); // apostrophe inside a word
+  assert.equal(press('x |y', '('), null); // right before a word
+  assert.equal(press('abc|', 'Backspace'), null);
+});
+
+test('indent, comment, move, copy and delete lines', () => {
+  assert.equal(press('a:|', 'Tab'), 'a:  |');
+  assert.equal(press('|a\nb|', 'Tab'), '|  a\n  b|');
+  assert.equal(press('    a|', 'Tab', { shift: true }), '  a|');
+  assert.equal(press('RUN x|', '/', { mod: true, code: 'Slash' }), '# RUN x|');
+  assert.equal(press('# RUN x|', '/', { mod: true, code: 'Slash' }), 'RUN x|');
+  assert.equal(press('a\nb|', 'ArrowUp', { alt: true }), 'b|\na');
+  assert.equal(press('a|\nb', 'ArrowDown', { alt: true }), 'b\na|');
+  assert.equal(press('a|\nb', 'ArrowUp', { alt: true }), 'a|\nb');
+  assert.equal(press('a|', 'ArrowDown', { alt: true, shift: true }), 'a\na|');
+  assert.equal(press('a\nb|\nc', 'K', { mod: true, shift: true, code: 'KeyK' }), 'a\n|c');
+  assert.equal(press('  a|b\nc', 'Enter', { mod: true }), '  ab\n  |\nc');
+  assert.equal(press('CMD [|]', 'Enter', {}, '    '), 'CMD [\n    |\n]');
+  assert.equal(press('RUN a \\|', 'Enter', {}, '    '), 'RUN a \\\n    |');
+  assert.equal(press('plain|', 'Enter'), null);
+  assert.equal(press('x|', 'a'), null);
+  for (const [action] of SHORTCUTS) assert.ok(MESSAGES[action], action);
+});
+
+const suggest = (marked) => {
+  const cursor = marked.indexOf('|');
+  const text = [marked.slice(0, cursor), marked.slice(cursor + 1)].join('');
+  const result = completeDockerfile(text, cursor);
+  for (const entry of result.items) assert.ok(MESSAGES[entry.detail], entry.detail);
+  return result.items.map((i) => i.label);
+};
+
+test('package names are found by what they provide, per distribution', () => {
+  assert.ok(suggest('FROM a\nRUN dnf install -y tel|').includes('telnet'));
+  assert.ok(suggest('FROM a\nRUN apk add --no-cache tel|').includes('busybox-extras'));
+  assert.ok(suggest('FROM a\nRUN apt-get update && apt-get install -y dig|').includes('dnsutils'));
+  assert.ok(suggest('FROM a\nRUN microdnf install -y \\\n    curl \\\n    net|').includes('net-tools'));
+  assert.ok(suggest('FROM a\nRUN pip install requ|').includes('requests'));
+  assert.ok(!suggest('FROM a\nRUN dnf install -y curl |').includes('curl'));
+  assert.equal(packagesFor('echo install tel'), null);
+});
+
+test('root user and well-known labels are offered', () => {
+  assert.ok(suggest('FROM a\nUSER |').includes('root'));
+  assert.ok(suggest('FROM a\nLABEL ven|').includes('vendor'));
+  assert.ok(suggest('FROM a\nLABEL sum|').includes('summary'));
+  assert.ok(suggest('FROM a\nLABEL name="x" desc|').includes('description'));
+});
+
+test('PersistentVolume: template, checks, form, claim link and suggestions', () => {
+  const k8s = createK8s(YAML);
+  const pv = k8s.template('PersistentVolume', { name: 'data' });
+  assert.deepEqual(k8s.validate(pv).filter((d) => d.severity !== 'info'), []);
+  const codes = (text) => k8s.validate(text).map((d) => d.code);
+  assert.ok(codes(pv.replace('  nfs:\n    server: nfs.example.com\n    path: /exports/data\n', '')).includes('volume-source'));
+  assert.ok(codes(pv.replace('Retain', 'Keep')).includes('reclaim'));
+  assert.ok(codes(pv.replace('name: data', 'name: data\n  namespace: x')).includes('cluster-scoped'));
+  assert.ok(k8s.form(pv, 0).groups.flatMap((g) => g.fields).some((f) => f.path.join('.') === 'spec.nfs.server'));
+
+  const both = `${pv}---\n${k8s.template('PersistentVolumeClaim').replace('spec:\n', 'spec:\n  volumeName: data\n')}`;
+  assert.ok(!codes(both).includes('volume-external'));
+  assert.ok(k8s.summary(both).links.some((l) => l.from === 1 && l.to === 0));
+  const claim = 'kind: PersistentVolume\nmetadata:\n  name: data\n---\nkind: PersistentVolumeClaim\nspec:\n  volumeName: ';
+  assert.deepEqual(completeK8s(claim, claim.length).items.map((i) => i.label), ['data']);
+});

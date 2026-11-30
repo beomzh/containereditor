@@ -6,7 +6,8 @@ import { TEMPLATES } from './core/templates.js';
 import { LANGUAGES, translate, normalizeLang } from './core/i18n.js';
 import { compatibility } from './core/platforms.js';
 import { createBuildPanel } from './build-panel.js';
-import { completeDockerfile, COMMON_IMAGES } from './core/complete-dockerfile.js';
+import { completeDockerfile, COMMON_IMAGES, LABEL_KEYS } from './core/complete-dockerfile.js';
+import { attachKeys, attachChoices, attachShortcutHelp, liveInput } from './editing.js';
 import { attachAutocomplete } from './autocomplete.js';
 
 const $ = (id) => document.getElementById(id);
@@ -68,6 +69,7 @@ function setText(text, { record = true } = {}) {
 
 // Edits from the panels; show why when one fails.
 function edit(fn) {
+  typing.control = null; // an edit from a button or a finished field rebuilds the form
   try {
     setText(fn(source.value));
   } catch (e) {
@@ -86,6 +88,7 @@ source.addEventListener('input', () => {
 });
 
 function step(from, to) {
+  typing.control = null;
   if (!from.length) return;
   to.push(source.value);
   source.value = from.pop();
@@ -240,6 +243,36 @@ function renderDiagnostics() {
 }
 
 // ---------- left: stages and settings ----------
+// Choices offered by the form fields.
+const userChoices = () => {
+  const text = `${source.value.replace(/\n*$/, '')}\nUSER `;
+  return completeDockerfile(text, text.length).items.map((i) => i.label);
+};
+const CHOICES = {
+  image: () => COMMON_IMAGES,
+  USER: userChoices,
+  EXPOSE: () => ['80', '443', '3000', '5000', '8000', '8080', '8443', '9090'],
+  LABEL: () => LABEL_KEYS,
+};
+function withChoices(input, name) {
+  if (CHOICES[name]) attachChoices(input, CHOICES[name]);
+  return input;
+}
+
+// Values apply while they are typed; the field being typed in is not rebuilt until it is left.
+const typing = { control: null, recorded: null };
+function liveEdit(fn) {
+  let next;
+  try {
+    next = fn(source.value);
+  } catch (e) {
+    console.debug('[EDIT] not applied yet:', e.key ?? e.message);
+    return;
+  }
+  // One undo step for everything typed into one field.
+  setText(next, { record: typing.recorded !== typing.control });
+  typing.recorded = typing.control;
+}
 function imageStatus(stage) {
   if (stage.parentIndex !== null) return h('div', { class: 'image-status muted' }, t('ui.inherits'));
   if (stage.baseRef === 'scratch') return h('div', { class: 'image-status muted' }, t('ui.scratch'));
@@ -279,6 +312,10 @@ function pairRows(instructions, keyword) {
       }));
       key.addEventListener('change', apply);
       value.addEventListener('change', apply);
+      if (keyword === 'LABEL') attachChoices(key, CHOICES.LABEL);
+      if (ins.endLine === ins.startLine) {
+        liveInput(value, () => liveEdit((text) => ops.setPair(text, ins.startLine, index, { key: key.value, value: value.value })), typing, renderLeft);
+      }
       return h('div', { class: 'row' }, h('span', { class: 'badge' }, keyword), key, value,
         h('button', { class: 'danger', title: t('ui.delete'), onclick: () => edit((text) => ops.setPair(text, ins.startLine, index, null)) }, '×'));
     });
@@ -287,8 +324,11 @@ function pairRows(instructions, keyword) {
 
 function instructionRows(instructions) {
   return instructions.filter((i) => ['USER', 'WORKDIR', 'EXPOSE', 'CMD', 'ENTRYPOINT'].includes(i.keyword)).map((ins) => {
-    const input = h('input', { class: 'mono', value: ins.args, list: { USER: 'dl-users', EXPOSE: 'dl-ports' }[ins.keyword], 'aria-label': `${ins.keyword} ${t('ui.value')}` });
-    input.addEventListener('change', () => edit((text) => ops.replaceInstruction(text, ins.startLine, ops.buildLine(ins.keyword, input.value))));
+    const input = h('input', { class: 'mono', value: ins.args, 'aria-label': `${ins.keyword} ${t('ui.value')}` });
+    const apply = (text) => ops.replaceInstruction(text, ins.startLine, ops.buildLine(ins.keyword, input.value));
+    input.addEventListener('change', () => edit(apply));
+    withChoices(input, ins.keyword);
+    if (ins.endLine === ins.startLine) liveInput(input, () => liveEdit(apply), typing, renderLeft);
     return h('div', { class: 'row' }, h('span', { class: 'badge' }, ins.keyword), input,
       h('button', { class: 'danger', title: t('ui.delete'), onclick: () => edit((text) => ops.removeInstruction(text, ins.startLine)) }, '×'));
   });
@@ -310,8 +350,11 @@ function addForm(stageIndex, keywords) {
     addChoice[stageIndex] = select.value;
     const paired = Object.hasOwn(PAIR_HINTS, select.value);
     const hints = paired ? PAIR_HINTS[select.value].map((k) => t(k)) : HINTS[select.value];
-    const choices = { USER: 'dl-users', EXPOSE: 'dl-ports' }[select.value];
-    fields.replaceChildren(...hints.map((hint, i) => h('input', { class: paired && i === 0 ? 'key mono' : 'mono', placeholder: hint, list: choices, 'aria-label': `${select.value} ${hint}` })));
+    fields.replaceChildren(...hints.map((hint, i) => {
+      const input = h('input', { class: paired && i === 0 ? 'key mono' : 'mono', placeholder: hint, 'aria-label': `${select.value} ${hint}` });
+      // For LABEL the list belongs to the name, otherwise to the single value.
+      return i === 0 && (select.value === 'LABEL' || !paired) ? withChoices(input, select.value) : input;
+    }));
   };
   select.addEventListener('change', build);
   build();
@@ -347,6 +390,8 @@ function splitForm(stage) {
 }
 
 function renderLeft() {
+  if (typing.control?.isConnected && typing.control === document.activeElement) return;
+  typing.recorded = null;
   const { sim } = state;
   const open = new Set([...$('left').querySelectorAll('details[open]')].map((d) => d.parentElement.dataset.stage));
   const cards = [
@@ -359,7 +404,9 @@ function renderLeft() {
   for (const stage of sim.stages) {
     const raw = sim.rawStages[stage.index];
     const selected = stage.index === sim.targetIndex;
-    const image = h('input', { class: 'mono', value: raw.image, list: 'dl-images', 'aria-label': `FROM ${stage.index}` });
+    const image = h('input', { class: 'mono', value: raw.image, 'aria-label': `FROM ${stage.index}` });
+    attachChoices(image, CHOICES.image);
+    liveInput(image, () => liveEdit((text) => ops.setStageFrom(text, stage.index, { image: image.value })), typing, renderLeft);
     const name = h('input', { class: 'key mono', value: raw.name ?? '', placeholder: t('ui.name'), 'aria-label': `AS ${stage.index}` });
     image.addEventListener('change', () => edit((text) => ops.setStageFrom(text, stage.index, { image: image.value })));
     name.addEventListener('change', () => edit((text) => ops.setStageFrom(text, stage.index, { name: name.value })));
@@ -388,27 +435,14 @@ function renderLeft() {
     cards.push(card);
   }
 
-  const newImage = h('input', { class: 'mono', list: 'dl-images', placeholder: t('ui.image'), 'aria-label': t('ui.image') });
+  const newImage = h('input', { class: 'mono', placeholder: t('ui.image'), 'aria-label': t('ui.image') });
+  attachChoices(newImage, CHOICES.image);
   const newName = h('input', { class: 'key mono', placeholder: t('ui.name'), 'aria-label': t('ui.addStage') });
   cards.push(h('div', { class: 'card' }, h('h2', {}, t('ui.addStage')),
     h('div', { class: 'row' }, newImage, newName, h('button', {
       onclick: () => { state.selected = null; edit((text) => ops.addStage(text, { image: newImage.value, name: newName.value.trim() })); },
     }, t('ui.add')))));
   $('left').replaceChildren(...cards);
-}
-
-// Choices offered by the form fields.
-function renderChoices() {
-  const text = `${source.value.replace(/\n*$/, '')}\nUSER `;
-  const sets = {
-    'dl-images': COMMON_IMAGES,
-    'dl-users': completeDockerfile(text, text.length).items.map((i) => i.label),
-    'dl-ports': ['80', '443', '3000', '5000', '8000', '8080', '8443', '9090'],
-  };
-  for (const [id, values] of Object.entries(sets)) {
-    if (!$(id)) document.body.append(h('datalist', { id }));
-    $(id).replaceChildren(...values.map((value) => h('option', { value })));
-  }
 }
 
 // ---------- right: result and compatibility ----------
@@ -532,7 +566,6 @@ function render() {
   if (!state.sim) return;
   renderEditor();
   renderDiagnostics();
-  renderChoices();
   renderLeft();
   renderPreview();
   renderCompat();
@@ -585,6 +618,7 @@ function applyLanguage(next) {
     ...Object.keys(TEMPLATES).map((name) => h('option', { value: name }, t(`template.${name}`))));
   $('language').value = lang;
   $('suggest').title = t('c.hint');
+  $('keys').title = 'F1';
   buildPanel.relabel();
 }
 
@@ -600,6 +634,8 @@ const buildPanel = createBuildPanel({
 
 const suggestions = attachAutocomplete({ textarea: source, complete: completeDockerfile, t });
 $('suggest').addEventListener('click', suggestions.open);
+attachKeys(source, { unit: '    ' });
+attachShortcutHelp($('keys'), t);
 
 // ---------- events and start ----------
 $('open').addEventListener('click', () => $('file').click());
