@@ -4,6 +4,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- **DaemonSet** objects.
+- **GPU resources** for containers (`nvidia.com/gpu`, `amd.com/gpu`, Intel), with the rules for extended resources checked.
+- **Node selector and tolerations** for workloads.
+- **RBAC**: Role, ClusterRole, RoleBinding and ClusterRoleBinding, with permissions as checkboxes, one step to give a ServiceAccount permissions, and warnings for risky grants.
+
 ## [0.5.0] - 2026-11-30
 
 Compared with 0.4.0: Gradle, Rust and S2I templates, S2I builder images with a guide, and two fixes. Impact: optional

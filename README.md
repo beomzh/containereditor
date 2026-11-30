@@ -231,7 +231,9 @@ The editors behave like common code editors. Press **F1** or **⌨ Shortcuts** t
 
 Open **Kubernetes** at the top of the web editor. Fill in the form on the left; the YAML in the middle changes with it, and your comments are kept.
 
-- Kinds: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Namespace.
+- Kinds: Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace.
+- **GPU:** pick `nvidia.com/gpu`, `amd.com/gpu` or Intel in a container's settings; it is written to `limits`. Node selector and tolerations are in their own sections.
+- **Permissions (RBAC):** on a ServiceAccount, open **Give this account permissions**, tick resources and actions, and the Role (or ClusterRole) and its binding are created. In a Role, actions are checkboxes and `apiGroups` follows the ticked resources. Wildcards, `cluster-admin` and Secret access are pointed out.
 - Finds common mistakes: selectors that match nothing, missing resource limits, untagged images, references to missing objects.
 - **Linked with your Dockerfile:** `containerPort` against `EXPOSE`, `runAsNonRoot` against `USER`, and what `command`/`args` replace.
 - Secret values are shown masked and are never saved in the browser.

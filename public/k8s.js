@@ -4,6 +4,7 @@ import { completeK8s } from './core/complete-k8s.js';
 import { makeView, mergeView, splitDocuments } from './core/docview.js';
 import { COMMON_IMAGES } from './core/complete-dockerfile.js';
 import { attachAutocomplete } from './autocomplete.js';
+import { READ_VERBS, WRITE_VERBS, DEFAULT_CLUSTER_ROLES } from './core/rbac.js';
 import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons, closeChoices } from './editing.js';
 import { K8S_MESSAGES } from './core/k8s-i18n.js';
 import { K8S_UI_MESSAGES } from './k8s-ui-i18n.js';
@@ -539,9 +540,42 @@ function commit(doc, field, raw) {
   });
 }
 
+/**
+ * A set of checkboxes that behaves like one control: `value` is the list of ticked values.
+ * `presets` adds the usual verb combinations.
+ */
+function checkGroup({ options, value, label, key, presets, onchange }) {
+  const boxes = options.map((option) => {
+    const box = h('input', { type: 'checkbox', checked: value.includes(option), value: option });
+    box.dataset.key = `${key}|${option}`;
+    return box;
+  });
+  const element = h('div', { class: 'check-group', role: 'group', 'aria-label': label });
+  Object.defineProperty(element, 'value', {
+    get: () => boxes.filter((b) => b.checked).map((b) => b.value),
+    set: (next) => { for (const box of boxes) box.checked = [].concat(next).includes(box.value); },
+  });
+  const preset = (name, verbs) => h('button', {
+    type: 'button',
+    class: 'link',
+    onclick: () => {
+      element.value = verbs;
+      element.dispatchEvent(new Event('input'));
+      onchange?.();
+    },
+  }, t(`k8s.ui.preset.${name}`));
+  element.append(...[
+    h('span', { class: 'muted title' }, label),
+    presets ? h('div', { class: 'presets' }, preset('read', READ_VERBS), preset('write', WRITE_VERBS), preset('none', [])) : null,
+    h('div', { class: 'checks' }, boxes.map((box) => h('label', {}, box, box.value))),
+  ].filter(Boolean));
+  if (onchange) element.addEventListener('change', onchange);
+  return element;
+}
+
 // The YAML key beside the label, unless the label already is that word.
 function yamlKey(field, name) {
-  if (!field.labelKey) return null;
+  if (!field.labelKey || field.path.at(-1) === 'gpuType') return null;
   const key = String(field.path.findLast((p) => typeof p === 'string'));
   const plain = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
   return plain(name) === plain(key) || (key === 'image' && /image|이미지|镜像|イメージ/i.test(name)) ? null : h('code', { class: 'yaml-key' }, key);
@@ -552,6 +586,13 @@ function fieldRow(doc, field, id) {
   const key = `${doc}|${JSON.stringify(field.path)}`;
   const value = field.value === undefined || field.value === null ? '' : String(field.value);
   const hidden = field.secret && !revealed.has(key);
+  if (field.type === 'checks') {
+    const group = checkGroup({ options: field.options, value: field.value, label: name, key, presets: field.presets, onchange: () => commit(doc, field, group.value) });
+    return h('div', { class: 'field wide' }, group, field.removable ? h('button', {
+      class: 'link danger',
+      onclick: () => edit((text) => k8s.removeAt(text, doc, field.path)),
+    }, t('ui.delete')) : null);
+  }
   let control;
   if (field.type === 'boolean') {
     control = h('input', { id, type: 'checkbox', checked: field.value === true || field.value === 'true' });
@@ -574,6 +615,11 @@ function fieldRow(doc, field, id) {
     if (field.path.at(-1) === 'ingressClassName') attachChoices(control, INGRESS_CLASSES);
     if (field.path.at(-1) === 'serviceAccountName') attachChoices(control, () => ['default', ...namesInFile('ServiceAccount')]);
     if (field.path.at(-1) === 'namespace') attachChoices(control, () => namesInFile('Namespace'));
+    if (field.path.join('.') === 'roleRef.name') {
+      const roleKind = () => state.roleKind ?? 'Role';
+      attachChoices(control, () => [...namesInFile(roleKind()), ...(roleKind() === 'ClusterRole' ? DEFAULT_CLUSTER_ROLES : [])]);
+    }
+    if (field.path[0] === 'subjects' && field.path.at(-1) === 'name') attachChoices(control, () => namesInFile('ServiceAccount'));
     if (field.path.at(-2) === 'annotations') attachChoices(control, ANNOTATIONS[field.path.at(-1)]?.values ?? []);
     liveInput(control, (raw) => {
       // A half-typed number waits until it is one.
@@ -617,7 +663,9 @@ function addForm(doc, kind, group) {
     const key = `add|${doc}|${group.id}|${JSON.stringify(add.path)}|${input.name}`;
     const secret = kind === 'Secret' && add.type === 'data' && i > 0;
     let control;
-    if (input.type === 'select' || input.type === 'boolean') {
+    if (input.type === 'checks') {
+      control = checkGroup({ options: input.options.map((o) => o.value), value: input.value, label, key, presets: input.presets });
+    } else if (input.type === 'select' || input.type === 'boolean') {
       const options = optionList(input.options ?? (input.type === 'boolean' ? ['false', 'true'] : []));
       control = h('select', { 'aria-label': label, title: label }, options.map((o, n) => h('option', { value: o.value }, input.options?.[n]?.labelKey ? t(input.options[n].labelKey) : o.label)));
     } else if (input.type === 'text') {
@@ -656,7 +704,7 @@ function addForm(doc, kind, group) {
     onsubmit: (e) => {
       e.preventDefault();
       const values = Object.fromEntries(controls.map((c) => [c.name, c.control.value]));
-      if (controls.length && controls.every((c) => !c.control.value.trim())) { toast(t('ui.enterValue')); return; }
+      if (controls.length && controls.every((c) => ![].concat(c.control.value).join('').trim())) { toast(t('ui.enterValue')); return; }
       const kept = controls.filter((c) => drafts.has(c.key)).map((c) => [c.key, drafts.get(c.key)]);
       for (const c of controls) drafts.delete(c.key);
       if (!edit((text) => k8s.addItem(text, doc, add, values))) for (const [k, v] of kept) drafts.set(k, v);
@@ -737,6 +785,7 @@ function formCards() {
   let form = null;
   try {
     form = k8s.form(fullText, doc.index);
+    state.roleKind = form.groups.flatMap((g) => g.fields).find((f) => f.path.join('.') === 'roleRef.kind')?.value;
   } catch (e) {
     console.warn('[FORM] not available:', e.key ?? e.message);
     if (!state.errors.length) header.append(h('p', { class: 'text-error' }, errorText(e)));

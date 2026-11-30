@@ -5,18 +5,28 @@ import { ANNOTATION_KEYS, checkAnnotation, isKindSpecificLabel } from './annotat
 import { LocalizedError, translate, normalizeLang, LANGUAGES } from './i18n.js';
 import { K8S_MESSAGES } from './k8s-i18n.js';
 import { parseImageRef } from './imageref.js';
+import { RBAC_GROUP, VERBS, SPECIAL_VERBS, DEFAULT_CLUSTER_ROLES, resourcesFor, groupOf, isClusterResource, rulesFor } from './rbac.js';
 
 export { ANNOTATION_KEYS };
 
-export const KINDS = ['Deployment', 'StatefulSet', 'Job', 'CronJob', 'Service', 'ConfigMap', 'Secret', 'Ingress', 'Route', 'PersistentVolumeClaim', 'PersistentVolume', 'ServiceAccount', 'Namespace'];
+export const KINDS = ['Deployment', 'StatefulSet', 'DaemonSet', 'Job', 'CronJob', 'Service', 'ConfigMap', 'Secret', 'Ingress', 'Route', 'PersistentVolumeClaim', 'PersistentVolume', 'ServiceAccount', 'Role', 'ClusterRole', 'RoleBinding', 'ClusterRoleBinding', 'Namespace'];
+
+const RBAC_KINDS = ['Role', 'ClusterRole', 'RoleBinding', 'ClusterRoleBinding'];
+const BINDING_KINDS = ['RoleBinding', 'ClusterRoleBinding'];
+// GPU resources offered in the form; device plugins of the vendors provide them.
+export const GPU_RESOURCES = ['nvidia.com/gpu', 'amd.com/gpu', 'gpu.intel.com/i915', 'gpu.intel.com/xe'];
+const GPU_KEY = /\/gpu$|^gpu\.intel\.com\/|^nvidia\.com\/mig-/;
+const EFFECTS = ['NoSchedule', 'PreferNoSchedule', 'NoExecute'];
 
 const API_VERSIONS = {
+  Role: `${RBAC_GROUP}/v1`, ClusterRole: `${RBAC_GROUP}/v1`, RoleBinding: `${RBAC_GROUP}/v1`, ClusterRoleBinding: `${RBAC_GROUP}/v1`, DaemonSet: 'apps/v1',
   Deployment: 'apps/v1', StatefulSet: 'apps/v1', Job: 'batch/v1', CronJob: 'batch/v1', Service: 'v1',
   ConfigMap: 'v1', Secret: 'v1', Ingress: 'networking.k8s.io/v1', Route: 'route.openshift.io/v1', PersistentVolumeClaim: 'v1', PersistentVolume: 'v1', ServiceAccount: 'v1', Namespace: 'v1',
 };
 const POD_PATHS = {
   Deployment: ['spec', 'template'],
   StatefulSet: ['spec', 'template'],
+  DaemonSet: ['spec', 'template'],
   Job: ['spec', 'template'],
   CronJob: ['spec', 'jobTemplate', 'spec', 'template'],
 };
@@ -83,7 +93,7 @@ const AMBIGUOUS = /^(?:|~|null|true|false|yes|no|on|off|y|n|[-+]?[0-9][0-9_]*(?:
 
 const NUMBER_KEYS = new Set([
   'replicas', 'containerPort', 'port', 'number', 'targetPort', 'nodePort', 'hostPort', 'backoffLimit', 'runAsUser', 'runAsGroup', 'fsGroup',
-  'completions', 'parallelism', 'successfulJobsHistoryLimit', 'failedJobsHistoryLimit', 'activeDeadlineSeconds',
+  'completions', 'parallelism', 'minReadySeconds', 'tolerationSeconds', 'successfulJobsHistoryLimit', 'failedJobsHistoryLimit', 'activeDeadlineSeconds',
   'ttlSecondsAfterFinished', 'terminationGracePeriodSeconds', 'revisionHistoryLimit', 'startingDeadlineSeconds', 'lun',
 ]);
 const BOOLEAN_KEYS = new Set(['runAsNonRoot', 'privileged', 'allowPrivilegeEscalation', 'readOnlyRootFilesystem', 'automountServiceAccountToken', 'suspend', 'hostNetwork', 'readOnly']);
@@ -92,12 +102,12 @@ const STRING_MAPS = new Set(['data', 'stringData', 'binaryData', 'annotations', 
 const OPTIONAL_KEYS = new Set([
   ...NUMBER_KEYS, ...BOOLEAN_KEYS, 'namespace', 'cpu', 'memory', 'storage', 'imagePullPolicy', 'storageClassName', 'ingressClassName',
   'host', 'termination', 'concurrencyPolicy', 'restartPolicy', 'serviceName', 'type', 'command', 'args', 'protocol',
-  'volumeName', 'persistentVolumeReclaimPolicy', 'volumeMode', 'fsType', 'timeZone', 'serviceAccountName',
+  'volumeName', 'persistentVolumeReclaimPolicy', 'volumeMode', 'fsType', 'timeZone', 'serviceAccountName', 'effect', 'operator',
 ]);
 // Empty parents that are dropped together with their last child.
 const PRUNABLE = new Set([
   'env', 'ports', 'resources', 'requests', 'limits', 'securityContext', 'annotations', 'labels', 'data', 'stringData',
-  'command', 'args', 'tls', 'port', 'selector', 'rules', 'paths',
+  'command', 'args', 'tls', 'port', 'selector', 'rules', 'paths', 'tolerations', 'nodeSelector', 'subjects',
 ]);
 
 // ---------- small helpers ----------
@@ -185,6 +195,7 @@ function validSchedule(value) {
 }
 
 function validName(kind, name) {
+  if (RBAC_KINDS.includes(kind)) return name.length <= 253 && !/[/%\s]/.test(name) && name !== '.' && name !== '..';
   if (kind === 'Namespace') return name.length <= 63 && DNS_LABEL.test(name);
   if (kind === 'Service') return name.length <= 63 && SERVICE_NAME.test(name);
   const max = kind === 'CronJob' ? 52 : kind === 'Job' || kind === 'StatefulSet' ? 63 : 253;
@@ -280,7 +291,32 @@ ${task(6)}`;
     return body.split('\n').map((l) => ' '.repeat(indent) + l).join('\n');
   };
 
+  const rbacHead = RBAC_KINDS.includes(kind) ? head : '';
+  const rule = '  - apiGroups: [""]\n    resources: ["pods", "pods/log"]\n    verbs: ["get", "list", "watch"]\n';
+  const binding = (roleKind, namespaceLine) => `${rbacHead}subjects:\n  - kind: ServiceAccount\n    name: ${n}\n${namespaceLine}roleRef:\n  apiGroup: ${RBAC_GROUP}\n  kind: ${roleKind}\n  name: ${n}\n`;
+
   switch (kind) {
+    case 'Role':
+    case 'ClusterRole': return `${rbacHead}rules:\n${rule}`;
+    case 'RoleBinding': return binding('Role', '');
+    case 'ClusterRoleBinding': return binding('ClusterRole', '    namespace: default\n');
+    case 'DaemonSet': return `${head}spec:
+  selector:
+    matchLabels:
+      ${label}
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        ${label}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+      containers:
+${containerTemplate(8, short, 'busybox:1.36', ['  command: ["sh", "-c", "while true; do date; sleep 60; done"]'])}
+`;
     case 'Deployment': return workload(false);
     case 'StatefulSet': return workload(true);
     case 'Job': return `${head}spec:\n  backoffLimit: 3\n${jobSpec(2)}\n`;
@@ -623,7 +659,7 @@ export function createK8s(YAML) {
       if (text === null || !LABEL_VALUE.test(text)) at('error', ['metadata', 'labels', key], 'label', 'k8s.diag.labelValue', { key: clip(key), value: clip(value) });
     }
 
-    if (!['ConfigMap', 'Secret', 'ServiceAccount', 'Namespace'].includes(kind) && !isMap(js.spec)) return error(['spec'], 'spec', 'k8s.diag.required', { field: 'spec' });
+    if (!['ConfigMap', 'Secret', 'ServiceAccount', 'Namespace', ...RBAC_KINDS].includes(kind) && !isMap(js.spec)) return error(['spec'], 'spec', 'k8s.diag.required', { field: 'spec' });
     // When the file creates namespaces, objects should use one of them.
     const declared = ctx.idx.names('Namespace');
     if (namespace && kind !== 'Namespace' && declared.length && !declared.includes(namespace)) {
@@ -637,6 +673,8 @@ export function createK8s(YAML) {
     else if (kind === 'PersistentVolume') checkVolume(ctx);
     else if (kind === 'ServiceAccount') checkServiceAccount(ctx);
     else if (kind === 'Namespace') checkNamespace(ctx);
+    else if (kind === 'Role' || kind === 'ClusterRole') checkRole(ctx);
+    else if (BINDING_KINDS.includes(kind)) checkBinding(ctx);
     else checkClaim(ctx);
     checkCounts(ctx);
     return undefined;
@@ -646,10 +684,10 @@ export function createK8s(YAML) {
   function checkCounts(ctx) {
     const { js, at, kind } = ctx;
     const places = {
-      Deployment: [['spec']], StatefulSet: [['spec']], Job: [['spec']], CronJob: [['spec'], ['spec', 'jobTemplate', 'spec']],
+      Deployment: [['spec']], StatefulSet: [['spec']], DaemonSet: [['spec']], Job: [['spec']], CronJob: [['spec'], ['spec', 'jobTemplate', 'spec']],
     }[kind] ?? [];
     const keys = ['successfulJobsHistoryLimit', 'failedJobsHistoryLimit', 'startingDeadlineSeconds', 'backoffLimit', 'completions', 'parallelism',
-      'activeDeadlineSeconds', 'ttlSecondsAfterFinished', 'replicas', 'revisionHistoryLimit'];
+      'activeDeadlineSeconds', 'ttlSecondsAfterFinished', 'replicas', 'revisionHistoryLimit', 'minReadySeconds'];
     for (const base of places) {
       for (const key of keys) {
         const value = get(js, [...base, key]);
@@ -685,7 +723,8 @@ export function createK8s(YAML) {
     const spec = map(js.spec);
     const pod = podInfo(js);
 
-    if (kind === 'Deployment' || kind === 'StatefulSet') {
+    if (kind === 'DaemonSet' && spec.replicas !== undefined) at('warning', ['spec', 'replicas'], 'daemonset-replicas', 'k8s.diag.daemonReplicas');
+    if (kind === 'Deployment' || kind === 'StatefulSet' || kind === 'DaemonSet') {
       const match = map(map(spec.selector).matchLabels);
       const expressions = arr(map(spec.selector).matchExpressions);
       if (!entries(match).length && !expressions.length) error(['spec', 'selector'], 'selector-missing', 'k8s.diag.selectorMissing');
@@ -694,7 +733,7 @@ export function createK8s(YAML) {
           error(['spec', 'selector', 'matchLabels', k], 'selector-mismatch', 'k8s.diag.selectorMismatch', { label: `${clip(k)}=${clip(v)}` });
         }
       }
-      if (spec.replicas !== undefined && !(Number.isInteger(spec.replicas) && spec.replicas >= 0)) {
+      if (kind !== 'DaemonSet' && spec.replicas !== undefined && !(Number.isInteger(spec.replicas) && spec.replicas >= 0)) {
         error(['spec', 'replicas'], 'type', 'k8s.diag.type', { field: 'spec.replicas', expected: 'integer >= 0' });
       }
       const policy = pod.spec.restartPolicy;
@@ -785,6 +824,13 @@ export function createK8s(YAML) {
     }
 
     for (const ref of references(pod)) reference(ctx, ref.kind, ref.name, ref.path, ref);
+    arr(pod.spec.tolerations).forEach((raw, i) => {
+      const entry = map(raw);
+      const where = [...pod.path, 'tolerations', i];
+      if (entry.effect !== undefined && !EFFECTS.includes(entry.effect)) error([...where, 'effect'], 'toleration', 'k8s.diag.tolerationEffect', { value: clip(entry.effect) });
+      if (entry.operator === 'Exists' && str(entry.value)) error([...where, 'value'], 'toleration', 'k8s.diag.tolerationValue');
+      if (entry.operator !== 'Exists' && !str(entry.key)) error(where, 'toleration', 'k8s.diag.tolerationKey');
+    });
     if (image) checkExposed(ctx, pod, declared);
   }
 
@@ -817,7 +863,20 @@ export function createK8s(YAML) {
         }
       }
     }
+    // Devices such as GPUs: whole numbers, set in limits, and requests (if any) must be equal.
+    const extended = (resource) => resource.includes('/') && !resource.startsWith('kubernetes.io/');
+    for (const [group, list] of [['requests', requests], ['limits', limits]]) {
+      for (const [resource, value] of entries(list)) {
+        if (!extended(resource) || quantity(value) === null) continue;
+        const path_ = [...path, 'resources', group, resource];
+        if (!Number.isInteger(quantity(value))) ctx.at('error', path_, 'extended-integer', 'k8s.diag.extendedInteger', { resource: clip(resource), value: clip(value) });
+        if (group !== 'requests') continue;
+        if (!Object.hasOwn(limits, resource)) ctx.at('error', path_, 'extended-limit', 'k8s.diag.extendedLimit', { resource: clip(resource) });
+        else if (quantity(limits[resource]) !== null && quantity(limits[resource]) !== quantity(value)) ctx.at('error', path_, 'extended-equal', 'k8s.diag.extendedEqual', { resource: clip(resource) });
+      }
+    }
     for (const [resource, value] of entries(requests)) {
+      if (extended(resource)) continue;
       const request = quantity(value);
       const limit = Object.hasOwn(limits, resource) ? quantity(limits[resource]) : null;
       if (request !== null && limit !== null && request > limit) {
@@ -1136,6 +1195,79 @@ export function createK8s(YAML) {
     }
   }
 
+  // ----- RBAC -----
+
+  function checkRole(ctx) {
+    const { js, at, kind } = ctx;
+    if (kind === 'ClusterRole' && ctx.namespace) at('warning', ['metadata', 'namespace'], 'cluster-scoped', 'k8s.diag.rbacClusterScoped', { kind });
+    if (js.rules !== undefined && js.rules !== null && !Array.isArray(js.rules)) return at('error', ['rules'], 'type', 'k8s.diag.type', { field: 'rules', expected: 'list' });
+    if (!arr(js.rules).length && !isMap(js.aggregationRule)) at('info', ['kind'], 'rbac-empty', 'k8s.diag.rbacEmpty');
+    arr(js.rules).forEach((raw, i) => {
+      const rule = map(raw);
+      const where = ['rules', i];
+      const verbs = arr(rule.verbs).map(str);
+      const resources = arr(rule.resources).map(str);
+      const groups = arr(rule.apiGroups).map(str);
+      if (!verbs.length) at('error', [...where, 'verbs'], 'rbac-verbs', 'k8s.diag.required', { field: 'rules.verbs' });
+      for (const verb of verbs) {
+        if (!VERBS.includes(verb) && !SPECIAL_VERBS.includes(verb)) at('warning', [...where, 'verbs'], 'rbac-verb', 'k8s.diag.rbacVerb', { verb: clip(verb) });
+      }
+      if (arr(rule.nonResourceURLs).length) {
+        if (kind !== 'ClusterRole') at('error', [...where, 'nonResourceURLs'], 'rbac-url', 'k8s.diag.rbacUrls');
+        return;
+      }
+      if (!resources.length) at('error', [...where, 'resources'], 'rbac-resources', 'k8s.diag.required', { field: 'rules.resources' });
+      if (!groups.length) at('error', [...where, 'apiGroups'], 'rbac-groups', 'k8s.diag.required', { field: 'rules.apiGroups' });
+      for (const resource of resources) {
+        const group = groupOf(resource);
+        if (group !== null && groups.length && !groups.includes(group) && !groups.includes('*')) {
+          at('warning', [...where, 'apiGroups'], 'rbac-group', 'k8s.diag.rbacGroup', { resource: clip(resource), group: group || '""' });
+        }
+        if (kind === 'Role' && isClusterResource(resource)) at('warning', [...where, 'resources'], 'rbac-cluster-resource', 'k8s.diag.rbacClusterResource', { resource: clip(resource) });
+      }
+      if ([...verbs, ...resources, ...groups].includes('*')) at('warning', where, 'rbac-wildcard', 'k8s.diag.rbacWildcard');
+      if (verbs.some((v) => ['escalate', 'bind', 'impersonate'].includes(v))) at('warning', [...where, 'verbs'], 'rbac-escalate', 'k8s.diag.rbacEscalate');
+      if (resources.includes('secrets') && verbs.some((v) => ['get', 'list', 'watch', '*'].includes(v))) at('info', [...where, 'resources'], 'rbac-secrets', 'k8s.diag.rbacSecrets');
+    });
+    return undefined;
+  }
+
+  function checkBinding(ctx) {
+    const { js, at, kind } = ctx;
+    const cluster = kind === 'ClusterRoleBinding';
+    const need = (path, field) => at('error', path, 'rbac-binding', 'k8s.diag.required', { field });
+    if (cluster && ctx.namespace) at('warning', ['metadata', 'namespace'], 'cluster-scoped', 'k8s.diag.rbacClusterScoped', { kind });
+    const role = map(js.roleRef);
+    const roleKind = str(role.kind);
+    const roleName = str(role.name);
+    if (role.apiGroup !== RBAC_GROUP) at('error', ['roleRef', 'apiGroup'], 'rbac-binding', 'k8s.diag.rbacApiGroup', { group: RBAC_GROUP });
+    const allowed = cluster ? ['ClusterRole'] : ['Role', 'ClusterRole'];
+    if (!allowed.includes(roleKind)) at('error', ['roleRef', 'kind'], 'rbac-binding', 'k8s.diag.rbacRoleKind', { kinds: allowed.join(' / ') });
+    if (!roleName) need(['roleRef', 'name'], 'roleRef.name');
+    else if (roleName === 'cluster-admin') at('warning', ['roleRef', 'name'], 'rbac-admin', 'k8s.diag.rbacClusterAdmin');
+    else if (allowed.includes(roleKind) && !DEFAULT_CLUSTER_ROLES.includes(roleName)) reference(ctx, roleKind, roleName, ['roleRef', 'name']);
+    if (!arr(js.subjects).length) at('warning', ['kind'], 'rbac-subjects', 'k8s.diag.rbacNoSubjects');
+    arr(js.subjects).forEach((raw, i) => {
+      const subject = map(raw);
+      const where = ['subjects', i];
+      const type = str(subject.kind);
+      const name = str(subject.name);
+      if (!['ServiceAccount', 'User', 'Group'].includes(type)) at('error', [...where, 'kind'], 'rbac-binding', 'k8s.diag.rbacSubjectKind');
+      if (!name) need([...where, 'name'], 'subjects.name');
+      if (type !== 'ServiceAccount') return;
+      const namespace = str(subject.namespace);
+      if (cluster && !namespace) at('error', [...where, 'namespace'], 'rbac-binding', 'k8s.diag.rbacSubjectNamespace');
+      if (name && name !== 'default') {
+        const target = namespace ?? ctx.namespace;
+        if (!ctx.idx.find('ServiceAccount', name, target)) {
+          const other = ctx.idx.elsewhere('ServiceAccount', name);
+          if (other) at('warning', [...where, 'namespace'], 'namespace-mismatch', 'k8s.diag.otherNamespace', { kind: 'ServiceAccount', name: clip(name), namespace: clip(other.namespace), own: clip(target) });
+          else at('info', [...where, 'name'], 'ref-external', 'k8s.diag.refExternal', { kind: 'ServiceAccount', name: clip(name) });
+        }
+      }
+    });
+  }
+
   // ----- form model -----
 
   function form(text, docIndex) {
@@ -1168,8 +1300,14 @@ export function createK8s(YAML) {
     };
     const adder = (type, path, labelKey, inputs) => ({
       type, path, labelKey,
-      inputs: inputs.map(([name, key, inputType = 'string']) => ({ name, labelKey: `k8s.field.${key}`, type: inputType })),
+      inputs: inputs.map(([name, key, inputType = 'string', extra = {}]) => ({ name, labelKey: `k8s.field.${key}`, type: inputType, ...extra })),
     });
+    /** A list of strings shown as checkboxes; values that are not offered are kept as boxes too. */
+    const checks = (path, labelKey, offered, extra = {}) => {
+      const value = arr(get(js, path)).map((v) => str(v) ?? '');
+      return { path, labelKey, label: String(path.at(-1)), type: 'checks', value, options: [...new Set([...offered, ...value])], ...extra };
+    };
+    const choose = (values) => ({ options: values.map((value) => ({ value, label: value })) });
     const mapFields = (base, extra = () => ({})) => entries(get(js, base)).map(([key]) => ({
       ...field([...base, key], null, 'string', '', { removable: true }), label: key, ...extra(key),
     }));
@@ -1177,7 +1315,7 @@ export function createK8s(YAML) {
     // Namespaces and PersistentVolumes belong to the cluster, so they have no namespace field.
     group('metadata', 'k8s.group.metadata', [
       field(['metadata', 'name'], 'k8s.field.name', 'string'),
-      ...(['Namespace', 'PersistentVolume'].includes(kind) ? [] : [field(['metadata', 'namespace'], 'k8s.field.namespace', 'string')]),
+      ...(['Namespace', 'PersistentVolume', 'ClusterRole', 'ClusterRoleBinding'].includes(kind) ? [] : [field(['metadata', 'namespace'], 'k8s.field.namespace', 'string')]),
     ]);
     const keyValues = (id, labelKey, addKey, path) => group(id, labelKey, mapFields(path),
       adder('keyValue', path, addKey, [['key', 'key'], ['value', 'value']]));
@@ -1221,11 +1359,21 @@ export function createK8s(YAML) {
         field(['spec', 'port', 'targetPort'], 'k8s.field.targetPort', 'string'),
         select(['spec', 'tls', 'termination'], 'k8s.field.termination', ['', 'edge', 'passthrough', 'reencrypt']),
       ]);
+    } else if (kind === 'Role' || kind === 'ClusterRole') {
+      roleForm();
+    } else if (BINDING_KINDS.includes(kind)) {
+      bindingForm();
     } else if (kind === 'ServiceAccount') {
       group('spec', 'k8s.group.spec', [field(['automountServiceAccountToken'], 'k8s.field.automountToken', 'boolean', true)]);
       group('pullSecrets', 'k8s.group.pullSecrets',
         arr(js.imagePullSecrets).map((_, n) => field(['imagePullSecrets', n, 'name'], 'k8s.field.secretName', 'string', '', { removable: true })),
         adder('pullSecret', ['imagePullSecrets'], 'k8s.group.addPullSecret', [['name', 'secretName']]));
+      // Creates a Role (or ClusterRole) and the binding that gives it to this account.
+      group('grant', 'k8s.group.grant', [], adder('grant', ['grant'], 'k8s.group.grant', [
+        ['scope', 'grantScope', 'select', { options: [{ value: 'namespace', labelKey: 'k8s.field.scopeNamespace' }, { value: 'cluster', labelKey: 'k8s.field.scopeCluster' }] }],
+        ['resources', 'resources', 'checks', { ...choose(resourcesFor('ClusterRole')), value: [] }],
+        ['verbs', 'verbs', 'checks', { ...choose(VERBS), value: ['get', 'list', 'watch'], presets: true }],
+      ]));
     } else if (kind === 'Namespace') {
       group('spec', 'k8s.group.spec', [select(['metadata', 'labels', 'pod-security.kubernetes.io/enforce'], 'k8s.field.podSecurity', ['', ...POD_SECURITY])]);
     } else if (kind === 'PersistentVolume') {
@@ -1259,12 +1407,53 @@ export function createK8s(YAML) {
     }
     return { kind, groups };
 
+    function roleForm() {
+      group('permissions', 'k8s.group.permissions', [], adder('permission', ['rules'], 'k8s.group.addPermission', [
+        ['resources', 'resources', 'checks', { ...choose(resourcesFor(kind)), value: [] }],
+        ['verbs', 'verbs', 'checks', { ...choose(VERBS), value: ['get', 'list', 'watch'], presets: true }],
+      ]));
+      arr(js.rules).forEach((raw, i) => {
+        const rule = map(raw);
+        const urls = arr(rule.nonResourceURLs).map((v) => str(v) ?? '');
+        const title = clip((urls.length ? urls : arr(rule.resources).map((v) => str(v) ?? '')).join(', ') || `#${i}`, 60);
+        group(`permission-${i}`, 'k8s.group.permission', [
+          checks(['rules', i, 'verbs'], 'k8s.field.verbs', VERBS, { removable: true, presets: true }),
+          ...(urls.length ? [] : [checks(['rules', i, 'resources'], 'k8s.field.resources', resourcesFor(kind))]),
+        ], undefined, title);
+      });
+    }
+
+    function bindingForm() {
+      const cluster = kind === 'ClusterRoleBinding';
+      group('spec', 'k8s.group.roleRef', [
+        select(['roleRef', 'kind'], 'k8s.field.roleKind', cluster ? ['ClusterRole'] : ['Role', 'ClusterRole']),
+        field(['roleRef', 'name'], 'k8s.field.roleName', 'string'),
+      ]);
+      const fields = arr(js.subjects).flatMap((raw, i) => {
+        const base = ['subjects', i];
+        return [
+          select([...base, 'kind'], 'k8s.field.subjectKind', ['ServiceAccount', 'User', 'Group']),
+          field([...base, 'name'], 'k8s.field.name', 'string', '', { removable: true }),
+          ...(map(raw).kind === 'ServiceAccount' ? [field([...base, 'namespace'], 'k8s.field.namespace', 'string')] : []),
+        ];
+      });
+      group('subjects', 'k8s.group.subjects', fields, adder('subject', ['subjects'], 'k8s.group.addSubject', [
+        ['kind', 'subjectKind', 'select', choose(['ServiceAccount', 'User', 'Group'])],
+        ['name', 'name'], ['namespace', 'namespace'],
+      ]));
+    }
+
     function workloadForm() {
       const settings = [];
       if (kind === 'Deployment' || kind === 'StatefulSet') settings.push(field(['spec', 'replicas'], 'k8s.field.replicas', 'number'));
       if (kind === 'StatefulSet') settings.push(field(['spec', 'serviceName'], 'k8s.field.serviceName', 'string'));
       if (kind === 'Deployment') settings.push(select(['spec', 'strategy', 'type'], 'k8s.field.strategy', ['', 'RollingUpdate', 'Recreate']));
-      if (kind === 'Deployment' || kind === 'StatefulSet') settings.push(field(['spec', 'revisionHistoryLimit'], 'k8s.field.revisionHistoryLimit', 'number'));
+      if (kind === 'DaemonSet') {
+        settings.push(select(['spec', 'updateStrategy', 'type'], 'k8s.field.strategy', ['', 'RollingUpdate', 'OnDelete']));
+        settings.push(field(['spec', 'minReadySeconds'], 'k8s.field.minReadySeconds', 'number'));
+        settings.push(field([...pod.path, 'hostNetwork'], 'k8s.field.hostNetwork', 'boolean'));
+      }
+      if (['Deployment', 'StatefulSet', 'DaemonSet'].includes(kind)) settings.push(field(['spec', 'revisionHistoryLimit'], 'k8s.field.revisionHistoryLimit', 'number'));
       if (kind === 'CronJob') {
         settings.push(field(['spec', 'schedule'], 'k8s.field.schedule', 'string'));
         settings.push(field(['spec', 'timeZone'], 'k8s.field.timeZone', 'string'));
@@ -1285,6 +1474,20 @@ export function createK8s(YAML) {
       settings.push(field([...pod.path, 'terminationGracePeriodSeconds'], 'k8s.field.terminationGracePeriodSeconds', 'number'));
       settings.push(field([...pod.path, 'securityContext', 'runAsNonRoot'], 'k8s.field.runAsNonRoot', 'boolean'));
       group('spec', 'k8s.group.spec', settings);
+      group('nodeSelector', 'k8s.group.nodeSelector', mapFields([...pod.path, 'nodeSelector']),
+        adder('keyValue', [...pod.path, 'nodeSelector'], 'k8s.group.addNodeSelector', [['key', 'key'], ['value', 'value']]));
+      const tolerations = arr(pod.spec.tolerations).flatMap((_, i) => {
+        const base = [...pod.path, 'tolerations', i];
+        return [
+          field([...base, 'key'], 'k8s.field.key', 'string', '', { removable: true }),
+          select([...base, 'operator'], 'k8s.field.operator', ['', 'Equal', 'Exists']),
+          field([...base, 'value'], 'k8s.field.value', 'string'),
+          select([...base, 'effect'], 'k8s.field.effect', ['', ...EFFECTS]),
+        ];
+      });
+      group('tolerations', 'k8s.group.tolerations', tolerations, adder('toleration', [...pod.path, 'tolerations'], 'k8s.group.addToleration', [
+        ['key', 'key'], ['operator', 'operator', 'select', choose(['Equal', 'Exists'])], ['value', 'value'], ['effect', 'effect', 'select', choose(EFFECTS)],
+      ]));
       group('containers', 'k8s.group.containers', [], {
         ...adder('container', [...pod.path, 'containers'], 'k8s.group.addContainer', [['target', 'containerKind'], ['name', 'name'], ['image', 'image']]),
         inputs: [
@@ -1316,6 +1519,10 @@ export function createK8s(YAML) {
         for (const [section, resource, labelKey] of [['requests', 'cpu', 'requestsCpu'], ['requests', 'memory', 'requestsMemory'], ['limits', 'cpu', 'limitsCpu'], ['limits', 'memory', 'limitsMemory']]) {
           fields.push(field([...path, 'resources', section, resource], `k8s.field.${labelKey}`, 'string'));
         }
+        const gpu = Object.keys(map(get(c, ['resources', 'limits']))).find((key) => GPU_KEY.test(key))
+          ?? Object.keys(map(get(c, ['resources', 'requests']))).find((key) => GPU_KEY.test(key)) ?? '';
+        fields.push({ path: [...path, 'resources', 'gpuType'], labelKey: 'k8s.field.gpuType', label: 'gpuType', type: 'select', value: gpu, options: [...new Set(['', ...GPU_RESOURCES, gpu])] });
+        if (gpu) fields.push(field([...path, 'resources', 'limits', gpu], 'k8s.field.gpuCount', 'number'));
         for (const [key, fallback] of [['runAsNonRoot', get(pod.spec, ['securityContext', 'runAsNonRoot'])], ['allowPrivilegeEscalation', true], ['readOnlyRootFilesystem', false], ['privileged', false]]) {
           fields.push(field([...path, 'securityContext', key], `k8s.field.${key}`, 'boolean', fallback));
         }
@@ -1508,6 +1715,8 @@ export function createK8s(YAML) {
     const last = path.at(-1);
     const inStringMap = path.slice(0, -1).some((k) => STRING_MAPS.has(k));
     const envValue = last === 'value' && path.at(-3) === 'env';
+    if (Array.isArray(value) && path[0] === 'rules' && ['verbs', 'resources', 'apiGroups'].includes(last)) return { value: value.map(String), remove: false };
+    if (last === 'value' && path.at(-3) === 'tolerations') return { value: String(value ?? ''), remove: value === '' || value === null, skipIfMissing: true };
     const commandItem = typeof last === 'number' && ['command', 'args'].includes(path.at(-2));
     if (inStringMap || envValue || commandItem) {
       const text = String(value ?? '');
@@ -1564,6 +1773,12 @@ export function createK8s(YAML) {
     if (!Array.isArray(path) || !path.length) fail('k8s.err.path', { path: '' });
     if (knownKind(doc.js) === 'PersistentVolume' && path.join('.') === 'spec.volumeSource') return changeSource(text, opened, value);
     if (special && knownKind(doc.js) === 'Secret' && path.join('.') === 'type') return changeSecretType(text, docIndex, value);
+    if (special && path.at(-1) === 'gpuType' && path.at(-2) === 'resources') return changeGpu(text, docIndex, path.slice(0, -1), String(value ?? ''));
+    if (special && GPU_KEY.test(String(path.at(-1))) && path.at(-2) === 'limits') return setGpuCount(text, docIndex, path, value);
+    if (special && ['Role', 'ClusterRole'].includes(knownKind(doc.js)) && path[0] === 'rules' && path[2] === 'resources' && Array.isArray(value)) {
+      return setRuleResources(text, docIndex, path[1], value);
+    }
+    if (special && BINDING_KINDS.includes(knownKind(doc.js)) && path[0] === 'subjects' && path[2] === 'kind') return setSubjectKind(text, docIndex, path[1], String(value ?? ''));
     const result = coerce(doc.js, path, value);
 
     let existing = doc.yaml.contents;
@@ -1605,7 +1820,7 @@ export function createK8s(YAML) {
     } else {
       const node = createNode(doc.yaml, result.value);
       keepComments(existing, node);
-      if (YAML.isSeq(node) && (YAML.isSeq(existing) ? existing.flow : ['command', 'args'].includes(key))) node.flow = true;
+      if (YAML.isSeq(node) && (YAML.isSeq(existing) ? existing.flow : ['command', 'args', 'verbs', 'resources', 'apiGroups'].includes(key))) node.flow = true;
       if (YAML.isMap(parent) || YAML.isSeq(parent)) attach(parent, key, node, path);
       else fail('k8s.err.path', { path: dotted(path) });
     }
@@ -1657,6 +1872,101 @@ export function createK8s(YAML) {
     return out;
   }
 
+  const listsOf = (text, docIndex, path) => map(get(load(text).docs[docIndex].js, path));
+
+  /** Chooses the GPU of a container: one device by default, keeping the count when only the type changes. */
+  function changeGpu(text, docIndex, resources, name) {
+    if (name && !GPU_KEY.test(name)) return text;
+    const current = listsOf(text, docIndex, resources);
+    const present = [...new Set([...Object.keys(map(current.limits)), ...Object.keys(map(current.requests))])].filter((key) => GPU_KEY.test(key));
+    if (name && present.length === 1 && present[0] === name) return text;
+    const count = present.map((key) => map(current.limits)[key] ?? map(current.requests)[key]).find((v) => v !== undefined) ?? 1;
+    let out = text;
+    for (const key of present) {
+      for (const section of ['limits', 'requests']) {
+        if (Object.hasOwn(map(listsOf(out, docIndex, resources)[section]), key)) out = removeAt(out, docIndex, [...resources, section, key], true);
+      }
+    }
+    return name ? plainSet(out, docIndex, [...resources, 'limits', name], String(count)) : out;
+  }
+
+  /** A GPU count is set in limits; a request for the same device has to follow it. */
+  function setGpuCount(text, docIndex, path, value) {
+    const name = path.at(-1);
+    let out = plainSet(text, docIndex, path, value);
+    const requests = [...path.slice(0, -2), 'requests'];
+    if (value !== '' && Object.hasOwn(listsOf(out, docIndex, requests), name)) out = plainSet(out, docIndex, [...requests, name], value);
+    return out;
+  }
+
+  /** Chosen resources decide the API groups; groups of resources this editor does not know are kept. */
+  function setRuleResources(text, docIndex, i, resources) {
+    const rule = map(get(load(text).docs[docIndex].js, ['rules', i]));
+    const known = resources.map(groupOf).filter((group) => group !== null);
+    const unknown = resources.some((resource) => groupOf(resource) === null);
+    const groups = [...new Set([...(unknown ? arr(rule.apiGroups) : []), ...known])];
+    let out = plainSet(text, docIndex, ['rules', i, 'resources'], resources);
+    if (groups.length && !arr(rule.apiGroups).includes('*')) out = plainSet(out, docIndex, ['rules', i, 'apiGroups'], groups);
+    return out;
+  }
+
+  /** Users and Groups carry the RBAC API group; ServiceAccounts carry a namespace instead. */
+  function setSubjectKind(text, docIndex, i, kind) {
+    const base = ['subjects', i];
+    let out = plainSet(text, docIndex, [...base, 'kind'], kind);
+    const drop = (key) => {
+      if (Object.hasOwn(map(get(load(out).docs[docIndex].js, base)), key)) out = removeAt(out, docIndex, [...base, key], true);
+    };
+    if (kind === 'ServiceAccount') {
+      drop('apiGroup');
+      if (load(out).docs[docIndex].js.kind === 'ClusterRoleBinding') out = plainSet(out, docIndex, [...base, 'namespace'], 'default');
+    } else {
+      drop('namespace');
+      out = plainSet(out, docIndex, [...base, 'apiGroup'], RBAC_GROUP);
+    }
+    return out;
+  }
+
+  /** Creates a role and its binding for the ServiceAccount of document `docIndex`. */
+  function grant(text, docIndex, { resources = [], verbs = [], scope = 'namespace' }) {
+    const state = load(text);
+    const account = map(state.docs[docIndex]?.js);
+    const name = str(map(account.metadata).name);
+    if (account.kind !== 'ServiceAccount' || !name) fail('k8s.err.required', { name: 'ServiceAccount name' });
+    if (!resources.length) fail('k8s.err.required', { name: 'resources' });
+    if (!verbs.length) fail('k8s.err.required', { name: 'verbs' });
+    const cluster = scope === 'cluster';
+    if (!cluster && resources.some(isClusterResource)) fail('k8s.err.clusterOnly', { resource: resources.find(isClusterResource) });
+    const namespace = str(map(account.metadata).namespace);
+    const roleKind = cluster ? 'ClusterRole' : 'Role';
+    const bindingKind = cluster ? 'ClusterRoleBinding' : 'RoleBinding';
+    const used = new Set(state.docs.map(identity).map((d) => `${d.kind}/${d.name}`));
+    const free = (kind, wanted) => {
+      let candidate = wanted;
+      for (let i = 2; used.has(`${kind}/${candidate}`); i++) candidate = `${wanted}-${i}`;
+      return candidate;
+    };
+    const roleName = free(roleKind, `${name}-role`);
+    const meta = (objectName) => ({ name: objectName, ...(!cluster && namespace ? { namespace } : {}) });
+    const objects = [
+      { apiVersion: API_VERSIONS[roleKind], kind: roleKind, metadata: meta(roleName), rules: rulesFor(resources, verbs) },
+      {
+        apiVersion: API_VERSIONS[bindingKind], kind: bindingKind, metadata: meta(free(bindingKind, `${name}-binding`)),
+        subjects: [{ kind: 'ServiceAccount', name, ...(cluster || namespace ? { namespace: namespace ?? 'default' } : {}) }],
+        roleRef: { apiGroup: RBAC_GROUP, kind: roleKind, name: roleName },
+      },
+    ];
+    const added = objects.map((object) => {
+      const yamlDoc = new YAML.Document();
+      yamlDoc.contents = createNode(yamlDoc, object);
+      // Short lists read better on one line.
+      YAML.visit(yamlDoc, { Pair: (_, pair) => { if (['apiGroups', 'resources', 'verbs'].includes(keyText(pair.key)) && YAML.isSeq(pair.value)) pair.value.flow = true; } });
+      return yamlDoc.toString({ lineWidth: 0, flowCollectionPadding: false });
+    });
+    const base = state.text.trimEnd();
+    return finish(state, `${base}\n---\n${added.join('---\n')}`);
+  }
+
   function sameData(yamlDoc, js) {
     try {
       return JSON.stringify(yamlDoc.toJS({ maxAliasCount: MAX_ALIASES })) === JSON.stringify(js);
@@ -1675,6 +1985,9 @@ export function createK8s(YAML) {
       if (list === 'env' && (rest[0] === 'value' || rest[0] === 'valueFrom')) return path.slice(0, i + 2);
       if (list === 'ports' && rest.length === 1 && (rest[0] === 'containerPort' || rest[0] === 'port')) return path.slice(0, i + 2);
       if (list === 'paths' && rest.length === 1 && rest[0] === 'path') return path.slice(0, i + 2);
+      if (list === 'tolerations' && rest.length === 1 && rest[0] === 'key') return path.slice(0, i + 2);
+      if (list === 'subjects' && rest.length === 1 && rest[0] === 'name') return path.slice(0, i + 2);
+      if (list === 'rules' && i === 0 && rest.length === 1 && rest[0] === 'verbs') return path.slice(0, i + 2);
       if ((list === 'containers' || list === 'initContainers') && rest.length === 1 && rest[0] === 'name') return path.slice(0, i + 2);
     }
     return path;
@@ -1688,6 +2001,8 @@ export function createK8s(YAML) {
     if (exact !== true) {
       if (knownKind(doc.js) === 'PersistentVolume' && path.join('.') === 'spec.volumeSource') return changeSource(text, opened, '');
       if (knownKind(doc.js) === 'Secret' && path.join('.') === 'type') return changeSecretType(text, docIndex, 'Opaque');
+      if (path.at(-1) === 'gpuType' && path.at(-2) === 'resources') return changeGpu(text, docIndex, path.slice(0, -1), '');
+      if (GPU_KEY.test(String(path.at(-1))) && path.at(-2) === 'limits') return changeGpu(text, docIndex, path.slice(0, -2), '');
     }
     const target = exact === true ? path : entryPath(path);
     const chain = [doc.yaml.contents];
@@ -1714,6 +2029,8 @@ export function createK8s(YAML) {
   }
 
   function addItem(text, docIndex, add, values = {}) {
+    // This one adds two objects rather than an entry of this one.
+    if (add.type === 'grant') return grant(text, docIndex, values);
     const opened = open(text, docIndex);
     const { doc } = opened;
     const value = (name) => String(values[name] ?? '').trim();
@@ -1816,6 +2133,34 @@ export function createK8s(YAML) {
       case 'pullSecret':
         append(path, { name: required('name') });
         break;
+      case 'permission': {
+        const chosen = (name) => (arr(values[name]).length ? arr(values[name]).map(String) : fail('k8s.err.required', { name }));
+        const rules = rulesFor(chosen('resources'), chosen('verbs'));
+        for (const rule of rules) append(path, rule);
+        const seq = current(path);
+        for (const entry of seq.items.slice(-rules.length)) for (const pair of entry.items) pair.value.flow = true;
+        break;
+      }
+      case 'subject': {
+        const kind = value('kind') || 'ServiceAccount';
+        const name = required('name');
+        const cluster = knownKind(doc.js) === 'ClusterRoleBinding';
+        if (list(path).some((s_) => str(s_.kind) === kind && str(s_.name) === name && (str(s_.namespace) ?? '') === value('namespace'))) fail('k8s.err.duplicate', { name: clip(name) });
+        const namespace = value('namespace') || (cluster ? 'default' : '');
+        append(path, kind === 'ServiceAccount' ? { kind, name, ...(namespace ? { namespace } : {}) } : { kind, name, apiGroup: RBAC_GROUP });
+        break;
+      }
+      case 'toleration': {
+        const operator = value('operator') || 'Equal';
+        const entry = {};
+        if (value('key')) entry.key = value('key');
+        else if (operator !== 'Exists') fail('k8s.err.required', { name: 'key' });
+        entry.operator = operator;
+        if (operator !== 'Exists' && value('value')) entry.value = value('value');
+        if (value('effect')) entry.effect = value('effect');
+        append(path, entry);
+        break;
+      }
       case 'ingressRule': {
         const rule = { http: { paths: [backend()] } };
         append(path, value('host') ? { host: value('host'), ...rule } : rule);
@@ -1890,6 +2235,20 @@ export function createK8s(YAML) {
 
       if (kind === 'Namespace') push(`pod-security: ${clip(map(map(doc.js.metadata).labels)['pod-security.kubernetes.io/enforce'] ?? '-')}`);
       if (kind === 'ServiceAccount') push(`automountServiceAccountToken: ${clip(doc.js.automountServiceAccountToken ?? true)}`);
+      if (kind === 'Role' || kind === 'ClusterRole') {
+        for (const rule of arr(js.rules).map(map)) push(clip(`${arr(rule.verbs).map(str).join(',')}: ${arr(rule.resources ?? rule.nonResourceURLs).map(str).join(', ')}`, 120));
+      }
+      if (BINDING_KINDS.includes(kind)) {
+        const role = map(js.roleRef);
+        for (const subject of arr(js.subjects).map(map)) push(`${clip(subject.kind)} ${clip(subject.name)} → ${clip(role.kind)} ${clip(role.name)}`);
+        if (str(role.name) && !DEFAULT_CLUSTER_ROLES.includes(str(role.name))) {
+          link(doc.index, idx.find(str(role.kind), str(role.name), id.namespace)?.doc ?? null, 'uses', `${clip(role.kind)}/${clip(role.name)}`);
+        }
+        for (const subject of arr(js.subjects).map(map)) {
+          if (subject.kind !== 'ServiceAccount' || !str(subject.name) || subject.name === 'default') continue;
+          link(doc.index, idx.find('ServiceAccount', str(subject.name), str(subject.namespace) ?? id.namespace)?.doc ?? null, 'uses', `ServiceAccount/${clip(subject.name)}`);
+        }
+      }
       if (kind === 'PersistentVolume') push(`${clip(get(spec, ['capacity', 'storage']) ?? '?')} · ${clip(arr(spec.accessModes)[0] ?? '?')}`);
       if (kind === 'PersistentVolumeClaim' && str(spec.volumeName)) {
         link(doc.index, idx.find('PersistentVolume', str(spec.volumeName), null)?.doc ?? null, 'uses', `PersistentVolume/${clip(spec.volumeName)}`);
@@ -1972,12 +2331,12 @@ export function createK8s(YAML) {
 
   // ----- editing several objects at once -----
 
-  const CLUSTER_SCOPED = ['PersistentVolume', 'Namespace'];
+  const CLUSTER_SCOPED = ['PersistentVolume', 'Namespace', 'ClusterRole', 'ClusterRoleBinding'];
   const labelPlaces = (js) => {
     const places = [['metadata', 'labels']];
     const kind = knownKind(js);
     if (kind === 'Service') places.push(['spec', 'selector']);
-    if (['Deployment', 'StatefulSet', 'Job'].includes(kind)) places.push(['spec', 'selector', 'matchLabels'], ['spec', 'template', 'metadata', 'labels']);
+    if (['Deployment', 'StatefulSet', 'DaemonSet', 'Job'].includes(kind)) places.push(['spec', 'selector', 'matchLabels'], ['spec', 'template', 'metadata', 'labels']);
     if (kind === 'CronJob') places.push(['spec', 'jobTemplate', 'metadata', 'labels'], ['spec', 'jobTemplate', 'spec', 'template', 'metadata', 'labels']);
     arr(get(js, ['spec', 'volumeClaimTemplates'])).forEach((_, n) => places.push(['spec', 'volumeClaimTemplates', n, 'metadata', 'labels']));
     return places;
@@ -2007,8 +2366,19 @@ export function createK8s(YAML) {
   /** Sets (or with '' removes) the namespace of every namespaced object. */
   function setNamespaceAll(text, namespace, only = null) {
     if (namespace && (namespace.length > 63 || !DNS_LABEL.test(namespace))) fail('k8s.err.name', { kind: 'Namespace', name: clip(namespace) });
-    return knownDocs(text, only).filter((d) => !CLUSTER_SCOPED.includes(knownKind(d.js)))
-      .reduce((out, d) => setValue(out, d.index, ['metadata', 'namespace'], namespace), text);
+    const docs = knownDocs(text, only);
+    const moved = new Set(docs.filter((d) => knownKind(d.js) === 'ServiceAccount').map((d) => str(map(d.js.metadata).name)));
+    let out = docs.filter((d) => !CLUSTER_SCOPED.includes(knownKind(d.js)))
+      .reduce((result, d) => setValue(result, d.index, ['metadata', 'namespace'], namespace), text);
+    // Bindings that name a moved ServiceAccount with its namespace follow it.
+    for (const doc of docs.filter((d) => BINDING_KINDS.includes(knownKind(d.js)))) {
+      arr(doc.js.subjects).forEach((subject, n) => {
+        if (map(subject).kind === 'ServiceAccount' && map(subject).namespace !== undefined && moved.has(str(subject.name)) && namespace) {
+          out = setValue(out, doc.index, ['subjects', n, 'namespace'], namespace);
+        }
+      });
+    }
+    return out;
   }
 
   const labelValue = (value) => {
@@ -2060,6 +2430,10 @@ export function createK8s(YAML) {
     if (pod) add('ServiceAccount', pod.spec.serviceAccountName, [...pod.path, 'serviceAccountName']);
     if (kind === 'ServiceAccount') arr(js.imagePullSecrets).forEach((s, n) => add('Secret', map(s).name, ['imagePullSecrets', n, 'name']));
     if (kind === 'StatefulSet') add('Service', spec.serviceName, ['spec', 'serviceName']);
+    if (BINDING_KINDS.includes(kind)) {
+      add(str(map(js.roleRef).kind), map(js.roleRef).name, ['roleRef', 'name']);
+      arr(js.subjects).forEach((subject, n) => { if (map(subject).kind === 'ServiceAccount') add('ServiceAccount', map(subject).name, ['subjects', n, 'name']); });
+    }
     if (kind === 'PersistentVolumeClaim') add('PersistentVolume', spec.volumeName, ['spec', 'volumeName']);
     if (kind === 'Route') {
       add('Service', map(spec.to).name, ['spec', 'to', 'name']);
@@ -2086,8 +2460,14 @@ export function createK8s(YAML) {
     let out = setValue(text, docIndex, ['metadata', 'name'], name);
     // Renaming a Namespace moves the objects that were in it.
     if (kind === 'Namespace') {
-      return knownDocs(text).filter((d) => str(map(d.js.metadata).namespace) === old)
+      out = knownDocs(text).filter((d) => str(map(d.js.metadata).namespace) === old)
         .reduce((result, d) => setValue(result, d.index, ['metadata', 'namespace'], name), out);
+      for (const doc of knownDocs(text).filter((d) => BINDING_KINDS.includes(knownKind(d.js)))) {
+        arr(doc.js.subjects).forEach((subject, n) => {
+          if (str(map(subject).namespace) === old) out = setValue(out, doc.index, ['subjects', n, 'namespace'], name);
+        });
+      }
+      return out;
     }
     for (const doc of knownDocs(text)) {
       const own = str(map(doc.js.metadata).namespace);

@@ -41,7 +41,7 @@ export const ANNOTATIONS = {
 };
 export const ANNOTATION_KEYS = Object.keys(ANNOTATIONS);
 
-const WORKLOADS = ['Deployment', 'StatefulSet', 'Job', 'CronJob'];
+const WORKLOADS = ['Deployment', 'StatefulSet', 'DaemonSet', 'Job', 'CronJob'];
 // Which objects an annotation means something on. Keys not listed here fit any object.
 const ANNOTATION_KINDS = [
   [/^nginx\.ingress\.kubernetes\.io\//, ['Ingress']],

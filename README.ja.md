@@ -228,7 +228,9 @@ docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i
 
 Web エディター上部の **Kubernetes** を開きます。左のフォームを入力すると中央の YAML が変わり、コメントは保持されます。
 
-- 対応する種類: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Namespace
+- 対応する種類: Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace
+- **GPU:** コンテナーの設定で `nvidia.com/gpu`・`amd.com/gpu`・Intel を選ぶと `limits` に書き込まれます。nodeSelector と toleration は別の項目です。
+- **権限 (RBAC):** ServiceAccount の **このアカウントに権限を与える** でリソースと操作をチェックすると、Role (または ClusterRole) とバインディングが作られます。Role では操作をチェックボックスで変更でき、`apiGroups` はチェックしたリソースに合わせます。`*`、`cluster-admin`、Secret へのアクセスは指摘します。
 - よくある間違いの検査: 何も選ばない selector、リソース制限なし、タグのないイメージ、存在しないオブジェクトの参照
 - **Dockerfile との連携:** `containerPort` と `EXPOSE`、`runAsNonRoot` と `USER`、`command`/`args` が置き換える内容
 - Secret の値は伏せて表示し、ブラウザーには保存しません。

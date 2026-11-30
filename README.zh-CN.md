@@ -228,7 +228,9 @@ docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i
 
 点击网页编辑器顶部的 **Kubernetes**。填写左侧表单，中间的 YAML 随之改变，注释会保留。
 
-- 支持类型：Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Namespace
+- 支持类型：Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace
+- **GPU：** 在容器设置中选择 `nvidia.com/gpu`、`amd.com/gpu` 或 Intel，会写入 `limits`。节点选择（nodeSelector）和容忍度有单独的区域。
+- **权限（RBAC）：** 在 ServiceAccount 的 **为该账号授权** 中勾选资源和动作，会同时创建 Role（或 ClusterRole）及其绑定。在 Role 中用复选框修改动作，`apiGroups` 随所选资源调整。`*`、`cluster-admin` 和 Secret 访问会给出提示。
 - 检查常见错误：匹配不到任何对象的 selector、缺少资源限制、未指定标签的镜像、引用不存在的对象
 - **与 Dockerfile 联动：** `containerPort` 对照 `EXPOSE`，`runAsNonRoot` 对照 `USER`，以及 `command`/`args` 覆盖的内容
 - Secret 值以掩码显示，且不会保存在浏览器中。
