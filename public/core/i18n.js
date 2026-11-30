@@ -155,6 +155,10 @@ export const MESSAGES = {
   'build.folderInfo': ['{count} entries in {path}', '{path} 에 항목 {count}개', '{path} 中共有 {count} 个条目', '{path} に {count} 件の項目'],
 
   // web UI
+  'ui.theme': ['Theme', '테마', '主题', 'テーマ'],
+  'ui.themeAuto': ['Theme: system', '테마: 시스템', '主题：跟随系统', 'テーマ: システム'],
+  'ui.themeLight': ['Light', '밝게', '浅色', 'ライト'],
+  'ui.themeDark': ['Dark', '어둡게', '深色', 'ダーク'],
   'ui.title': ['Container Editor', 'Container Editor', 'Container Editor', 'Container Editor'],
   'ui.new': ['New…', '새로 만들기…', '新建…', '新規作成…'],
   'ui.open': ['Open', '열기', '打开', '開く'],

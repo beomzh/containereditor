@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Container Editor · Kubernetes</title>
   <link rel="icon" href="data:,">
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="k8s.css">
 </head>
@@ -25,6 +26,11 @@
     <button id="keys" data-i18n="k.button">⌨ Shortcuts</button>
     <span class="spacer"></span>
     <button id="check" class="primary" data-i18n="k8s.ui.check" disabled>Check images</button>
+    <select id="theme" data-i18n-label="ui.theme">
+      <option value="auto" data-i18n="ui.themeAuto">Theme: system</option>
+      <option value="light" data-i18n="ui.themeLight">Light</option>
+      <option value="dark" data-i18n="ui.themeDark">Dark</option>
+    </select>
     <select id="language" data-i18n-label="ui.language"></select>
     <input id="file" type="file" accept=".yaml,.yml,.json,text/yaml,application/yaml" hidden>
   </header>

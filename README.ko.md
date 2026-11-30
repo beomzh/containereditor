@@ -188,6 +188,7 @@ containereditor serve --allow-host 192.168.0.10 --lang ko
 - `Ctrl/Cmd+/` 주석, `Alt/Option+↑↓` 줄 이동(`Shift` 를 더하면 복제).
 - `RUN dnf install -y tel` 을 치면 `telnet` 을 추천합니다. 패키지 이름은 배포판(`apt`, `dnf`, `apk`, `pip`, `npm`)에 맞춥니다.
 - 옆 폼에 입력한 값은 바로 반영됩니다.
+- 테마는 상단에서 밝게·어둡게·시스템 중에 고릅니다.
 
 ## Kubernetes YAML
 

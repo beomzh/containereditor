@@ -31,6 +31,7 @@ export const K8S_UI_MESSAGES = {
   'k8s.ui.hide': ['Hide', '숨기기', '隐藏', '隠す'],
   'k8s.ui.removeField': ['Remove {name}', '{name} 삭제', '删除 {name}', '{name} を削除'],
 
+  'k8s.ui.appName': ['Application name (e.g. my-app)', '앱 이름 (예: my-app)', '应用名称（如 my-app）', 'アプリ名 (例: my-app)'],
   'k8s.ui.short.Deployment': ['run an app', '앱 실행', '运行应用', 'アプリを実行'],
   'k8s.ui.short.StatefulSet': ['app with its own data', '데이터를 가진 앱', '有状态应用', 'データを持つアプリ'],
   'k8s.ui.short.Job': ['run a task once', '작업 한 번 실행', '运行一次性任务', '一度だけ実行'],

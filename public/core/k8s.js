@@ -42,7 +42,7 @@ const AMBIGUOUS = /^(?:|~|null|true|false|yes|no|on|off|y|n|[-+]?[0-9][0-9_]*(?:
 const NUMBER_KEYS = new Set([
   'replicas', 'containerPort', 'port', 'number', 'targetPort', 'nodePort', 'hostPort', 'backoffLimit', 'runAsUser', 'runAsGroup', 'fsGroup',
   'completions', 'parallelism', 'successfulJobsHistoryLimit', 'failedJobsHistoryLimit', 'activeDeadlineSeconds',
-  'ttlSecondsAfterFinished', 'terminationGracePeriodSeconds', 'revisionHistoryLimit',
+  'ttlSecondsAfterFinished', 'terminationGracePeriodSeconds', 'revisionHistoryLimit', 'startingDeadlineSeconds',
 ]);
 const BOOLEAN_KEYS = new Set(['runAsNonRoot', 'privileged', 'allowPrivilegeEscalation', 'readOnlyRootFilesystem', 'automountServiceAccountToken', 'suspend', 'hostNetwork']);
 const STRING_MAPS = new Set(['data', 'stringData', 'binaryData', 'annotations', 'labels', 'matchLabels', 'selector', 'nodeSelector']);
@@ -50,7 +50,7 @@ const STRING_MAPS = new Set(['data', 'stringData', 'binaryData', 'annotations', 
 const OPTIONAL_KEYS = new Set([
   ...NUMBER_KEYS, ...BOOLEAN_KEYS, 'namespace', 'cpu', 'memory', 'storage', 'imagePullPolicy', 'storageClassName', 'ingressClassName',
   'host', 'termination', 'concurrencyPolicy', 'restartPolicy', 'serviceName', 'type', 'command', 'args', 'protocol',
-  'volumeName', 'persistentVolumeReclaimPolicy',
+  'volumeName', 'persistentVolumeReclaimPolicy', 'timeZone', 'serviceAccountName',
 ]);
 // Empty parents that are dropped together with their last child.
 const PRUNABLE = new Set([
@@ -241,7 +241,7 @@ ${task(6)}`;
     case 'Deployment': return workload(false);
     case 'StatefulSet': return workload(true);
     case 'Job': return `${head}spec:\n  backoffLimit: 3\n${jobSpec(2)}\n`;
-    case 'CronJob': return `${head}spec:\n  schedule: "0 3 * * *"\n  concurrencyPolicy: Forbid\n  jobTemplate:\n    spec:\n${jobSpec(6)}\n`;
+    case 'CronJob': return `${head}spec:\n  schedule: "0 3 * * *"\n  concurrencyPolicy: Forbid\n  successfulJobsHistoryLimit: 3\n  failedJobsHistoryLimit: 1\n  jobTemplate:\n    spec:\n${jobSpec(6)}\n`;
     case 'Service': return `${head}spec:\n  type: ClusterIP\n  selector:\n    ${label}\n  ports:\n    - name: http\n      port: 80\n      targetPort: 8080\n`;
     case 'ConfigMap': return `${head}data:\n  LOG_LEVEL: info\n`;
     case 'Secret': return `${head}type: Opaque\ndata:\n  username: ${encodeBase64('app')}\n  password: ${encodeBase64('change-me')}\n`;
@@ -574,7 +574,26 @@ export function createK8s(YAML) {
     else if (kind === 'Route') checkRoute(ctx);
     else if (kind === 'PersistentVolume') checkVolume(ctx);
     else checkClaim(ctx);
+    checkCounts(ctx);
     return undefined;
+  }
+
+  // Counts and durations that must be whole numbers of zero or more.
+  function checkCounts(ctx) {
+    const { js, at, kind } = ctx;
+    const places = {
+      Deployment: [['spec']], StatefulSet: [['spec']], Job: [['spec']], CronJob: [['spec'], ['spec', 'jobTemplate', 'spec']],
+    }[kind] ?? [];
+    const keys = ['successfulJobsHistoryLimit', 'failedJobsHistoryLimit', 'startingDeadlineSeconds', 'backoffLimit', 'completions', 'parallelism',
+      'activeDeadlineSeconds', 'ttlSecondsAfterFinished', 'replicas', 'revisionHistoryLimit'];
+    for (const base of places) {
+      for (const key of keys) {
+        const value = get(js, [...base, key]);
+        if (value !== undefined && value !== null && !(Number.isInteger(value) && value >= 0)) {
+          at('error', [...base, key], 'count', 'k8s.diag.count', { field: key, value: clip(value) });
+        }
+      }
+    }
   }
 
   function reference(ctx, kind, name, path, { key = null, optional = false } = {}) {
@@ -1098,15 +1117,26 @@ export function createK8s(YAML) {
       const settings = [];
       if (kind === 'Deployment' || kind === 'StatefulSet') settings.push(field(['spec', 'replicas'], 'k8s.field.replicas', 'number'));
       if (kind === 'StatefulSet') settings.push(field(['spec', 'serviceName'], 'k8s.field.serviceName', 'string'));
+      if (kind === 'Deployment') settings.push(select(['spec', 'strategy', 'type'], 'k8s.field.strategy', ['', 'RollingUpdate', 'Recreate']));
+      if (kind === 'Deployment' || kind === 'StatefulSet') settings.push(field(['spec', 'revisionHistoryLimit'], 'k8s.field.revisionHistoryLimit', 'number'));
       if (kind === 'CronJob') {
         settings.push(field(['spec', 'schedule'], 'k8s.field.schedule', 'string'));
+        settings.push(field(['spec', 'timeZone'], 'k8s.field.timeZone', 'string'));
         settings.push(select(['spec', 'concurrencyPolicy'], 'k8s.field.concurrencyPolicy', ['', 'Allow', 'Forbid', 'Replace']));
+        settings.push(field(['spec', 'successfulJobsHistoryLimit'], 'k8s.field.successfulJobsHistoryLimit', 'number'));
+        settings.push(field(['spec', 'failedJobsHistoryLimit'], 'k8s.field.failedJobsHistoryLimit', 'number'));
+        settings.push(field(['spec', 'startingDeadlineSeconds'], 'k8s.field.startingDeadlineSeconds', 'number'));
+        settings.push(field(['spec', 'suspend'], 'k8s.field.suspend', 'boolean'));
       }
       if (kind === 'Job' || kind === 'CronJob') {
         const jobBase = kind === 'Job' ? ['spec'] : ['spec', 'jobTemplate', 'spec'];
-        settings.push(field([...jobBase, 'backoffLimit'], 'k8s.field.backoffLimit', 'number'));
+        for (const key of ['backoffLimit', 'completions', 'parallelism', 'activeDeadlineSeconds', 'ttlSecondsAfterFinished']) {
+          settings.push(field([...jobBase, key], `k8s.field.${key}`, 'number'));
+        }
         settings.push(select([...pod.path, 'restartPolicy'], 'k8s.field.restartPolicy', ['OnFailure', 'Never']));
       }
+      settings.push(field([...pod.path, 'serviceAccountName'], 'k8s.field.serviceAccountName', 'string'));
+      settings.push(field([...pod.path, 'terminationGracePeriodSeconds'], 'k8s.field.terminationGracePeriodSeconds', 'number'));
       settings.push(field([...pod.path, 'securityContext', 'runAsNonRoot'], 'k8s.field.runAsNonRoot', 'boolean'));
       group('spec', 'k8s.group.spec', settings);
       group('containers', 'k8s.group.containers', [], adder('container', [...pod.path, 'containers'], 'k8s.group.addContainer',
@@ -1176,9 +1206,13 @@ export function createK8s(YAML) {
         if (decoded.valid && decoded.text === null) extra.label = `${key} (binary)`;
         return extra;
       });
-      const addData = adder('data', ['data'], 'k8s.group.addData', [['key', 'key'], ['value', 'value', 'text']]);
-      group('data', 'k8s.group.data', data, addData);
-      if (secret && isMap(js.stringData)) group('stringData', 'k8s.group.stringData', mapFields(['stringData'], () => ({ secret: true })));
+      const inputs = [['key', 'key'], ['value', 'value', 'text']];
+      group('data', secret ? 'k8s.group.secretData' : 'k8s.group.data', data, adder('data', ['data'], 'k8s.group.addData', inputs));
+      // A Secret can also take plain text, so both places are always offered.
+      if (secret) {
+        group('stringData', 'k8s.group.stringData', mapFields(['stringData'], () => ({ secret: true })),
+          adder('data', ['stringData'], 'k8s.group.addStringData', inputs));
+      }
     }
 
     function ingressForm() {

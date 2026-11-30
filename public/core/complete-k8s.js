@@ -56,13 +56,16 @@ const podSpec = (restart) => o({
 const podTemplate = (restart) => o({ metadata, spec: podSpec(restart) });
 const selector = o({ matchLabels: labels });
 const claimSpec = { accessModes: v('ReadWriteOnce', 'ReadOnlyMany', 'ReadWriteMany', 'ReadWriteOncePod'), resources: o({ requests: o({ storage: x('1Gi', '10Gi', '50Gi') }) }), storageClassName: leaf };
-const jobSpec = { template: podTemplate(['Never', 'OnFailure']), backoffLimit: x('0', '3', '6'), completions: x('1'), parallelism: x('1') };
+const jobSpec = {
+  template: podTemplate(['Never', 'OnFailure']), backoffLimit: x('0', '3', '6'), completions: x('1'), parallelism: x('1'),
+  activeDeadlineSeconds: x('600', '3600'), ttlSecondsAfterFinished: x('300', '86400'),
+};
 
 const SPECS = {
   Deployment: { spec: o({ replicas: x('1', '2', '3'), selector, template: podTemplate(['Always']), strategy: o({ type: v('RollingUpdate', 'Recreate') }) }) },
   StatefulSet: { spec: o({ replicas: x('1', '3'), serviceName: ref('Service'), selector, template: podTemplate(['Always']), volumeClaimTemplates: list({ metadata, spec: o(claimSpec) }) }) },
   Job: { spec: o(jobSpec) },
-  CronJob: { spec: o({ schedule: x('"0 3 * * *"', '"*/5 * * * *"', '"@daily"'), concurrencyPolicy: v('Allow', 'Forbid', 'Replace'), successfulJobsHistoryLimit: x('3'), failedJobsHistoryLimit: x('1'), jobTemplate: o({ spec: o(jobSpec) }) }) },
+  CronJob: { spec: o({ schedule: x('"0 3 * * *"', '"*/5 * * * *"', '"@daily"'), concurrencyPolicy: v('Allow', 'Forbid', 'Replace'), successfulJobsHistoryLimit: x('3'), failedJobsHistoryLimit: x('1'), startingDeadlineSeconds: x('60', '300'), suspend: bool, timeZone: x('Asia/Seoul', 'Etc/UTC'), jobTemplate: o({ spec: o(jobSpec) }) }) },
   Service: { spec: o({ type: v('ClusterIP', 'NodePort', 'LoadBalancer', 'ExternalName'), selector: labels, ports: list({ name: x('http', 'https'), port: x('80', '443'), targetPort: { port: true }, protocol: v('TCP', 'UDP'), nodePort: x('30080') }), clusterIP: x('None') }) },
   ConfigMap: { data: o({}), immutable: bool },
   Secret: { type: v('Opaque', 'kubernetes.io/tls', 'kubernetes.io/dockerconfigjson', 'kubernetes.io/basic-auth'), data: o({}), stringData: o({}), immutable: bool },

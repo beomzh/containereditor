@@ -4,13 +4,21 @@
   --accent: #2563eb; --error: #d92d20; --warning: #b25e09; --info: #2563eb; --ok: #067647;
   --kw: #7c3aed; --var: #b25e09; --str: #067647; --comment: #8a93a3;
 }
+/* Dark colours: from the system unless a theme was chosen. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #11141a; --panel: #181c24; --text: #e6e9ef; --muted: #939db0; --border: #2b313d;
     --accent: #6ea0ff; --error: #ff7a70; --warning: #f5b45a; --info: #6ea0ff; --ok: #5fd39b;
     --kw: #b79cff; --var: #f5b45a; --str: #5fd39b; --comment: #6f7a8e;
   }
 }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #11141a; --panel: #181c24; --text: #e6e9ef; --muted: #939db0; --border: #2b313d;
+  --accent: #6ea0ff; --error: #ff7a70; --warning: #f5b45a; --info: #6ea0ff; --ok: #5fd39b;
+  --kw: #b79cff; --var: #f5b45a; --str: #5fd39b; --comment: #6f7a8e;
+}
+:root[data-theme="light"] { color-scheme: light; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, -apple-system, sans-serif; }

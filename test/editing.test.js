@@ -92,3 +92,20 @@ test('PersistentVolume: template, checks, form, claim link and suggestions', () 
   const claim = 'kind: PersistentVolume\nmetadata:\n  name: data\n---\nkind: PersistentVolumeClaim\nspec:\n  volumeName: ';
   assert.deepEqual(completeK8s(claim, claim.length).items.map((i) => i.label), ['data']);
 });
+
+test('CronJob options and Secret stringData are in the form', () => {
+  const k8s = createK8s(YAML);
+  const paths = (text) => k8s.form(text, 0).groups.flatMap((g) => g.fields.map((f) => f.path.join('.')));
+  const cron = k8s.template('CronJob');
+  for (const path of ['spec.successfulJobsHistoryLimit', 'spec.failedJobsHistoryLimit', 'spec.suspend', 'spec.timeZone', 'spec.startingDeadlineSeconds',
+    'spec.jobTemplate.spec.completions', 'spec.jobTemplate.spec.ttlSecondsAfterFinished']) assert.ok(paths(cron).includes(path), path);
+  const changed = k8s.setValue(cron, 0, ['spec', 'failedJobsHistoryLimit'], 5);
+  assert.match(changed, /failedJobsHistoryLimit: 5/);
+  assert.ok(k8s.validate(cron.replace('failedJobsHistoryLimit: 1', 'failedJobsHistoryLimit: -1')).some((d) => d.code === 'count'));
+
+  const secret = k8s.template('Secret');
+  const add = k8s.form(secret, 0).groups.find((g) => g.id === 'stringData').add;
+  const added = k8s.addItem(secret, 0, add, { key: 'greeting', value: 'hello' });
+  assert.match(added, /stringData:\n {2}greeting: hello/);
+  assert.deepEqual(k8s.validate(added).filter((d) => d.severity === 'error'), []);
+});

@@ -336,7 +336,22 @@ function addKind(kind, name) {
   toast(t('k8s.ui.added', { kind }));
 }
 
-const starter = () => k8s.addDocument(k8s.template('Deployment', { name: 'my-app' }), 'Service', { name: 'my-app' });
+const starter = (name = 'my-app') => k8s.addDocument(k8s.template('Deployment', { name }), 'Service', { name });
+let starterName = 'my-app';
+
+function starterForm() {
+  const name = h('input', { class: 'mono', value: starterName, placeholder: t('k8s.ui.appName'), 'aria-label': t('k8s.ui.appName'), oninput: () => { starterName = name.value; } });
+  name.dataset.key = 'starter-name';
+  return h('form', {
+    onsubmit: (e) => {
+      e.preventDefault();
+      edit(() => starter(name.value.trim() || 'my-app'));
+    },
+  },
+  h('div', { class: 'muted' }, t('k8s.ui.appName')),
+  h('div', { class: 'row' }, name),
+  h('button', { type: 'submit', class: 'primary' }, t('k8s.ui.starter')));
+}
 
 const kindOptions = () => KINDS.map((kind) => h('option', { value: kind }, `${kind} · ${t(`k8s.ui.short.${kind}`)}`));
 
@@ -373,7 +388,7 @@ function documentsCard() {
     h('h2', {}, t('k8s.ui.objects')),
     items.length ? h('ul', { class: 'docs' }, items) : h('div', { class: 'empty' },
       h('div', { class: 'muted' }, t('k8s.ui.noObjects')),
-      h('button', { class: 'primary', onclick: () => edit(starter) }, t('k8s.ui.starter'))),
+      starterForm()),
     h('form', {
       onsubmit: (e) => {
         e.preventDefault();

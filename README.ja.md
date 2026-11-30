@@ -188,6 +188,7 @@ containereditor serve --allow-host 192.168.0.10 --lang ja
 - `Ctrl/Cmd+/` でコメント、`Alt/Option+↑↓` で行移動 (`Shift` を加えると複製)。
 - `RUN dnf install -y tel` と入力すると `telnet` を提案します。パッケージ名はディストリビューション (`apt`、`dnf`、`apk`、`pip`、`npm`) に合わせます。
 - 横のフォームに入力した値はすぐに反映されます。
+- テーマは上部でライト・ダーク・システムから選べます。
 
 ## Kubernetes YAML
 

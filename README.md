@@ -191,6 +191,7 @@ The editors behave like common code editors. Press **F1** or **⌨ Shortcuts** t
 - `Ctrl/Cmd+/` comments lines, `Alt/Option+↑↓` moves them (add `Shift` to duplicate).
 - `RUN dnf install -y tel` suggests `telnet`; package names follow the distribution (`apt`, `dnf`, `apk`, `pip`, `npm`).
 - Values typed in the side forms are applied immediately.
+- Light, dark or system theme: choose it in the header.
 
 ## Kubernetes YAML
 
