@@ -230,7 +230,7 @@ Web エディター上部の **Kubernetes** を開きます。左のフォーム
 
 - 対応する種類: Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace
 - **GPU:** コンテナーの設定で `nvidia.com/gpu`・`amd.com/gpu`・Intel を選ぶと `limits` に書き込まれます。nodeSelector と toleration は別の項目です。
-- **権限 (RBAC):** ServiceAccount の **このアカウントに権限を与える** でリソースと操作をチェックすると、Role (または ClusterRole) とバインディングが作られます。**管理者・開発者・閲覧者** を選ぶと、組み込みの `admin`・`edit`・`view` ClusterRole へのバインディングだけを追加します。Role では操作をチェックボックスで変更でき、`apiGroups` はチェックしたリソースに合わせます。`*`、`cluster-admin`、Secret へのアクセスは指摘します。
+- **権限 (RBAC):** ServiceAccount の **このアカウントに権限を与える** でリソースと操作をチェックすると、Role (または ClusterRole) とバインディングが作られます。**管理者・開発者・閲覧者** を選ぶと、組み込みの `admin`・`edit`・`view` ClusterRole へのバインディングだけを追加します。Role では操作をチェックボックスで変更でき、`apiGroups` はチェックしたリソースに合わせます。リソースはグループ (アプリと Pod、ネットワーク、設定と Secret、ストレージ、アカウント) ごと、または全部まとめてチェックできます。`*`、`cluster-admin`、Secret へのアクセスは指摘します。
 - よくある間違いの検査: 何も選ばない selector、リソース制限なし、タグのないイメージ、存在しないオブジェクトの参照
 - **Dockerfile との連携:** `containerPort` と `EXPOSE`、`runAsNonRoot` と `USER`、`command`/`args` が置き換える内容
 - Secret の値は伏せて表示し、ブラウザーには保存しません。

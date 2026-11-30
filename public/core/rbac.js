@@ -18,6 +18,16 @@ export const CLUSTER_RESOURCES = {
 };
 const ALL = { ...RBAC_RESOURCES, ...CLUSTER_RESOURCES };
 
+/** Resources that are usually granted together; every resource is in exactly one group. */
+export const RESOURCE_GROUPS = [
+  ['workloads', ['pods', 'pods/log', 'pods/exec', 'pods/portforward', 'deployments', 'statefulsets', 'daemonsets', 'replicasets', 'jobs', 'cronjobs', 'horizontalpodautoscalers', 'events']],
+  ['network', ['services', 'endpoints', 'ingresses', 'routes', 'networkpolicies']],
+  ['config', ['configmaps', 'secrets']],
+  ['storage', ['persistentvolumeclaims']],
+  ['access', ['serviceaccounts', 'roles', 'rolebindings']],
+  ['cluster', Object.keys(CLUSTER_RESOURCES)],
+];
+
 export const VERBS = ['get', 'list', 'watch', 'create', 'update', 'patch', 'delete', 'deletecollection'];
 export const READ_VERBS = ['get', 'list', 'watch'];
 export const WRITE_VERBS = [...READ_VERBS, 'create', 'update', 'patch', 'delete'];

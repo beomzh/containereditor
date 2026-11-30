@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as YAML from 'yaml';
 import { createK8s } from '../public/core/k8s.js';
 import { LocalizedError } from '../public/core/i18n.js';
+import { RESOURCE_GROUPS, resourcesFor } from '../public/core/rbac.js';
 
 const k8s = createK8s(YAML);
 const codes = (text) => k8s.validate(text).filter((d) => d.severity !== 'info').map((d) => d.code);
@@ -101,6 +102,11 @@ test('a new binding does not copy its own name into who and which role', () => {
   assert.deepEqual([binding.roleRef.kind, binding.roleRef.name, binding.metadata.namespace], ['ClusterRole', 'reader', undefined]);
   const namespaced = docs(k8s.addDocument(file, 'RoleBinding', { name: 'my-binding' }))[2];
   assert.deepEqual([namespaced.metadata.namespace, namespaced.roleRef.name], ['dev', 'reader']);
+});
+
+test('every resource offered belongs to exactly one group', () => {
+  const grouped = RESOURCE_GROUPS.flatMap(([, resources]) => resources);
+  assert.deepEqual([...grouped].sort(), [...resourcesFor('ClusterRole')].sort());
 });
 
 test('role editing keeps apiGroups in step with the ticked resources', () => {

@@ -4,7 +4,7 @@ import { completeK8s } from './core/complete-k8s.js';
 import { makeView, mergeView, splitDocuments } from './core/docview.js';
 import { COMMON_IMAGES } from './core/complete-dockerfile.js';
 import { attachAutocomplete } from './autocomplete.js';
-import { READ_VERBS, WRITE_VERBS, DEFAULT_CLUSTER_ROLES } from './core/rbac.js';
+import { VERBS, READ_VERBS, WRITE_VERBS, RESOURCE_GROUPS, DEFAULT_CLUSTER_ROLES } from './core/rbac.js';
 import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons, closeChoices } from './editing.js';
 import { K8S_MESSAGES } from './core/k8s-i18n.js';
 import { K8S_UI_MESSAGES } from './k8s-ui-i18n.js';
@@ -564,17 +564,58 @@ function commit(doc, field, raw) {
  * A set of checkboxes that behaves like one control: `value` is the list of ticked values.
  * `presets` adds the usual verb combinations.
  */
-function checkGroup({ options, value, label, key, presets, onchange }) {
+function checkGroup({ options, value, label, key, presets, groups, onchange }) {
   const boxes = options.map((option) => {
     const box = h('input', { type: 'checkbox', checked: value.includes(option), value: option });
     box.dataset.key = `${key}|${option}`;
     return box;
   });
+  const heads = []; // one checkbox per group, and one for everything
+  const sync = () => {
+    for (const { box, members } of heads) {
+      const usable = members.filter((b) => !b.disabled);
+      const on = usable.filter((b) => b.checked).length;
+      box.checked = usable.length > 0 && on === usable.length;
+      box.indeterminate = on > 0 && on < usable.length;
+    }
+  };
+  const head = (id, text, members) => {
+    const box = h('input', { type: 'checkbox' });
+    box.dataset.key = `${key}|group:${id}`;
+    // On "input", before anything else reads the value.
+    box.addEventListener('input', () => { for (const member of members) if (!member.disabled) member.checked = box.checked; });
+    heads.push({ box, members });
+    return h('label', { class: 'check-head' }, box, text);
+  };
+  const grid = (members) => h('div', { class: 'checks' }, members.map((box) => h('label', {}, box, box.value)));
+  const sections = () => {
+    if (!groups) return [grid(boxes)];
+    const left = new Set(boxes);
+    const parts = groups.map(([id, names]) => {
+      const members = boxes.filter((b) => names.includes(b.value));
+      for (const member of members) left.delete(member);
+      return members.length ? h('div', { class: 'check-section', 'data-group': id }, head(id, t(`k8s.ui.res.${id}`), members), grid(members)) : null;
+    });
+    if (left.size) parts.push(h('div', { class: 'check-section' }, head('other', t('k8s.ui.res.other'), [...left]), grid([...left])));
+    return [head('all', t('k8s.ui.res.all'), boxes), ...parts.filter(Boolean)];
+  };
   const element = h('div', { class: 'check-group', role: 'group', 'aria-label': label });
   Object.defineProperty(element, 'value', {
     get: () => boxes.filter((b) => b.checked).map((b) => b.value),
-    set: (next) => { for (const box of boxes) box.checked = [].concat(next).includes(box.value); },
+    set: (next) => { for (const box of boxes) box.checked = [].concat(next).includes(box.value); sync(); },
   });
+  element.addEventListener('input', sync);
+  // Hides a group that cannot be used here, and takes its ticks back.
+  element.allow = (id, allowed) => {
+    const section = element.querySelector(`[data-group="${id}"]`);
+    if (!section) return;
+    section.hidden = !allowed;
+    for (const box of section.querySelectorAll('.checks input')) {
+      box.disabled = !allowed;
+      if (!allowed) box.checked = false;
+    }
+    sync();
+  };
   const preset = (name, verbs) => h('button', {
     type: 'button',
     class: 'link',
@@ -586,9 +627,10 @@ function checkGroup({ options, value, label, key, presets, onchange }) {
   }, t(`k8s.ui.preset.${name}`));
   element.append(...[
     h('span', { class: 'muted title' }, label),
-    presets ? h('div', { class: 'presets' }, preset('read', READ_VERBS), preset('write', WRITE_VERBS), preset('none', [])) : null,
-    h('div', { class: 'checks' }, boxes.map((box) => h('label', {}, box, box.value))),
+    presets ? h('div', { class: 'presets' }, preset('read', READ_VERBS), preset('write', WRITE_VERBS), preset('all', VERBS), preset('none', [])) : null,
+    ...sections(),
   ].filter(Boolean));
+  sync();
   if (onchange) element.addEventListener('change', onchange);
   return element;
 }
@@ -607,7 +649,7 @@ function fieldRow(doc, field, id) {
   const value = field.value === undefined || field.value === null ? '' : String(field.value);
   const hidden = field.secret && !revealed.has(key);
   if (field.type === 'checks') {
-    const group = checkGroup({ options: field.options, value: field.value, label: name, key, presets: field.presets, onchange: () => commit(doc, field, group.value) });
+    const group = checkGroup({ options: field.options, value: field.value, label: name, key, presets: field.presets, groups: field.path.at(-1) === 'resources' ? RESOURCE_GROUPS : null, onchange: () => commit(doc, field, group.value) });
     return h('div', { class: 'field wide' }, group, field.removable ? h('button', {
       class: 'link danger',
       onclick: () => edit((text) => k8s.removeAt(text, doc, field.path)),
@@ -684,7 +726,7 @@ function addForm(doc, kind, group) {
     const secret = kind === 'Secret' && add.type === 'data' && i > 0;
     let control;
     if (input.type === 'checks') {
-      control = checkGroup({ options: input.options.map((o) => o.value), value: input.value, label, key, presets: input.presets });
+      control = checkGroup({ options: input.options.map((o) => o.value), value: input.value, label, key, presets: input.presets, groups: input.name === 'resources' ? RESOURCE_GROUPS : null });
     } else if (input.type === 'select' || input.type === 'boolean') {
       const options = optionList(input.options ?? (input.type === 'boolean' ? ['false', 'true'] : []));
       control = h('select', { 'aria-label': label, title: label }, options.map((o, n) => h('option', { value: o.value }, input.options?.[n]?.labelKey ? t(input.options[n].labelKey) : o.label)));
@@ -713,6 +755,12 @@ function addForm(doc, kind, group) {
     const show = () => { for (const c of controls) if (['resources', 'verbs'].includes(c.name)) c.control.hidden = level.value !== ''; };
     level.addEventListener('change', show);
     show();
+    // Cluster-wide resources need the whole cluster as the scope.
+    const scope = controls.find((c) => c.name === 'scope').control;
+    const resources = controls.find((c) => c.name === 'resources').control;
+    const fit = () => resources.allow('cluster', scope.value === 'cluster');
+    scope.addEventListener('change', fit);
+    fit();
   }
 
   // For annotations the value choices and the expected format follow the chosen key.

@@ -62,3 +62,8 @@ select { min-width: 0; max-width: 100%; }
 .check-group[hidden] { display: none; }
 /* the long choices of the permission forms get their own line */
 .add:has(.check-group) select { width: 100%; flex-basis: 100%; }
+.check-head { display: flex; align-items: center; gap: 4px; margin: 4px 0 0; font-size: 12px; font-weight: 700; cursor: pointer; }
+.field .check-group .check-head, .add .check-group .check-head { color: inherit; }
+.check-head input[type="checkbox"] { flex: none; margin: 0; width: auto; }
+.check-section .checks { margin-left: 18px; }
+.check-section[hidden] { display: none; }
