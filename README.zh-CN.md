@@ -234,7 +234,7 @@ docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i
 - 检查常见错误：匹配不到任何对象的 selector、缺少资源限制、未指定标签的镜像、引用不存在的对象
 - **与 Dockerfile 联动：** `containerPort` 对照 `EXPOSE`，`runAsNonRoot` 对照 `USER`，以及 `command`/`args` 覆盖的内容
 - Secret 值以掩码显示，且不会保存在浏览器中。
-- **按选择处理：** 勾选后编辑器和问题列表只显示所选对象，修改会写回整个文件；**保存所选** 只保存所选。对所选对象：设置命名空间、统一修改标签值（标签、selector、Pod 模板）、统一添加标签。重命名对象时会同步更新引用。
+- **按选择处理：** 勾选后编辑器和问题列表只显示所选对象，修改会写回整个文件；**保存所选** 只保存所选。**删除所选** 和 **全部删除** 会先确认，可撤销。对所选对象：设置命名空间、统一修改标签值（标签、selector、Pod 模板）、统一添加标签。重命名对象时会同步更新引用。
 - 连接列表标记 Deployment ↔ Service ↔ Ingress/Route：`✓` 正常，`!` 不匹配，`?` 文件中没有。
 
 ```bash

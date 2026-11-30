@@ -448,6 +448,24 @@ function saveSelected() {
   }
 }
 
+// Both ask first, naming what goes; "Undo" brings it back.
+function removeSelected() {
+  const chosen = selectedIndexes();
+  if (!chosen.length) { toast(t('k8s.ui.nothingSelected')); return; }
+  const names = state.docs.filter((d) => chosen.includes(d.index)).map(docTitle);
+  const shown = names.length > 10 ? [...names.slice(0, 10), '…'] : names;
+  if (!confirm(`${t('k8s.ui.confirmDeleteSelected', { count: chosen.length })}\n\n${shown.join('\n')}`)) return;
+  const kept = state.docs.map((d) => d.index).filter((i) => !chosen.includes(i));
+  excluded.clear();
+  edit((text) => (kept.length ? k8s.extract(text, kept) : ''));
+}
+
+function removeAll() {
+  if (!confirm(t('k8s.ui.confirmDeleteAll', { count: state.docs.length }))) return;
+  excluded.clear();
+  edit(() => '');
+}
+
 function selectionControls() {
   const all = state.docs.map((d) => d.index);
   const button = (key, run) => h('button', { type: 'button', class: 'link', onclick: run }, t(key));
@@ -459,7 +477,9 @@ function selectionControls() {
   return h('div', { class: 'selection' },
     h('label', { class: 'every' }, every, t('k8s.ui.selectAll')),
     button('k8s.ui.selectOnly', () => setExcluded(all.filter((i) => i !== state.selected))),
-    button('k8s.ui.saveSelected', saveSelected));
+    button('k8s.ui.saveSelected', saveSelected),
+    h('button', { type: 'button', class: 'link danger', onclick: removeSelected }, t('k8s.ui.deleteSelected')),
+    h('button', { type: 'button', class: 'link danger', onclick: removeAll }, t('k8s.ui.deleteAll')));
 }
 
 function documentsCard() {
