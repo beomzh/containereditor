@@ -6,10 +6,12 @@ import { TEMPLATES } from './core/templates.js';
 import { LANGUAGES, translate, normalizeLang } from './core/i18n.js';
 import { compatibility } from './core/platforms.js';
 import { createBuildPanel } from './build-panel.js';
+import { completeDockerfile, COMMON_IMAGES } from './core/complete-dockerfile.js';
+import { attachAutocomplete } from './autocomplete.js';
 
 const $ = (id) => document.getElementById(id);
 const source = $('source');
-const STORE = 'dockereditor.v1';
+const STORE = 'containereditor.v1';
 let lang = 'en';
 const t = (key, params) => translate(lang, key, params);
 
@@ -285,7 +287,7 @@ function pairRows(instructions, keyword) {
 
 function instructionRows(instructions) {
   return instructions.filter((i) => ['USER', 'WORKDIR', 'EXPOSE', 'CMD', 'ENTRYPOINT'].includes(i.keyword)).map((ins) => {
-    const input = h('input', { class: 'mono', value: ins.args, 'aria-label': `${ins.keyword} ${t('ui.value')}` });
+    const input = h('input', { class: 'mono', value: ins.args, list: { USER: 'dl-users', EXPOSE: 'dl-ports' }[ins.keyword], 'aria-label': `${ins.keyword} ${t('ui.value')}` });
     input.addEventListener('change', () => edit((text) => ops.replaceInstruction(text, ins.startLine, ops.buildLine(ins.keyword, input.value))));
     return h('div', { class: 'row' }, h('span', { class: 'badge' }, ins.keyword), input,
       h('button', { class: 'danger', title: t('ui.delete'), onclick: () => edit((text) => ops.removeInstruction(text, ins.startLine)) }, '×'));
@@ -308,7 +310,8 @@ function addForm(stageIndex, keywords) {
     addChoice[stageIndex] = select.value;
     const paired = Object.hasOwn(PAIR_HINTS, select.value);
     const hints = paired ? PAIR_HINTS[select.value].map((k) => t(k)) : HINTS[select.value];
-    fields.replaceChildren(...hints.map((hint, i) => h('input', { class: paired && i === 0 ? 'key mono' : 'mono', placeholder: hint, 'aria-label': `${select.value} ${hint}` })));
+    const choices = { USER: 'dl-users', EXPOSE: 'dl-ports' }[select.value];
+    fields.replaceChildren(...hints.map((hint, i) => h('input', { class: paired && i === 0 ? 'key mono' : 'mono', placeholder: hint, list: choices, 'aria-label': `${select.value} ${hint}` })));
   };
   select.addEventListener('change', build);
   build();
@@ -356,7 +359,7 @@ function renderLeft() {
   for (const stage of sim.stages) {
     const raw = sim.rawStages[stage.index];
     const selected = stage.index === sim.targetIndex;
-    const image = h('input', { class: 'mono', value: raw.image, 'aria-label': `FROM ${stage.index}` });
+    const image = h('input', { class: 'mono', value: raw.image, list: 'dl-images', 'aria-label': `FROM ${stage.index}` });
     const name = h('input', { class: 'key mono', value: raw.name ?? '', placeholder: t('ui.name'), 'aria-label': `AS ${stage.index}` });
     image.addEventListener('change', () => edit((text) => ops.setStageFrom(text, stage.index, { image: image.value })));
     name.addEventListener('change', () => edit((text) => ops.setStageFrom(text, stage.index, { name: name.value })));
@@ -385,13 +388,27 @@ function renderLeft() {
     cards.push(card);
   }
 
-  const newImage = h('input', { class: 'mono', placeholder: t('ui.image'), 'aria-label': t('ui.image') });
+  const newImage = h('input', { class: 'mono', list: 'dl-images', placeholder: t('ui.image'), 'aria-label': t('ui.image') });
   const newName = h('input', { class: 'key mono', placeholder: t('ui.name'), 'aria-label': t('ui.addStage') });
   cards.push(h('div', { class: 'card' }, h('h2', {}, t('ui.addStage')),
     h('div', { class: 'row' }, newImage, newName, h('button', {
       onclick: () => { state.selected = null; edit((text) => ops.addStage(text, { image: newImage.value, name: newName.value.trim() })); },
     }, t('ui.add')))));
   $('left').replaceChildren(...cards);
+}
+
+// Choices offered by the form fields.
+function renderChoices() {
+  const text = `${source.value.replace(/\n*$/, '')}\nUSER `;
+  const sets = {
+    'dl-images': COMMON_IMAGES,
+    'dl-users': completeDockerfile(text, text.length).items.map((i) => i.label),
+    'dl-ports': ['80', '443', '3000', '5000', '8000', '8080', '8443', '9090'],
+  };
+  for (const [id, values] of Object.entries(sets)) {
+    if (!$(id)) document.body.append(h('datalist', { id }));
+    $(id).replaceChildren(...values.map((value) => h('option', { value })));
+  }
 }
 
 // ---------- right: result and compatibility ----------
@@ -515,6 +532,7 @@ function render() {
   if (!state.sim) return;
   renderEditor();
   renderDiagnostics();
+  renderChoices();
   renderLeft();
   renderPreview();
   renderCompat();
@@ -566,6 +584,7 @@ function applyLanguage(next) {
   $('template').replaceChildren(h('option', { value: '' }, t('ui.new')),
     ...Object.keys(TEMPLATES).map((name) => h('option', { value: name }, t(`template.${name}`))));
   $('language').value = lang;
+  $('suggest').title = t('c.hint');
   buildPanel.relabel();
 }
 
@@ -578,6 +597,9 @@ const buildPanel = createBuildPanel({
     target: state.sim && state.sim.targetIndex !== state.sim.stages.length - 1 ? state.sim.stages[state.sim.targetIndex]?.name ?? `#${state.sim.targetIndex}` : '',
   }),
 });
+
+const suggestions = attachAutocomplete({ textarea: source, complete: completeDockerfile, t });
+$('suggest').addEventListener('click', suggestions.open);
 
 // ---------- events and start ----------
 $('open').addEventListener('click', () => $('file').click());

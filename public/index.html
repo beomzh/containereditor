@@ -3,19 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dockerfile Editor</title>
+  <title>Container Editor</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <strong data-i18n="ui.title">Dockerfile Editor</strong>
+    <strong data-i18n="ui.title">Container Editor</strong>
+    <nav class="apps"><a href="./" aria-current="page">Dockerfile</a><a href="k8s.html">Kubernetes</a></nav>
     <select id="template"></select>
     <button id="open" data-i18n="ui.open">Open</button>
     <button id="save" data-i18n="ui.save">Save</button>
     <input id="filename" value="Dockerfile" spellcheck="false" data-i18n-label="ui.fileName">
     <button id="undo" data-i18n="ui.undo">Undo</button>
     <button id="redo" data-i18n="ui.redo">Redo</button>
+    <button id="suggest" data-i18n="c.button">Suggest</button>
     <span class="spacer"></span>
     <label><span data-i18n="ui.platform">Platform</span>
       <select id="platform">
