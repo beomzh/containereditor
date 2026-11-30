@@ -158,7 +158,7 @@ test('RBAC checks', () => {
   const binding = k8s.template('ClusterRoleBinding');
   assert.ok(codes(binding.replace('    namespace: default\n', '')).includes('rbac-binding'));
   assert.ok(codes(binding.replace('kind: ClusterRole\n  name: view', 'kind: Role\n  name: view')).includes('rbac-binding'));
-  assert.ok(codes(binding.replace('  name: app\n', '  name: app\n').replace(/name: view\n$/, 'name: cluster-admin\n')).includes('rbac-admin'));
+  assert.ok(codes(binding.replace(/name: view\n$/, 'name: cluster-admin\n')).includes('rbac-admin'));
 
   const user = k8s.setValue(binding, 0, ['subjects', 0, 'kind'], 'User');
   assert.deepEqual(docs(user)[0].subjects[0], { kind: 'User', name: 'my-account', apiGroup: 'rbac.authorization.k8s.io' });
