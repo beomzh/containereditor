@@ -52,6 +52,8 @@ export const K8S_UI_MESSAGES = {
   'k8s.ui.short.Ingress': ['web access from outside', '외부 웹 접속', '外部 Web 访问', '外部からの Web アクセス'],
   'k8s.ui.short.Route': ['outside access (OpenShift)', '외부 접속 (OpenShift)', '外部访问（OpenShift）', '外部公開 (OpenShift)'],
   'k8s.ui.short.PersistentVolume': ['real storage (admin)', '실제 저장소 (관리자)', '实际存储（管理员）', '実ストレージ (管理者)'],
+  'k8s.ui.short.ServiceAccount': ['identity of Pods', '파드가 쓰는 계정', 'Pod 使用的账号', 'Pod のアカウント'],
+  'k8s.ui.short.Namespace': ['separate space (project)', '분리된 공간 (프로젝트)', '独立空间（项目）', '区切られた空間 (プロジェクト)'],
   'k8s.ui.short.PersistentVolumeClaim': ['disk space', '저장 공간', '存储空间', 'ストレージ'],
 
   'k8s.ui.help.Deployment': ['Keeps the chosen number of copies (Pods) of your app running and updates them without downtime.', '앱 복제본(Pod)을 원하는 개수로 유지하고, 중단 없이 업데이트합니다.', '让应用保持指定数量的副本（Pod），并可不停机更新。', 'アプリのコピー (Pod) を指定数で動かし続け、無停止で更新します。'],
@@ -64,6 +66,8 @@ export const K8S_UI_MESSAGES = {
   'k8s.ui.help.Ingress': ['Sends web requests from outside the cluster to a Service by host name and path.', '클러스터 밖의 웹 요청을 호스트와 경로에 따라 Service 로 보냅니다.', '按主机名和路径把集群外的 Web 请求转给 Service。', 'クラスター外の Web リクエストをホスト名とパスで Service に振り分けます。'],
   'k8s.ui.help.Route': ['OpenShift only. Publishes a Service on an outside host name.', 'OpenShift 전용. Service 를 외부 호스트 이름으로 공개합니다.', '仅限 OpenShift：通过外部主机名公开 Service。', 'OpenShift 専用。Service を外部ホスト名で公開します。'],
   'k8s.ui.help.PersistentVolume': ['Describes storage that exists, such as an NFS export. A PersistentVolumeClaim then uses it. Usually created by a cluster administrator.', 'NFS 처럼 실제로 있는 저장소를 등록합니다. PersistentVolumeClaim 이 이를 가져다 씁니다. 보통 클러스터 관리자가 만듭니다.', '登记实际存在的存储（如 NFS 导出），再由 PersistentVolumeClaim 使用。通常由集群管理员创建。', 'NFS エクスポートなど実在するストレージを登録し、PersistentVolumeClaim が利用します。通常はクラスター管理者が作成します。'],
+  'k8s.ui.help.ServiceAccount': ['The account Pods run as when they call the cluster API or pull private images.', '파드가 클러스터 API 를 호출하거나 비공개 이미지를 받을 때 쓰는 계정입니다.', 'Pod 调用集群 API 或拉取私有镜像时使用的账号。', 'Pod がクラスター API の呼び出しや非公開イメージの取得に使うアカウントです。'],
+  'k8s.ui.help.Namespace': ['A separate space for objects. Usually created before everything else.', '오브젝트를 나누어 담는 공간입니다. 보통 다른 것보다 먼저 만듭니다.', '用于划分对象的空间，通常最先创建。', 'オブジェクトを分けて置く空間です。通常は最初に作成します。'],
   'k8s.ui.help.PersistentVolumeClaim': ['Asks the cluster for disk space that survives Pod restarts.', 'Pod 가 재시작해도 유지되는 저장 공간을 요청합니다.', '向集群申请 Pod 重启后仍保留的存储空间。', 'Pod の再起動後も残るストレージを要求します。'],
 
   'k8s.ui.overview': ['How the objects connect', '객체 연결 관계', '对象之间的关系', 'オブジェクトのつながり'],

@@ -195,7 +195,7 @@ containereditor serve --allow-host 192.168.0.10 --lang ja
 
 Web エディター上部の **Kubernetes** を開きます。左のフォームを入力すると中央の YAML が変わり、コメントは保持されます。
 
-- 対応する種類: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume
+- 対応する種類: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Namespace
 - よくある間違いの検査: 何も選ばない selector、リソース制限なし、タグのないイメージ、存在しないオブジェクトの参照
 - **Dockerfile との連携:** `containerPort` と `EXPOSE`、`runAsNonRoot` と `USER`、`command`/`args` が置き換える内容
 - Secret の値は伏せて表示し、ブラウザーには保存しません。

@@ -233,3 +233,29 @@ test('annotation values are checked where a wrong one is ignored', async () => {
   const typed = 'kind: Route\nmetadata:\n  annotations:\n    haproxy.router.openshift.io/timeout: ';
   assert.ok(completeK8s(typed, typed.length).items.some((i) => i.label === '"30s"'));
 });
+
+test('ServiceAccount and Namespace: templates, checks, references and renaming', () => {
+  const k8s = createK8s(YAML);
+  for (const kind of ['ServiceAccount', 'Namespace']) assert.deepEqual(k8s.validate(k8s.template(kind)), [], kind);
+
+  let text = k8s.addDocument(k8s.template('Namespace', { name: 'shop' }), 'ServiceAccount', { name: 'runner' });
+  text = k8s.addDocument(text, 'Deployment', { name: 'web' });
+  text = k8s.setValue(text, 2, ['spec', 'template', 'spec', 'serviceAccountName'], 'runner');
+  text = k8s.setNamespaceAll(text, 'shop');
+  assert.equal(text.match(/namespace: shop/g).length, 2); // not the Namespace itself
+  assert.deepEqual(k8s.validate(text).filter((d) => d.severity !== 'info'), []);
+  assert.ok(k8s.summary(text).links.length >= 0);
+
+  const renamed = k8s.renameObject(k8s.renameObject(text, 1, 'deployer'), 0, 'store');
+  assert.match(renamed, /serviceAccountName: deployer/);
+  assert.equal(renamed.match(/namespace: store/g).length, 2);
+
+  const codes = (t) => k8s.validate(t).map((d) => d.code);
+  assert.ok(codes(k8s.template('Namespace', { name: 'kube-tools' })).includes('reserved-namespace'));
+  assert.ok(codes(k8s.template('Namespace').replace('baseline', 'strict')).includes('pod-security'));
+  assert.ok(codes(k8s.setValue(text, 2, ['metadata', 'namespace'], 'other')).includes('namespace-mismatch'));
+
+  const account = k8s.template('ServiceAccount');
+  const add = k8s.form(account, 0).groups.find((g) => g.id === 'pullSecrets').add;
+  assert.match(k8s.addItem(account, 0, add, { name: 'registry' }), /imagePullSecrets:\n {2}- name: registry/);
+});

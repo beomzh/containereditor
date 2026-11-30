@@ -195,7 +195,7 @@ containereditor serve --allow-host 192.168.0.10 --lang ko
 
 웹 에디터 위쪽의 **Kubernetes** 를 누릅니다. 왼쪽 폼을 채우면 가운데 YAML 이 바뀌고, 주석은 유지됩니다.
 
-- 지원 종류: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume
+- 지원 종류: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Namespace
 - 자주 하는 실수 검사: 아무것도 못 고르는 selector, 리소스 제한 없음, 태그 없는 이미지, 없는 오브젝트 참조
 - **Dockerfile 연계:** `containerPort` 와 `EXPOSE`, `runAsNonRoot` 와 `USER`, `command`/`args` 가 덮는 대상
 - Secret 값은 가려서 보여주고 브라우저에 저장하지 않습니다.

@@ -7,7 +7,7 @@ import { COMMON_IMAGES } from './complete-dockerfile.js';
 
 const API_VERSIONS = {
   Deployment: 'apps/v1', StatefulSet: 'apps/v1', Job: 'batch/v1', CronJob: 'batch/v1', Service: 'v1',
-  ConfigMap: 'v1', Secret: 'v1', Ingress: 'networking.k8s.io/v1', Route: 'route.openshift.io/v1', PersistentVolumeClaim: 'v1', PersistentVolume: 'v1',
+  ConfigMap: 'v1', Secret: 'v1', Ingress: 'networking.k8s.io/v1', Route: 'route.openshift.io/v1', PersistentVolumeClaim: 'v1', PersistentVolume: 'v1', ServiceAccount: 'v1', Namespace: 'v1',
 };
 
 // Schema helpers: o = object, list = list of objects, v = value with choices.
@@ -52,7 +52,7 @@ const container = list({
 const podSpec = (restart) => o({
   containers: container, initContainers: container,
   volumes: list({ name: leaf, configMap: o({ name: ref('ConfigMap') }), secret: o({ secretName: ref('Secret') }), emptyDir: o({}), persistentVolumeClaim: o({ claimName: ref('PersistentVolumeClaim') }) }),
-  restartPolicy: v(...restart), serviceAccountName: leaf, nodeSelector: o({}), imagePullSecrets: list({ name: ref('Secret') }),
+  restartPolicy: v(...restart), serviceAccountName: ref('ServiceAccount'), nodeSelector: o({}), imagePullSecrets: list({ name: ref('Secret') }),
   securityContext: o({ runAsNonRoot: bool, runAsUser: x('1000', '10001'), fsGroup: x('1000') }),
 });
 const podTemplate = (restart) => o({ metadata, spec: podSpec(restart) });
@@ -74,6 +74,8 @@ const SPECS = {
   Ingress: { spec: o({ ingressClassName: x('nginx', 'openshift-default', 'traefik', 'haproxy', 'alb'), tls: list({ hosts: leaf, secretName: ref('Secret') }), rules: list({ host: x('app.example.com'), http: o({ paths: list({ path: x('/', '/api'), pathType: v('Prefix', 'Exact', 'ImplementationSpecific'), backend: o({ service: o({ name: ref('Service'), port: o({ number: x('80', '8080'), name: x('http') }) }) }) }) }) }) }) },
   Route: { spec: o({ host: x('app.apps.example.com'), path: x('/'), to: o({ kind: v('Service'), name: ref('Service'), weight: x('100') }), port: o({ targetPort: { port: true } }), tls: o({ termination: v('edge', 'passthrough', 'reencrypt'), insecureEdgeTerminationPolicy: v('Redirect', 'Allow', 'None') }) }) },
   PersistentVolumeClaim: { spec: o({ ...claimSpec, volumeName: ref('PersistentVolume') }) },
+  ServiceAccount: { automountServiceAccountToken: bool, imagePullSecrets: list({ name: ref('Secret') }) },
+  Namespace: {},
   PersistentVolume: {
     spec: o({
       capacity: o({ storage: x('1Gi', '10Gi', '100Gi') }), accessModes: claimSpec.accessModes, persistentVolumeReclaimPolicy: v('Retain', 'Delete', 'Recycle'),

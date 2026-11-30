@@ -8,11 +8,11 @@ import { parseImageRef } from './imageref.js';
 
 export { ANNOTATION_KEYS };
 
-export const KINDS = ['Deployment', 'StatefulSet', 'Job', 'CronJob', 'Service', 'ConfigMap', 'Secret', 'Ingress', 'Route', 'PersistentVolumeClaim', 'PersistentVolume'];
+export const KINDS = ['Deployment', 'StatefulSet', 'Job', 'CronJob', 'Service', 'ConfigMap', 'Secret', 'Ingress', 'Route', 'PersistentVolumeClaim', 'PersistentVolume', 'ServiceAccount', 'Namespace'];
 
 const API_VERSIONS = {
   Deployment: 'apps/v1', StatefulSet: 'apps/v1', Job: 'batch/v1', CronJob: 'batch/v1', Service: 'v1',
-  ConfigMap: 'v1', Secret: 'v1', Ingress: 'networking.k8s.io/v1', Route: 'route.openshift.io/v1', PersistentVolumeClaim: 'v1', PersistentVolume: 'v1',
+  ConfigMap: 'v1', Secret: 'v1', Ingress: 'networking.k8s.io/v1', Route: 'route.openshift.io/v1', PersistentVolumeClaim: 'v1', PersistentVolume: 'v1', ServiceAccount: 'v1', Namespace: 'v1',
 };
 const POD_PATHS = {
   Deployment: ['spec', 'template'],
@@ -48,7 +48,7 @@ export const SECRET_TYPES = {
 };
 export const LABEL_NAMES = [
   'app', 'app.kubernetes.io/name', 'app.kubernetes.io/instance', 'app.kubernetes.io/version', 'app.kubernetes.io/component',
-  'app.kubernetes.io/part-of', 'app.kubernetes.io/managed-by', 'app.openshift.io/runtime', 'environment', 'tier', 'version', 'team',
+  'app.kubernetes.io/part-of', 'app.kubernetes.io/managed-by', 'app.openshift.io/runtime', 'environment', 'tier', 'version', 'team', 'pod-security.kubernetes.io/enforce',
 ];
 const LABEL_VALUE = /^(|[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)$/;
 // What a new PersistentVolume source starts with.
@@ -73,6 +73,7 @@ const SECRET_PLACEHOLDERS = {
   Opaque: { username: 'app', password: 'change-me' },
 };
 const SERVICE_ACCOUNT_ANNOTATION = 'kubernetes.io/service-account.name';
+const POD_SECURITY = ['privileged', 'baseline', 'restricted'];
 const QUANTITY = /^\+?(\d+(?:\.\d*)?|\.\d+)(m|n|u|k|M|G|T|P|E|Ki|Mi|Gi|Ti|Pi|Ei|[eE][+-]?\d+)?$/;
 const SECRET_NAME = /(PASSWORD|PASSWD|SECRET|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY|ACCESS[_-]?KEY|CREDENTIAL)/i;
 const NOT_A_SECRET = /([_.-](FILE|PATH|DIR|NAME)|(File|Path))$/i;
@@ -184,6 +185,7 @@ function validSchedule(value) {
 }
 
 function validName(kind, name) {
+  if (kind === 'Namespace') return name.length <= 63 && DNS_LABEL.test(name);
   if (kind === 'Service') return name.length <= 63 && SERVICE_NAME.test(name);
   const max = kind === 'CronJob' ? 52 : kind === 'Job' || kind === 'StatefulSet' ? 63 : 253;
   return name.length <= max && SUBDOMAIN.test(name);
@@ -288,6 +290,8 @@ ${task(6)}`;
     case 'Secret': return `${head}type: Opaque\ndata:\n  username: ${encodeBase64('app')}\n  password: ${encodeBase64('change-me')}\n`;
     case 'Ingress': return `${head}spec:\n  rules:\n    - host: app.example.com\n      http:\n        paths:\n          - path: /\n            pathType: Prefix\n            backend:\n              service:\n                name: ${n}\n                port:\n                  number: 80\n`;
     case 'Route': return `${head}spec:\n  to:\n    kind: Service\n    name: ${n}\n  port:\n    targetPort: 8080\n  tls:\n    termination: edge\n    insecureEdgeTerminationPolicy: Redirect\n`;
+    case 'ServiceAccount': return `${head}automountServiceAccountToken: false\n`;
+    case 'Namespace': return `apiVersion: v1\nkind: Namespace\nmetadata:\n  name: ${n}\n  labels:\n    pod-security.kubernetes.io/enforce: baseline\n`;
     case 'PersistentVolume': return `${head}spec:
   capacity:
     storage: 1Gi
@@ -491,6 +495,7 @@ export function createK8s(YAML) {
       sameNamespace,
       find: (kind, name, namespace) => objects.get(kind)?.get(name)?.find((o) => sameNamespace(o.namespace, namespace)) ?? null,
       elsewhere: (kind, name) => objects.get(kind)?.get(name)?.[0] ?? null,
+      names: (kind) => [...(objects.get(kind)?.keys() ?? [])],
       select: (selector, namespace) => {
         const wanted = entries(selector);
         if (!wanted.length) return [];
@@ -618,13 +623,20 @@ export function createK8s(YAML) {
       if (text === null || !LABEL_VALUE.test(text)) at('error', ['metadata', 'labels', key], 'label', 'k8s.diag.labelValue', { key: clip(key), value: clip(value) });
     }
 
-    if (!['ConfigMap', 'Secret'].includes(kind) && !isMap(js.spec)) return error(['spec'], 'spec', 'k8s.diag.required', { field: 'spec' });
+    if (!['ConfigMap', 'Secret', 'ServiceAccount', 'Namespace'].includes(kind) && !isMap(js.spec)) return error(['spec'], 'spec', 'k8s.diag.required', { field: 'spec' });
+    // When the file creates namespaces, objects should use one of them.
+    const declared = ctx.idx.names('Namespace');
+    if (namespace && kind !== 'Namespace' && declared.length && !declared.includes(namespace)) {
+      at('info', ['metadata', 'namespace'], 'namespace-external', 'k8s.diag.namespaceExternal', { name: clip(namespace) });
+    }
     if (Object.hasOwn(POD_PATHS, kind)) checkWorkload(ctx);
     else if (kind === 'Service') checkService(ctx);
     else if (kind === 'ConfigMap' || kind === 'Secret') checkData(ctx);
     else if (kind === 'Ingress') checkIngress(ctx);
     else if (kind === 'Route') checkRoute(ctx);
     else if (kind === 'PersistentVolume') checkVolume(ctx);
+    else if (kind === 'ServiceAccount') checkServiceAccount(ctx);
+    else if (kind === 'Namespace') checkNamespace(ctx);
     else checkClaim(ctx);
     checkCounts(ctx);
     return undefined;
@@ -666,6 +678,9 @@ export function createK8s(YAML) {
 
   function checkWorkload(ctx) {
     const { js, kind, at } = ctx;
+    const info = podInfo(js);
+    const account = str(info?.spec.serviceAccountName);
+    if (account && account !== 'default') reference(ctx, 'ServiceAccount', account, [...info.path, 'serviceAccountName']);
     const error = (path, code, key, params) => at('error', path, code, key, params);
     const spec = map(js.spec);
     const pod = podInfo(js);
@@ -1101,6 +1116,26 @@ export function createK8s(YAML) {
     if (sources.includes('hostPath')) at('warning', ['spec', 'hostPath'], 'host-path', 'k8s.diag.hostPath');
   }
 
+  function checkServiceAccount(ctx) {
+    const { js } = ctx;
+    arr(js.imagePullSecrets).forEach((entry, n) => {
+      const name = str(map(entry).name);
+      if (name) reference(ctx, 'Secret', name, ['imagePullSecrets', n, 'name']);
+    });
+  }
+
+  function checkNamespace(ctx) {
+    const { js, at } = ctx;
+    const meta = map(js.metadata);
+    const name = str(meta.name) ?? '';
+    if (ctx.namespace) at('warning', ['metadata', 'namespace'], 'cluster-scoped', 'k8s.diag.namespaceScoped');
+    if (/^(kube|openshift)-/.test(name) || name === 'default') at('warning', ['metadata', 'name'], 'reserved-namespace', 'k8s.diag.reservedNamespace', { name: clip(name) });
+    const level = str(map(meta.labels)['pod-security.kubernetes.io/enforce']);
+    if (level !== null && !POD_SECURITY.includes(level)) {
+      at('error', ['metadata', 'labels', 'pod-security.kubernetes.io/enforce'], 'pod-security', 'k8s.diag.podSecurity', { value: clip(level) });
+    }
+  }
+
   // ----- form model -----
 
   function form(text, docIndex) {
@@ -1139,9 +1174,10 @@ export function createK8s(YAML) {
       ...field([...base, key], null, 'string', '', { removable: true }), label: key, ...extra(key),
     }));
 
+    // Namespaces and PersistentVolumes belong to the cluster, so they have no namespace field.
     group('metadata', 'k8s.group.metadata', [
       field(['metadata', 'name'], 'k8s.field.name', 'string'),
-      field(['metadata', 'namespace'], 'k8s.field.namespace', 'string'),
+      ...(['Namespace', 'PersistentVolume'].includes(kind) ? [] : [field(['metadata', 'namespace'], 'k8s.field.namespace', 'string')]),
     ]);
     const keyValues = (id, labelKey, addKey, path) => group(id, labelKey, mapFields(path),
       adder('keyValue', path, addKey, [['key', 'key'], ['value', 'value']]));
@@ -1185,6 +1221,13 @@ export function createK8s(YAML) {
         field(['spec', 'port', 'targetPort'], 'k8s.field.targetPort', 'string'),
         select(['spec', 'tls', 'termination'], 'k8s.field.termination', ['', 'edge', 'passthrough', 'reencrypt']),
       ]);
+    } else if (kind === 'ServiceAccount') {
+      group('spec', 'k8s.group.spec', [field(['automountServiceAccountToken'], 'k8s.field.automountToken', 'boolean', true)]);
+      group('pullSecrets', 'k8s.group.pullSecrets',
+        arr(js.imagePullSecrets).map((_, n) => field(['imagePullSecrets', n, 'name'], 'k8s.field.secretName', 'string', '', { removable: true })),
+        adder('pullSecret', ['imagePullSecrets'], 'k8s.group.addPullSecret', [['name', 'secretName']]));
+    } else if (kind === 'Namespace') {
+      group('spec', 'k8s.group.spec', [select(['metadata', 'labels', 'pod-security.kubernetes.io/enforce'], 'k8s.field.podSecurity', ['', ...POD_SECURITY])]);
     } else if (kind === 'PersistentVolume') {
       const source = VOLUME_SOURCES.find((name) => get(js, ['spec', name]) !== undefined) ?? '';
       const chooser = { path: ['spec', 'volumeSource'], labelKey: 'k8s.field.volumeSource', label: 'volumeSource', type: 'select', value: source };
@@ -1770,6 +1813,9 @@ export function createK8s(YAML) {
         });
         break;
       }
+      case 'pullSecret':
+        append(path, { name: required('name') });
+        break;
       case 'ingressRule': {
         const rule = { http: { paths: [backend()] } };
         append(path, value('host') ? { host: value('host'), ...rule } : rule);
@@ -1842,6 +1888,8 @@ export function createK8s(YAML) {
       if (id.namespace) push(`namespace: ${clip(id.namespace)}`);
       const pod = podInfo(js);
 
+      if (kind === 'Namespace') push(`pod-security: ${clip(map(map(doc.js.metadata).labels)['pod-security.kubernetes.io/enforce'] ?? '-')}`);
+      if (kind === 'ServiceAccount') push(`automountServiceAccountToken: ${clip(doc.js.automountServiceAccountToken ?? true)}`);
       if (kind === 'PersistentVolume') push(`${clip(get(spec, ['capacity', 'storage']) ?? '?')} · ${clip(arr(spec.accessModes)[0] ?? '?')}`);
       if (kind === 'PersistentVolumeClaim' && str(spec.volumeName)) {
         link(doc.index, idx.find('PersistentVolume', str(spec.volumeName), null)?.doc ?? null, 'uses', `PersistentVolume/${clip(spec.volumeName)}`);
@@ -1924,7 +1972,7 @@ export function createK8s(YAML) {
 
   // ----- editing several objects at once -----
 
-  const CLUSTER_SCOPED = ['PersistentVolume'];
+  const CLUSTER_SCOPED = ['PersistentVolume', 'Namespace'];
   const labelPlaces = (js) => {
     const places = [['metadata', 'labels']];
     const kind = knownKind(js);
@@ -1999,6 +2047,8 @@ export function createK8s(YAML) {
     const pod = podInfo(js);
     if (pod) found.push(...references(pod).filter((r) => r.path.at(-1) !== 'projected'));
     const spec = map(js.spec);
+    if (pod) add('ServiceAccount', pod.spec.serviceAccountName, [...pod.path, 'serviceAccountName']);
+    if (kind === 'ServiceAccount') arr(js.imagePullSecrets).forEach((s, n) => add('Secret', map(s).name, ['imagePullSecrets', n, 'name']));
     if (kind === 'StatefulSet') add('Service', spec.serviceName, ['spec', 'serviceName']);
     if (kind === 'PersistentVolumeClaim') add('PersistentVolume', spec.volumeName, ['spec', 'volumeName']);
     if (kind === 'Route') {
@@ -2024,6 +2074,11 @@ export function createK8s(YAML) {
     if (!validName(kind, name)) fail('k8s.err.name', { kind, name: clip(name) });
     const namespace = str(map(target.js.metadata).namespace);
     let out = setValue(text, docIndex, ['metadata', 'name'], name);
+    // Renaming a Namespace moves the objects that were in it.
+    if (kind === 'Namespace') {
+      return knownDocs(text).filter((d) => str(map(d.js.metadata).namespace) === old)
+        .reduce((result, d) => setValue(result, d.index, ['metadata', 'namespace'], name), out);
+    }
     for (const doc of knownDocs(text)) {
       const own = str(map(doc.js.metadata).namespace);
       if (namespace && own && namespace !== own) continue;

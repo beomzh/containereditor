@@ -407,6 +407,8 @@ const INGRESS_CLASSES = ['nginx', 'openshift-default', 'traefik', 'haproxy', 'al
 // Diagnostics that mean two objects do not fit together.
 const CONNECTION_CODES = ['namespace-mismatch', 'backend-port', 'selector-no-match', 'target-port', 'missing-key', 'selector-mismatch'];
 
+const namesInFile = (kind) => state.docs.filter((d) => d.kind === kind && d.name).map((d) => d.name);
+
 function optionList(options) {
   return options.map((o) => (typeof o === 'object' && o !== null ? { value: String(o.value), label: o.label ?? String(o.value) } : { value: String(o), label: String(o) }));
 }
@@ -456,6 +458,8 @@ function fieldRow(doc, field, id) {
   if (control.type !== 'checkbox' && control.tagName !== 'SELECT' && field.path.join('.') !== 'metadata.name') {
     if (field.path.at(-1) === 'image') attachChoices(control, COMMON_IMAGES.filter((i) => i !== 'scratch'));
     if (field.path.at(-1) === 'ingressClassName') attachChoices(control, INGRESS_CLASSES);
+    if (field.path.at(-1) === 'serviceAccountName') attachChoices(control, () => ['default', ...namesInFile('ServiceAccount')]);
+    if (field.path.at(-1) === 'namespace') attachChoices(control, () => namesInFile('Namespace'));
     if (field.path.at(-2) === 'annotations') attachChoices(control, ANNOTATIONS[field.path.at(-1)]?.values ?? []);
     liveInput(control, (raw) => {
       // A half-typed number waits until it is one.

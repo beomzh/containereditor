@@ -23,6 +23,7 @@ Compared with 0.3.0: the editor can be opened from another computer. Impact: opt
 - **More form options**: CronJob history limits, time zone, suspend and start deadline; Job completions, parallelism, deadline and TTL; update strategy and others. Counts below 0 are reported.
 - **Secret `stringData`**: always offered next to `data`.
 - **Name for the web app starter** (Deployment + Service).
+- **ServiceAccount and Namespace** objects, with `serviceAccountName` and namespace references checked and followed on rename.
 - **PersistentVolume** in the Kubernetes editor, with a link from PersistentVolumeClaim `volumeName`.
 - **Podman**: quick start in four languages, tested rootless in CI together with `build --engine podman`. The editor's `Dockerfile` now names its base image in full.
 - **`serve --allow-any-ip`** for servers whose address changes (DHCP): any IPv4 address, token still required.
