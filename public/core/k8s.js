@@ -1,7 +1,7 @@
 // Kubernetes / OpenShift YAML: parsing, checks, form model and comment-preserving edits.
 // Runs in the browser and in node. The yaml library is injected through createK8s().
 
-import { ANNOTATION_KEYS, checkAnnotation } from './annotations.js';
+import { ANNOTATION_KEYS, checkAnnotation, isKindSpecificLabel } from './annotations.js';
 import { LocalizedError, translate, normalizeLang, LANGUAGES } from './i18n.js';
 import { K8S_MESSAGES } from './k8s-i18n.js';
 import { parseImageRef } from './imageref.js';
@@ -1995,7 +1995,7 @@ export function createK8s(YAML) {
     for (const doc of docs) {
       for (const place of labelPlaces(doc.js)) {
         for (const [key, value] of entries(get(doc.js, place))) {
-          if (typeof value !== 'string') continue;
+          if (typeof value !== 'string' || isKindSpecificLabel(key)) continue;
           if (!labels.has(key)) labels.set(key, new Set());
           labels.get(key).add(value);
         }
@@ -2030,7 +2030,7 @@ export function createK8s(YAML) {
 
   /** Adds a label to every object and Pod template. Selectors are left alone. */
   function addLabelAll(text, key, value, only = null) {
-    if (!key || key.length > 316) fail('k8s.err.required', { field: 'key' });
+    if (!key || key.length > 316 || isKindSpecificLabel(key)) fail('k8s.err.name', { kind: 'label', name: clip(key) });
     labelValue(value);
     let out = text;
     for (const doc of knownDocs(text, only)) {

@@ -1,5 +1,5 @@
 import { createK8s, KINDS, LABEL_NAMES } from './core/k8s.js';
-import { ANNOTATIONS, ANNOTATION_KEYS } from './core/annotations.js';
+import { ANNOTATIONS, annotationKeysFor, labelFits, isKindSpecificLabel } from './core/annotations.js';
 import { completeK8s } from './core/complete-k8s.js';
 import { COMMON_IMAGES } from './core/complete-dockerfile.js';
 import { attachAutocomplete } from './autocomplete.js';
@@ -569,8 +569,10 @@ function addForm(doc, kind, group) {
     }
     const target = String(add.path.at(-1));
     if (input.name === 'key' && control.tagName === 'INPUT') {
-      if (target === 'annotations') attachChoices(control, ANNOTATION_KEYS);
-      if (['labels', 'selector', 'matchLabels'].includes(target)) attachChoices(control, LABEL_NAMES);
+      // Pod templates take what a workload takes.
+      const owner = add.path.includes('template') ? 'Deployment' : kind;
+      if (target === 'annotations') attachChoices(control, annotationKeysFor(owner));
+      if (['labels', 'selector', 'matchLabels'].includes(target)) attachChoices(control, LABEL_NAMES.filter((name) => labelFits(name, owner)));
     }
     if (input.name === 'image') attachChoices(control, COMMON_IMAGES.filter((i) => i !== 'scratch'));
     if (drafts.has(key)) control.value = drafts.get(key);
@@ -655,7 +657,7 @@ function sharedCard() {
 
   const key = input('labelKey', '', t('k8s.field.key'));
   const value = input('labelValue', '', t('k8s.field.value'));
-  attachChoices(key, LABEL_NAMES);
+  attachChoices(key, LABEL_NAMES.filter((name) => !isKindSpecificLabel(name)));
   parts.push(form(t('k8s.ui.sharedAddLabel'), [key, value], () => {
     if (!key.value.trim() || !value.value.trim()) { toast(t('ui.enterValue')); return; }
     delete sharedDraft.labelKey;

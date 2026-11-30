@@ -41,6 +41,33 @@ export const ANNOTATIONS = {
 };
 export const ANNOTATION_KEYS = Object.keys(ANNOTATIONS);
 
+const WORKLOADS = ['Deployment', 'StatefulSet', 'Job', 'CronJob'];
+// Which objects an annotation means something on. Keys not listed here fit any object.
+const ANNOTATION_KINDS = [
+  [/^nginx\.ingress\.kubernetes\.io\//, ['Ingress']],
+  [/^cert-manager\.io\//, ['Ingress']],
+  [/^(haproxy\.router|router)\.openshift\.io\//, ['Route', 'Ingress']],
+  [/^openshift\.io\/(display-name|description)$/, ['Namespace']],
+  [/^prometheus\.io\//, ['Service', ...WORKLOADS]],
+  [/^kubernetes\.io\/change-cause$/, WORKLOADS],
+  [/^kubernetes\.io\/service-account\.name$/, ['Secret']],
+  [/^storageclass\.kubernetes\.io\//, ['StorageClass']],
+];
+const LABEL_KINDS = [
+  [/^pod-security\.kubernetes\.io\//, ['Namespace']],
+  [/^app\.openshift\.io\/runtime$/, WORKLOADS],
+];
+const fits = (rules, key, kind) => {
+  const rule = rules.find(([pattern]) => pattern.test(key));
+  return !rule || rule[1].includes(kind);
+};
+
+export const annotationFits = (key, kind) => fits(ANNOTATION_KINDS, key, kind);
+export const labelFits = (key, kind) => fits(LABEL_KINDS, key, kind);
+/** A label that belongs to one kind of object, so it is not offered for editing several at once. */
+export const isKindSpecificLabel = (key) => /^pod-security\.kubernetes\.io\//.test(key);
+export const annotationKeysFor = (kind) => ANNOTATION_KEYS.filter((key) => annotationFits(key, kind));
+
 /** 'invalid', 'no-unit' or null for a value of a known annotation. */
 export function checkAnnotation(key, value) {
   const rule = Object.hasOwn(ANNOTATIONS, key) ? ANNOTATIONS[key] : null;

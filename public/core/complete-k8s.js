@@ -2,7 +2,7 @@
 // so the context comes from indentation rather than a YAML parser.
 
 import { KINDS, SECRET_TYPES } from './k8s.js';
-import { ANNOTATIONS, ANNOTATION_KEYS } from './annotations.js';
+import { ANNOTATIONS, ANNOTATION_KEYS, annotationFits, labelFits } from './annotations.js';
 import { COMMON_IMAGES } from './complete-dockerfile.js';
 
 const API_VERSIONS = {
@@ -25,6 +25,7 @@ const labels = o({
   'app.kubernetes.io/component': x('frontend', 'backend', 'database', 'cache'), 'app.kubernetes.io/part-of': leaf,
   'app.kubernetes.io/managed-by': x('Helm', 'Kustomize'), app: leaf, 'app.openshift.io/runtime': x('java', 'nodejs', 'python', 'golang', 'nginx'),
   environment: x('dev', 'staging', 'prod'), tier: x('frontend', 'backend'),
+  'pod-security.kubernetes.io/enforce': v('privileged', 'baseline', 'restricted'),
 });
 const annotations = o(Object.fromEntries(ANNOTATION_KEYS.map((key) => [key, ANNOTATIONS[key].values ? x(...ANNOTATIONS[key].values.map((v) => JSON.stringify(v))) : leaf])));
 const metadata = o({ name: leaf, namespace: leaf, labels, annotations });
@@ -238,8 +239,13 @@ export function completeK8s(text, cursor, { image = null } = {}) {
   const needsDash = node.list && !startsItem && !previousIsSameItem(lines, start, index, column);
   const used = siblings(lines, start, end, index, column, startsItem);
   const childIndent = ' '.repeat(column + (needsDash ? 2 : 0) + 2);
+  // Annotations and labels are limited to the ones that mean something on this object.
+  const section = path.at(-1);
+  const owner = path.includes('template') ? 'Deployment' : kind;
+  const meant = (key) => (section === 'annotations' ? annotationFits(key, owner)
+    : ['labels', 'matchLabels', 'selector'].includes(section) ? labelFits(key, owner) : true);
   const items = Object.entries(node.children)
-    .filter(([key]) => !used.has(key))
+    .filter(([key]) => !used.has(key) && meant(key))
     .map(([key, child]) => {
       const dash = needsDash ? '- ' : '';
       let insert = `${dash}${key}: $0`;

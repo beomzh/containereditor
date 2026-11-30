@@ -274,3 +274,24 @@ test('actions apply only to the chosen objects, which can be saved on their own'
   assert.match(picked, /^# first/);
   assert.deepEqual(k8s.parse(k8s.extract(text, [1])).docs.map((d) => d.kind), ['Service']);
 });
+
+test('suggestions and shared label edits stay with the objects they mean something on', async () => {
+  const { annotationKeysFor, labelFits } = await import('../public/core/annotations.js');
+  assert.ok(annotationKeysFor('Namespace').includes('openshift.io/display-name'));
+  for (const key of annotationKeysFor('Namespace')) assert.ok(!/nginx|haproxy|cert-manager|prometheus|service-account/.test(key), key);
+  assert.ok(annotationKeysFor('Route').some((k) => k.startsWith('haproxy.')));
+  assert.ok(!annotationKeysFor('Deployment').includes('openshift.io/display-name'));
+  assert.ok(labelFits('pod-security.kubernetes.io/enforce', 'Namespace') && !labelFits('pod-security.kubernetes.io/enforce', 'Service'));
+
+  const k8s = createK8s(YAML);
+  const text = k8s.addDocument(k8s.template('Namespace', { name: 'shop' }), 'Service', { name: 'web' });
+  assert.ok(!k8s.shared(text).labels.some((l) => l.key.startsWith('pod-security')));
+  assert.throws(() => k8s.addLabelAll(text, 'pod-security.kubernetes.io/enforce', 'restricted'));
+
+  const typed = (kind) => `kind: ${kind}\nmetadata:\n  annotations:\n    `;
+  const keys = (kind) => completeK8s(typed(kind), typed(kind).length).items.map((i) => i.label);
+  assert.ok(keys('Namespace').includes('openshift.io/display-name'));
+  assert.ok(!keys('Namespace').some((k) => k.startsWith('nginx.')));
+  const labels = 'kind: Service\nmetadata:\n  labels:\n    pod';
+  assert.deepEqual(completeK8s(labels, labels.length).items, []);
+});

@@ -210,6 +210,7 @@ export const COMPLETE_MESSAGES = {
   'c.k.targetWWNs': ['target WWNs', '타깃 WWN', '目标 WWN', 'ターゲット WWN'],
   'c.k.nodeAffinity': ['which nodes can use it', '사용할 수 있는 노드', '可使用的节点', '利用できるノード'],
   'c.k.automountServiceAccountToken': ['mount the API token', 'API 토큰 마운트', '挂载 API 令牌', 'API トークンのマウント'],
+  'c.k.pod-security.kubernetes.io/enforce': ['pod security level of the namespace', '네임스페이스의 파드 보안 수준', '命名空间的 Pod 安全级别', 'namespace の Pod セキュリティレベル'],
   'c.k.storageClassName': ['kind of storage', '스토리지 종류', '存储类', 'ストレージの種類'],
   'c.k.serviceName': ['headless Service of the StatefulSet', 'StatefulSet 의 headless Service', 'StatefulSet 的无头服务', 'StatefulSet の headless Service'],
   'c.k.volumeClaimTemplates': ['a disk per Pod', '파드마다 디스크 생성', '为每个 Pod 创建磁盘', 'Pod ごとのディスク'],

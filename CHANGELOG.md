@@ -36,6 +36,7 @@ Compared with 0.3.0: the editor can be opened from another computer. Impact: opt
 - **PersistentVolume storage can be set to "(not set)"**, which removes it.
 - **Annotation values are suggested** with their format (for example `30s` for HAProxy timeouts) and checked.
 - **Add an init container** from the form, and pick its image from the list.
+- **Suggestions fit the object**: `pod-security` is offered only for Namespaces (and left out of shared label edits); annotation keys follow the kind (nginx for Ingress, HAProxy for Route, and so on).
 - **Choice lists no longer reopen** after a value is picked.
 - **The object description card** above the form was removed.
 - **Side forms apply while you type**; before, a value took effect only after leaving the field.
