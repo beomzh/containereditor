@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- **Java (Gradle) template** in the web editor and `new gradle`, with the Gradle version as `ARG GRADLE_VERSION`.
+
 ### Fixed
 - **The suggestion list no longer hides items** behind its hint line when you move through it with the arrow keys.
 

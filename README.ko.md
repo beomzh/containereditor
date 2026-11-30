@@ -219,7 +219,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 | `validate [파일]` | 문법과 모범 사례 검사 (`--strict`, `--json`) |
 | `check [파일]` | `FROM` 이미지 존재 확인과 플랫폼 표. `--platform` 으로 지정한 플랫폼이 안 되면 실패 |
 | `preview [파일]` | 스테이지와 결과 이미지 (`--online` 은 베이스 설정까지 읽음) |
-| `new [템플릿]` | `node`, `go`, `python`, `java`, `windows`, `blank` |
+| `new [템플릿]` | `node`, `go`, `python`, `java`, `gradle`, `windows`, `blank` |
 | `add` / `set` / `remove` / `from` | 지시어 편집. 예: `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | 스테이지 작업 |
 | `build [파일]` | Docker/Podman 빌드 (`--dry-run` 은 명령만 표시) |

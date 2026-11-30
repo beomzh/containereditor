@@ -18,7 +18,7 @@ export const LABEL_KEYS = [
 
 export const COMMON_IMAGES = [
   'alpine:3.22', 'ubuntu:24.04', 'debian:bookworm-slim', 'node:22-alpine', 'node:24-alpine',
-  'python:3.12-slim', 'python:3.13-slim', 'golang:1.23-alpine', 'eclipse-temurin:21-jre', 'maven:3.9-eclipse-temurin-21',
+  'python:3.12-slim', 'python:3.13-slim', 'golang:1.23-alpine', 'eclipse-temurin:21-jre', 'maven:3.9-eclipse-temurin-21', 'gradle:9-jdk21',
   'nginx:1.27-alpine', 'nginxinc/nginx-unprivileged:1.27-alpine', 'httpd:2.4', 'redis:7-alpine', 'postgres:16-alpine',
   'gcr.io/distroless/static-debian12:nonroot', 'gcr.io/distroless/python3-debian12:nonroot',
   'registry.access.redhat.com/ubi9/ubi-minimal:latest', 'mcr.microsoft.com/windows/nanoserver:ltsc2025', 'scratch',

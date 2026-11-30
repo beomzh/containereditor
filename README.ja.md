@@ -219,7 +219,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 | `validate [ファイル]` | 構文とベストプラクティスの検査 (`--strict`、`--json`) |
 | `check [ファイル]` | `FROM` イメージの存在確認とプラットフォーム表。`--platform` で指定したものが非対応なら失敗 |
 | `preview [ファイル]` | ステージと結果イメージ (`--online` はベースの設定も取得) |
-| `new [テンプレート]` | `node`、`go`、`python`、`java`、`windows`、`blank` |
+| `new [テンプレート]` | `node`、`go`、`python`、`java`、`gradle`、`windows`、`blank` |
 | `add` / `set` / `remove` / `from` | 命令の編集。例: `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | ステージ操作 |
 | `build [ファイル]` | Docker/Podman でビルド (`--dry-run` はコマンドのみ表示) |

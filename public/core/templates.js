@@ -62,6 +62,23 @@ USER spring
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
 `,
+  gradle: `ARG GRADLE_VERSION=9
+
+FROM gradle:\${GRADLE_VERSION}-jdk21 AS build
+WORKDIR /src
+COPY . .
+# Spring Boot also writes a "-plain" jar; take the runnable one.
+RUN gradle --no-daemon build -x test \\
+    && cp "$(ls build/libs/*.jar | grep -v -- -plain.jar | head -n 1)" app.jar
+
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+COPY --from=build /src/app.jar ./
+RUN useradd --system --uid 10001 spring
+USER spring
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]
+`,
   windows: `# escape=\`
 FROM mcr.microsoft.com/windows/servercore:ltsc2022
 WORKDIR C:\\app

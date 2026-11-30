@@ -219,7 +219,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 | `validate [文件]` | 语法和最佳实践检查（`--strict`、`--json`） |
 | `check [文件]` | 检查 `FROM` 镜像是否存在并给出平台表；`--platform` 指定的平台不支持时失败 |
 | `preview [文件]` | 查看阶段和最终镜像（`--online` 读取基础镜像设置） |
-| `new [模板]` | `node`、`go`、`python`、`java`、`windows`、`blank` |
+| `new [模板]` | `node`、`go`、`python`、`java`、`gradle`、`windows`、`blank` |
 | `add` / `set` / `remove` / `from` | 编辑指令，例如 `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | 阶段操作 |
 | `build [文件]` | 用 Docker/Podman 构建（`--dry-run` 仅显示命令） |
