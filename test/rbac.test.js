@@ -72,6 +72,21 @@ test('permissions for a ServiceAccount create a role and its binding', () => {
   assert.deepEqual([moved[1].metadata.namespace, moved[2].subjects[0].namespace], ['prod', 'prod']);
 });
 
+test('administrator, developer and viewer bind the built-in ClusterRoles', () => {
+  const account = k8s.setValue(k8s.template('ServiceAccount', { name: 'bot' }), 0, ['metadata', 'namespace'], 'dev');
+  for (const level of ['admin', 'edit', 'view']) {
+    const text = k8s.addItem(account, 0, adder(account, 'grant'), { level, scope: 'namespace' });
+    const [, binding, extra] = docs(text);
+    assert.equal(extra, undefined, 'no new role');
+    assert.deepEqual([binding.kind, binding.metadata.name, binding.metadata.namespace], ['RoleBinding', `bot-${level}`, 'dev']);
+    assert.deepEqual(binding.roleRef, { apiGroup: 'rbac.authorization.k8s.io', kind: 'ClusterRole', name: level });
+    assert.deepEqual(codes(text), []);
+  }
+  const wide = docs(k8s.addItem(account, 0, adder(account, 'grant'), { level: 'view', scope: 'cluster' }))[1];
+  assert.deepEqual([wide.kind, wide.metadata.namespace, wide.subjects[0].namespace], ['ClusterRoleBinding', undefined, 'dev']);
+  throwsKey(() => k8s.addItem(account, 0, adder(account, 'grant'), { level: 'root' }), 'k8s.err.required');
+});
+
 test('role editing keeps apiGroups in step with the ticked resources', () => {
   let text = k8s.template('Role');
   text = k8s.setValue(text, 0, ['rules', 0, 'resources'], ['pods', 'deployments']);

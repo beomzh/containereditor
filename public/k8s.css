@@ -59,3 +59,6 @@ select { min-width: 0; max-width: 100%; }
 .checks input[type="checkbox"] { flex: none; margin: 0; width: auto; }
 .field .checks label, .add .checks label { color: inherit; }
 .add .check-group { width: 100%; flex-basis: 100%; }
+.check-group[hidden] { display: none; }
+/* the long choices of the permission forms get their own line */
+.add:has(.check-group) select { width: 100%; flex-basis: 100%; }

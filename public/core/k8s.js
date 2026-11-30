@@ -16,6 +16,8 @@ const BINDING_KINDS = ['RoleBinding', 'ClusterRoleBinding'];
 // GPU resources offered in the form; device plugins of the vendors provide them.
 export const GPU_RESOURCES = ['nvidia.com/gpu', 'amd.com/gpu', 'gpu.intel.com/i915', 'gpu.intel.com/xe'];
 const GPU_KEY = /\/gpu$|^gpu\.intel\.com\/|^nvidia\.com\/mig-/;
+// Built-in ClusterRoles every cluster has: administrator, developer, viewer.
+const ACCESS_LEVELS = ['admin', 'edit', 'view'];
 const EFFECTS = ['NoSchedule', 'PreferNoSchedule', 'NoExecute'];
 
 const API_VERSIONS = {
@@ -1370,6 +1372,7 @@ export function createK8s(YAML) {
         adder('pullSecret', ['imagePullSecrets'], 'k8s.group.addPullSecret', [['name', 'secretName']]));
       // Creates a Role (or ClusterRole) and the binding that gives it to this account.
       group('grant', 'k8s.group.grant', [], adder('grant', ['grant'], 'k8s.group.grant', [
+        ['level', 'accessLevel', 'select', { options: ['', ...ACCESS_LEVELS].map((value) => ({ value, labelKey: `k8s.field.level_${value || 'custom'}` })) }],
         ['scope', 'grantScope', 'select', { options: [{ value: 'namespace', labelKey: 'k8s.field.scopeNamespace' }, { value: 'cluster', labelKey: 'k8s.field.scopeCluster' }] }],
         ['resources', 'resources', 'checks', { ...choose(resourcesFor('ClusterRole')), value: [] }],
         ['verbs', 'verbs', 'checks', { ...choose(VERBS), value: ['get', 'list', 'watch'], presets: true }],
@@ -1927,16 +1930,22 @@ export function createK8s(YAML) {
     return out;
   }
 
-  /** Creates a role and its binding for the ServiceAccount of document `docIndex`. */
-  function grant(text, docIndex, { resources = [], verbs = [], scope = 'namespace' }) {
+  /**
+   * Gives the ServiceAccount of document `docIndex` permissions. With `level` (admin, edit or view)
+   * only a binding to that built-in ClusterRole is added; otherwise a new role and its binding.
+   */
+  function grant(text, docIndex, { level = '', resources = [], verbs = [], scope = 'namespace' }) {
     const state = load(text);
     const account = map(state.docs[docIndex]?.js);
     const name = str(map(account.metadata).name);
     if (account.kind !== 'ServiceAccount' || !name) fail('k8s.err.required', { name: 'ServiceAccount name' });
-    if (!resources.length) fail('k8s.err.required', { name: 'resources' });
-    if (!verbs.length) fail('k8s.err.required', { name: 'verbs' });
+    if (level && !ACCESS_LEVELS.includes(level)) fail('k8s.err.required', { name: 'level' });
     const cluster = scope === 'cluster';
-    if (!cluster && resources.some(isClusterResource)) fail('k8s.err.clusterOnly', { resource: resources.find(isClusterResource) });
+    if (!level) {
+      if (!resources.length) fail('k8s.err.required', { name: 'resources' });
+      if (!verbs.length) fail('k8s.err.required', { name: 'verbs' });
+      if (!cluster && resources.some(isClusterResource)) fail('k8s.err.clusterOnly', { resource: resources.find(isClusterResource) });
+    }
     const namespace = str(map(account.metadata).namespace);
     const roleKind = cluster ? 'ClusterRole' : 'Role';
     const bindingKind = cluster ? 'ClusterRoleBinding' : 'RoleBinding';
@@ -1946,16 +1955,18 @@ export function createK8s(YAML) {
       for (let i = 2; used.has(`${kind}/${candidate}`); i++) candidate = `${wanted}-${i}`;
       return candidate;
     };
-    const roleName = free(roleKind, `${name}-role`);
+    const roleName = level || free(roleKind, `${name}-role`);
     const meta = (objectName) => ({ name: objectName, ...(!cluster && namespace ? { namespace } : {}) });
     const objects = [
       { apiVersion: API_VERSIONS[roleKind], kind: roleKind, metadata: meta(roleName), rules: rulesFor(resources, verbs) },
       {
-        apiVersion: API_VERSIONS[bindingKind], kind: bindingKind, metadata: meta(free(bindingKind, `${name}-binding`)),
+        apiVersion: API_VERSIONS[bindingKind], kind: bindingKind, metadata: meta(free(bindingKind, `${name}-${level || 'binding'}`)),
         subjects: [{ kind: 'ServiceAccount', name, ...(cluster || namespace ? { namespace: namespace ?? 'default' } : {}) }],
-        roleRef: { apiGroup: RBAC_GROUP, kind: roleKind, name: roleName },
+        // The built-in roles are ClusterRoles; a RoleBinding limits them to its namespace.
+        roleRef: { apiGroup: RBAC_GROUP, kind: level ? 'ClusterRole' : roleKind, name: roleName },
       },
     ];
+    if (level) objects.shift();
     const added = objects.map((object) => {
       const yamlDoc = new YAML.Document();
       yamlDoc.contents = createNode(yamlDoc, object);

@@ -687,6 +687,14 @@ function addForm(doc, kind, group) {
     return { name: input.name, key, control };
   });
 
+  // A built-in level brings its own permissions, so the checkboxes only matter for a new role.
+  if (add.type === 'grant') {
+    const level = controls.find((c) => c.name === 'level').control;
+    const show = () => { for (const c of controls) if (['resources', 'verbs'].includes(c.name)) c.control.hidden = level.value !== ''; };
+    level.addEventListener('change', show);
+    show();
+  }
+
   // For annotations the value choices and the expected format follow the chosen key.
   let hint = null;
   if (String(add.path.at(-1)) === 'annotations') {
@@ -704,7 +712,7 @@ function addForm(doc, kind, group) {
     onsubmit: (e) => {
       e.preventDefault();
       const values = Object.fromEntries(controls.map((c) => [c.name, c.control.value]));
-      if (controls.length && controls.every((c) => ![].concat(c.control.value).join('').trim())) { toast(t('ui.enterValue')); return; }
+      if (controls.length && controls.every((c) => c.control.hidden || ![].concat(c.control.value).join('').trim())) { toast(t('ui.enterValue')); return; }
       const kept = controls.filter((c) => drafts.has(c.key)).map((c) => [c.key, drafts.get(c.key)]);
       for (const c of controls) drafts.delete(c.key);
       if (!edit((text) => k8s.addItem(text, doc, add, values))) for (const [k, v] of kept) drafts.set(k, v);

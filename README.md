@@ -233,7 +233,7 @@ Open **Kubernetes** at the top of the web editor. Fill in the form on the left; 
 
 - Kinds: Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace.
 - **GPU:** pick `nvidia.com/gpu`, `amd.com/gpu` or Intel in a container's settings; it is written to `limits`. Node selector and tolerations are in their own sections.
-- **Permissions (RBAC):** on a ServiceAccount, open **Give this account permissions**, tick resources and actions, and the Role (or ClusterRole) and its binding are created. In a Role, actions are checkboxes and `apiGroups` follows the ticked resources. Wildcards, `cluster-admin` and Secret access are pointed out.
+- **Permissions (RBAC):** on a ServiceAccount, open **Give this account permissions**, tick resources and actions, and the Role (or ClusterRole) and its binding are created. Or pick **Administrator**, **Developer** or **Viewer** to add only a binding to the built-in `admin`, `edit` or `view` ClusterRole. In a Role, actions are checkboxes and `apiGroups` follows the ticked resources. Wildcards, `cluster-admin` and Secret access are pointed out.
 - Finds common mistakes: selectors that match nothing, missing resource limits, untagged images, references to missing objects.
 - **Linked with your Dockerfile:** `containerPort` against `EXPOSE`, `runAsNonRoot` against `USER`, and what `command`/`args` replace.
 - Secret values are shown masked and are never saved in the browser.
