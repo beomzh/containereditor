@@ -41,3 +41,8 @@ select { min-width: 0; max-width: 100%; }
 .image { margin-bottom: 8px; overflow-wrap: anywhere; }
 .toggle { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; cursor: pointer; }
 .empty button { margin-top: 8px; }
+
+/* choosing which objects an action applies to */
+.docs li { align-items: center; }
+.docs input[type="checkbox"] { flex: none; margin: 0 4px 0 0; }
+.selection { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }

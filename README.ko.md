@@ -199,7 +199,7 @@ containereditor serve --allow-host 192.168.0.10 --lang ko
 - 자주 하는 실수 검사: 아무것도 못 고르는 selector, 리소스 제한 없음, 태그 없는 이미지, 없는 오브젝트 참조
 - **Dockerfile 연계:** `containerPort` 와 `EXPOSE`, `runAsNonRoot` 와 `USER`, `command`/`args` 가 덮는 대상
 - Secret 값은 가려서 보여주고 브라우저에 저장하지 않습니다.
-- **전체 오브젝트 한번에:** 네임스페이스 일괄 지정, 라벨 값 일괄 변경(라벨·selector·파드 템플릿), 라벨 일괄 추가. 오브젝트 이름을 바꾸면 참조도 함께 바뀝니다.
+- **오브젝트 골라 작업:** 체크박스로 하나·여러 개·전체를 고릅니다(**선택한 것 저장**은 고른 것만 저장). 고른 것에: 네임스페이스 지정, 라벨 값 일괄 변경(라벨·selector·파드 템플릿), 라벨 일괄 추가. 오브젝트 이름을 바꾸면 참조도 함께 바뀝니다.
 - 연결 목록이 Deployment ↔ Service ↔ Ingress/Route 를 표시합니다: `✓` 정상, `!` 불일치, `?` 파일에 없음.
 
 ```bash

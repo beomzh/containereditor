@@ -202,7 +202,7 @@ Open **Kubernetes** at the top of the web editor. Fill in the form on the left; 
 - Finds common mistakes: selectors that match nothing, missing resource limits, untagged images, references to missing objects.
 - **Linked with your Dockerfile:** `containerPort` against `EXPOSE`, `runAsNonRoot` against `USER`, and what `command`/`args` replace.
 - Secret values are shown masked and are never saved in the browser.
-- **All objects at once:** set one namespace, change a label value everywhere (labels, selectors, Pod templates), or add a label. Renaming an object updates the references to it.
+- **Choose objects** with the checkboxes (one, several or all; **Save selected** writes only those). For the chosen ones: set one namespace, change a label value everywhere (labels, selectors, Pod templates), or add a label. Renaming an object updates the references to it.
 - The connection list marks Deployment ↔ Service ↔ Ingress/Route: `✓` fine, `!` mismatch, `?` not in the file.
 
 ```bash

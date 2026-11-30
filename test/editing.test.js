@@ -259,3 +259,18 @@ test('ServiceAccount and Namespace: templates, checks, references and renaming',
   const add = k8s.form(account, 0).groups.find((g) => g.id === 'pullSecrets').add;
   assert.match(k8s.addItem(account, 0, add, { name: 'registry' }), /imagePullSecrets:\n {2}- name: registry/);
 });
+
+test('actions apply only to the chosen objects, which can be saved on their own', () => {
+  const k8s = createK8s(YAML);
+  let text = k8s.addDocument(k8s.addDocument(k8s.template('Deployment', { name: 'a' }), 'Service', { name: 'b' }), 'ConfigMap', { name: 'c' });
+  text = `# first\n${text}`;
+  assert.equal(k8s.setNamespaceAll(text, 'shop', [1]).match(/namespace: shop/g).length, 1);
+  assert.equal(k8s.setNamespaceAll(text, 'shop', [0, 2]).match(/namespace: shop/g).length, 2);
+  assert.equal(k8s.addLabelAll(text, 'team', 'x', [2]).match(/team: x/g).length, 1);
+  assert.equal(k8s.shared(text, [1]).count, 1);
+
+  const picked = k8s.extract(text, [0, 2]);
+  assert.deepEqual(k8s.parse(picked).docs.map((d) => d.name), ['a', 'c']);
+  assert.match(picked, /^# first/);
+  assert.deepEqual(k8s.parse(k8s.extract(text, [1])).docs.map((d) => d.kind), ['Service']);
+});

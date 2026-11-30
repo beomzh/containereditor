@@ -1982,11 +1982,13 @@ export function createK8s(YAML) {
     arr(get(js, ['spec', 'volumeClaimTemplates'])).forEach((_, n) => places.push(['spec', 'volumeClaimTemplates', n, 'metadata', 'labels']));
     return places;
   };
-  const knownDocs = (text) => load(text).docs.filter((d) => isMap(d.js) && knownKind(d.js));
+  // `only` is a list of document indexes; without it every object is meant.
+  const knownDocs = (text, only = null) => load(text).docs
+    .filter((d) => isMap(d.js) && knownKind(d.js) && (!only || only.includes(d.index)));
 
   /** What the objects of a file have in common, for the bulk editing form. */
-  function shared(text) {
-    const docs = knownDocs(text);
+  function shared(text, only = null) {
+    const docs = knownDocs(text, only);
     const namespaced = docs.filter((d) => !CLUSTER_SCOPED.includes(knownKind(d.js)));
     const namespaces = [...new Set(namespaced.map((d) => str(map(d.js.metadata).namespace) ?? ''))];
     const labels = new Map();
@@ -2003,9 +2005,9 @@ export function createK8s(YAML) {
   }
 
   /** Sets (or with '' removes) the namespace of every namespaced object. */
-  function setNamespaceAll(text, namespace) {
+  function setNamespaceAll(text, namespace, only = null) {
     if (namespace && (namespace.length > 63 || !DNS_LABEL.test(namespace))) fail('k8s.err.name', { kind: 'Namespace', name: clip(namespace) });
-    return knownDocs(text).filter((d) => !CLUSTER_SCOPED.includes(knownKind(d.js)))
+    return knownDocs(text, only).filter((d) => !CLUSTER_SCOPED.includes(knownKind(d.js)))
       .reduce((out, d) => setValue(out, d.index, ['metadata', 'namespace'], namespace), text);
   }
 
@@ -2015,10 +2017,10 @@ export function createK8s(YAML) {
   };
 
   /** Changes a label value everywhere it is written, including selectors and Pod templates. */
-  function renameLabelAll(text, key, from, to) {
+  function renameLabelAll(text, key, from, to, only = null) {
     labelValue(to);
     let out = text;
-    for (const doc of knownDocs(text)) {
+    for (const doc of knownDocs(text, only)) {
       for (const place of labelPlaces(doc.js)) {
         if (map(get(doc.js, place))[key] === from) out = setValue(out, doc.index, [...place, key], to);
       }
@@ -2027,15 +2029,23 @@ export function createK8s(YAML) {
   }
 
   /** Adds a label to every object and Pod template. Selectors are left alone. */
-  function addLabelAll(text, key, value) {
+  function addLabelAll(text, key, value, only = null) {
     if (!key || key.length > 316) fail('k8s.err.required', { field: 'key' });
     labelValue(value);
     let out = text;
-    for (const doc of knownDocs(text)) {
+    for (const doc of knownDocs(text, only)) {
       for (const place of labelPlaces(doc.js).filter((p) => p.at(-1) === 'labels' && !p.includes('volumeClaimTemplates'))) {
         out = setValue(out, doc.index, [...place, key], value);
       }
     }
+    return out;
+  }
+
+  /** Only the chosen documents, with their comments, as a file of their own. */
+  function extract(text, only) {
+    const total = load(text).docs.length;
+    let out = text;
+    for (let index = total - 1; index >= 0; index--) if (!only.includes(index)) out = removeDocument(out, index);
     return out;
   }
 
@@ -2100,6 +2110,7 @@ export function createK8s(YAML) {
     renameLabelAll,
     addLabelAll,
     renameObject,
+    extract,
     removeAt: (text, docIndex, path) => removeAt(text, docIndex, path),
     addItem,
     addDocument,

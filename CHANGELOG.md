@@ -12,7 +12,8 @@ Compared with 0.3.0: the editor can be opened from another computer. Impact: opt
 ### Added
 - **Code-editor behaviour**: quote and bracket pairs, indent, comment, move, duplicate and delete lines, and a shortcut window (F1) for Windows/Linux and macOS.
 - **More suggestions**: package names by distribution (`tel` → `telnet`), well-known labels, `root` for `USER`; form fields show every choice.
-- **Edit all objects at once**: one namespace, label values changed everywhere, a label added to all. Renaming an object updates references to it.
+- **Choose which objects** an action applies to (checkboxes), and save only the chosen ones.
+- **Edit objects together**: one namespace, label values changed everywhere, a label added to all. Renaming an object updates references to it.
 - **Connection checks**: objects referred to in another namespace are reported; each link is marked fine, mismatched or missing.
 - **Folding sections** in both side panels, with expand and collapse all.
 - **Labels and annotations**: add, edit and remove them for objects and Pods, with well-known names.

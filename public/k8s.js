@@ -359,12 +359,67 @@ const kindOptions = () => KINDS.map((kind) => h('option', { value: kind }, `${ki
 let addKindChoice = 'Service';
 let addNameDraft = '';
 
+// Which objects the shared settings and "save selected" act on. Unchecked ones are remembered, so
+// new objects are included by default.
+const excluded = new Set();
+let knownCount = 0;
+const selectedIndexes = () => state.docs.map((d) => d.index).filter((i) => !excluded.has(i));
+
+function forgetSelectionIfShrunk() {
+  // Indexes move when documents disappear, so start over rather than act on the wrong ones.
+  if (state.docs.length < knownCount) excluded.clear();
+  knownCount = state.docs.length;
+}
+
+function setExcluded(indexes) {
+  excluded.clear();
+  for (const i of indexes) excluded.add(i);
+  leftSignature = '';
+  scheduleLeft();
+}
+
+function saveSelected() {
+  const chosen = selectedIndexes();
+  if (!chosen.length) { toast(t('k8s.ui.nothingSelected')); return; }
+  try {
+    const text = k8s.extract(source.value, chosen);
+    const name = ($('filename').value || 'k8s.yaml').replace(/(\.ya?ml)?$/i, '-selected.yaml');
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/yaml' }));
+    h('a', { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    console.warn('[EXPORT] failed:', e.key ?? e.message);
+    toast(errorText(e));
+  }
+}
+
+function selectionControls() {
+  const all = state.docs.map((d) => d.index);
+  const button = (key, run) => h('button', { type: 'button', class: 'link', onclick: run }, t(key));
+  return h('div', { class: 'selection' },
+    button('k8s.ui.selectAll', () => setExcluded([])),
+    button('k8s.ui.selectNone', () => setExcluded(all)),
+    button('k8s.ui.selectOnly', () => setExcluded(all.filter((i) => i !== state.selected))),
+    button('k8s.ui.saveSelected', saveSelected));
+}
+
 function documentsCard() {
   const items = state.docs.map((d) => {
     const mine = state.diagnostics.filter((x) => x.doc === d.index);
     const errors = mine.filter((x) => x.severity === 'error').length;
     const warnings = mine.filter((x) => x.severity === 'warning').length;
+    const check = h('input', {
+      type: 'checkbox', checked: !excluded.has(d.index), 'aria-label': t('k8s.ui.include', { name: docTitle(d) }), title: t('k8s.ui.include', { name: docTitle(d) }),
+      onchange: () => {
+        if (check.checked) excluded.delete(d.index);
+        else excluded.add(d.index);
+        leftSignature = '';
+        scheduleLeft();
+      },
+    });
+    check.dataset.key = `include-${d.index}`;
     return h('li', {},
+      d.kind && state.docs.length > 1 ? check : null,
       h('button', { class: 'doc', 'aria-current': String(d.index === state.selected), onclick: () => select(d.index) },
         h('span', { class: 'badge' }, d.kind || t('k8s.ui.unknownKind')),
         h('span', { class: 'name' }, docName(d)),
@@ -390,6 +445,7 @@ function documentsCard() {
     items.length ? h('ul', { class: 'docs' }, items) : h('div', { class: 'empty' },
       h('div', { class: 'muted' }, t('k8s.ui.noObjects')),
       starterForm()),
+    state.docs.length > 1 ? selectionControls() : null,
     h('form', {
       onsubmit: (e) => {
         e.preventDefault();
@@ -556,9 +612,12 @@ function addForm(doc, kind, group) {
 const sharedDraft = {};
 
 function sharedCard() {
-  const info = safe('shared', () => k8s.shared(source.value), null);
-  if (!info || info.count < 2) return null;
+  if (state.docs.length < 2) return null;
+  const chosen = selectedIndexes();
+  const info = safe('shared', () => k8s.shared(source.value, chosen), null);
+  if (!info) return null;
   const apply = (fn) => {
+    if (!chosen.length) { toast(t('k8s.ui.nothingSelected')); return; }
     const before = source.value;
     if (edit(fn)) toast(t(source.value === before ? 'k8s.ui.nothingToApply' : 'k8s.ui.applied'));
   };
@@ -578,7 +637,7 @@ function sharedCard() {
   const namespace = input('namespace', same ? info.namespaces[0] : '', mixed || 'namespace');
   const parts = [form(t('k8s.ui.sharedNamespace'), [namespace, mixed ? h('div', { class: 'muted' }, mixed) : null], () => {
     delete sharedDraft.namespace;
-    apply((text) => k8s.setNamespaceAll(text, namespace.value.trim()));
+    apply((text) => k8s.setNamespaceAll(text, namespace.value.trim(), chosen));
   })];
 
   if (info.labels.length) {
@@ -587,10 +646,10 @@ function sharedCard() {
       choices.map((c, i) => h('option', { value: String(i) }, `${c.key}: ${c.value}`)));
     const next = input('newValue', '', t('k8s.ui.sharedNewValue'));
     parts.push(form(t('k8s.ui.sharedRename'), [which, next], () => {
-      const chosen = choices[Number(which.value)];
+      const picked = choices[Number(which.value)];
       if (!next.value.trim()) { toast(t('ui.enterValue')); return; }
       delete sharedDraft.newValue;
-      apply((text) => k8s.renameLabelAll(text, chosen.key, chosen.value, next.value.trim()));
+      apply((text) => k8s.renameLabelAll(text, picked.key, picked.value, next.value.trim(), selectedIndexes()));
     }));
   }
 
@@ -601,10 +660,12 @@ function sharedCard() {
     if (!key.value.trim() || !value.value.trim()) { toast(t('ui.enterValue')); return; }
     delete sharedDraft.labelKey;
     delete sharedDraft.labelValue;
-    apply((text) => k8s.addLabelAll(text, key.value.trim(), value.value.trim()));
+    apply((text) => k8s.addLabelAll(text, key.value.trim(), value.value.trim(), chosen));
   }));
 
-  return collapsible(h('div', { class: 'card' }, h('h2', {}, t('k8s.ui.shared')), parts), 'k8s:shared', t('k8s.ui.shared'));
+  return collapsible(h('div', { class: 'card' }, h('h2', {}, t('k8s.ui.shared')),
+    h('div', { class: 'muted' }, t('k8s.ui.selected', { count: chosen.length, total: state.docs.length })),
+    parts), 'k8s:shared', t('k8s.ui.shared'));
 }
 
 function formCards() {
@@ -650,7 +711,8 @@ function formCards() {
 function renderLeft() {
   if (typing.control?.isConnected && typing.control === document.activeElement) return;
   typing.recorded = null;
-  const signature = JSON.stringify([lang, state.selected, source.value, state.diagnostics.map((d) => `${d.doc}${d.severity}`)]);
+  forgetSelectionIfShrunk();
+  const signature = JSON.stringify([lang, state.selected, [...excluded], source.value, state.diagnostics.map((d) => `${d.doc}${d.severity}`)]);
   if (signature === leftSignature) return;
   leftSignature = signature;
 
