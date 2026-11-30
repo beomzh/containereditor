@@ -198,6 +198,27 @@ CMD ["/usr/libexec/s2i/run"]
 docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i/assemble
 ```
 
+## 排查工具镜像
+
+在 `FROM` 和容器的 `image` 输入框中会给出建议：
+
+| 镜像 | 包含的工具 |
+|---|---|
+| `registry.k8s.io/kubectl:v1.37.3` | kubectl |
+| `alpine/k8s:1.37.3` | kubectl, curl, nc, ping |
+| `nicolaka/netshoot:v0.17` | curl, telnet, ss, nc, dig, ping |
+| `curlimages/curl:8.23.0` | curl, nc, ping |
+| `busybox:1.37` | telnet, nc, ping |
+| `registry.access.redhat.com/ubi9/ubi:latest` | curl, ss |
+
+`registry.k8s.io/kubectl` 没有 shell。kubectl 版本请与集群相差不超过一个次版本。
+
+在集群内部测试网络的临时 Pod：
+
+```bash
+kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
+```
+
 ## 输入建议（自动补全）
 
 无需记住各种选项：两个编辑器都会在输入时给出带说明的候选项。
@@ -228,11 +249,13 @@ docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i
 
 点击网页编辑器顶部的 **Kubernetes**。填写左侧表单，中间的 YAML 随之改变，注释会保留。
 
-- 支持类型：Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Namespace
+- 支持类型：Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace
+- **GPU：** 在容器设置中选择 `nvidia.com/gpu`、`amd.com/gpu` 或 Intel，会写入 `limits`。节点选择（nodeSelector）和容忍度有单独的区域。
+- **权限（RBAC）：** 在 ServiceAccount 的 **为该账号授权** 中勾选资源和动作，会同时创建 Role（或 ClusterRole）及其绑定。选择 **管理员、开发者或查看者** 时，只添加指向内置 `admin`、`edit`、`view` ClusterRole 的绑定。在 Role 中用复选框修改动作，`apiGroups` 随所选资源调整。资源按组（应用与 Pod、网络、配置与机密、存储、账号）勾选，也可一次全选。`*`、`cluster-admin` 和 Secret 访问会给出提示。
 - 检查常见错误：匹配不到任何对象的 selector、缺少资源限制、未指定标签的镜像、引用不存在的对象
 - **与 Dockerfile 联动：** `containerPort` 对照 `EXPOSE`，`runAsNonRoot` 对照 `USER`，以及 `command`/`args` 覆盖的内容
 - Secret 值以掩码显示，且不会保存在浏览器中。
-- **按选择处理：** 勾选后编辑器和问题列表只显示所选对象，修改会写回整个文件；**保存所选** 只保存所选。对所选对象：设置命名空间、统一修改标签值（标签、selector、Pod 模板）、统一添加标签。重命名对象时会同步更新引用。
+- **按选择处理：** 勾选后编辑器和问题列表只显示所选对象，修改会写回整个文件；**保存所选** 只保存所选。**删除所选** 和 **全部删除** 会先确认，可撤销。对所选对象：设置命名空间、统一修改标签值（标签、selector、Pod 模板）、统一添加标签。重命名对象时会同步更新引用。
 - 连接列表标记 Deployment ↔ Service ↔ Ingress/Route：`✓` 正常，`!` 不匹配，`?` 文件中没有。
 
 ```bash

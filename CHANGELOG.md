@@ -4,6 +4,14 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- **Tool images** in the suggestions: kubectl, netshoot (curl, telnet, ss), curl, busybox and UBI.
+- **Delete selected** and **Delete all** objects, after a confirmation; Undo restores them.
+- **DaemonSet** objects.
+- **GPU resources** for containers (`nvidia.com/gpu`, `amd.com/gpu`, Intel), with the rules for extended resources checked.
+- **Node selector and tolerations** for workloads.
+- **RBAC**: Role, ClusterRole, RoleBinding and ClusterRoleBinding, with permissions as checkboxes, one step to give a ServiceAccount permissions (ticked by hand, or administrator, developer or viewer with the built-in roles), and warnings for risky grants. A new binding takes the ServiceAccount and role already in the file. Resources are ticked by group or all at once. Permissions already there are not added again, and repeated rules or bindings are reported.
+
 ## [0.5.0] - 2026-11-30
 
 Compared with 0.4.0: Gradle, Rust and S2I templates, S2I builder images with a guide, and two fixes. Impact: optional

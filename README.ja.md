@@ -198,6 +198,27 @@ CMD ["/usr/libexec/s2i/run"]
 docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i/assemble
 ```
 
+## 調査用ツールのイメージ
+
+`FROM` とコンテナーの `image` 欄で候補に出ます:
+
+| イメージ | 含まれるツール |
+|---|---|
+| `registry.k8s.io/kubectl:v1.37.3` | kubectl |
+| `alpine/k8s:1.37.3` | kubectl, curl, nc, ping |
+| `nicolaka/netshoot:v0.17` | curl, telnet, ss, nc, dig, ping |
+| `curlimages/curl:8.23.0` | curl, nc, ping |
+| `busybox:1.37` | telnet, nc, ping |
+| `registry.access.redhat.com/ubi9/ubi:latest` | curl, ss |
+
+`registry.k8s.io/kubectl` にはシェルがありません。kubectl はクラスターとマイナーバージョン 1 以内に合わせてください。
+
+クラスター内からネットワークを確認する一時 Pod:
+
+```bash
+kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
+```
+
 ## 入力候補 (自動補完)
 
 オプションを覚える必要はありません。どちらのエディターも入力中に説明付きの候補を表示します。
@@ -228,11 +249,13 @@ docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i
 
 Web エディター上部の **Kubernetes** を開きます。左のフォームを入力すると中央の YAML が変わり、コメントは保持されます。
 
-- 対応する種類: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Namespace
+- 対応する種類: Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace
+- **GPU:** コンテナーの設定で `nvidia.com/gpu`・`amd.com/gpu`・Intel を選ぶと `limits` に書き込まれます。nodeSelector と toleration は別の項目です。
+- **権限 (RBAC):** ServiceAccount の **このアカウントに権限を与える** でリソースと操作をチェックすると、Role (または ClusterRole) とバインディングが作られます。**管理者・開発者・閲覧者** を選ぶと、組み込みの `admin`・`edit`・`view` ClusterRole へのバインディングだけを追加します。Role では操作をチェックボックスで変更でき、`apiGroups` はチェックしたリソースに合わせます。リソースはグループ (アプリと Pod、ネットワーク、設定と Secret、ストレージ、アカウント) ごと、または全部まとめてチェックできます。`*`、`cluster-admin`、Secret へのアクセスは指摘します。
 - よくある間違いの検査: 何も選ばない selector、リソース制限なし、タグのないイメージ、存在しないオブジェクトの参照
 - **Dockerfile との連携:** `containerPort` と `EXPOSE`、`runAsNonRoot` と `USER`、`command`/`args` が置き換える内容
 - Secret の値は伏せて表示し、ブラウザーには保存しません。
-- **選んで操作:** チェックすると、エディターと問題一覧には選んだものだけが表示され、編集はファイル全体に反映されます。**選択分を保存** は選んだものだけを保存します。選んだものに: namespace の指定、ラベル値の一括変更 (ラベル・selector・Pod テンプレート)、ラベルの一括追加。名前を変えると参照も更新します。
+- **選んで操作:** チェックすると、エディターと問題一覧には選んだものだけが表示され、編集はファイル全体に反映されます。**選択分を保存** は選んだものだけを保存します。**選択分を削除** と **すべて削除** は確認してから実行し、元に戻せます。選んだものに: namespace の指定、ラベル値の一括変更 (ラベル・selector・Pod テンプレート)、ラベルの一括追加。名前を変えると参照も更新します。
 - 接続一覧は Deployment ↔ Service ↔ Ingress/Route を表示します: `✓` 正常、`!` 不一致、`?` ファイルにない。
 
 ```bash

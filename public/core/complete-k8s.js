@@ -3,9 +3,11 @@
 
 import { KINDS, SECRET_TYPES } from './k8s.js';
 import { ANNOTATIONS, ANNOTATION_KEYS, annotationFits, labelFits } from './annotations.js';
-import { COMMON_IMAGES } from './complete-dockerfile.js';
+import { COMMON_IMAGES, imageDetail } from './complete-dockerfile.js';
+import { RBAC_GROUP, VERBS, DEFAULT_CLUSTER_ROLES, resourcesFor } from './rbac.js';
 
 const API_VERSIONS = {
+  Role: 'rbac.authorization.k8s.io/v1', ClusterRole: 'rbac.authorization.k8s.io/v1', RoleBinding: 'rbac.authorization.k8s.io/v1', ClusterRoleBinding: 'rbac.authorization.k8s.io/v1', DaemonSet: 'apps/v1',
   Deployment: 'apps/v1', StatefulSet: 'apps/v1', Job: 'batch/v1', CronJob: 'batch/v1', Service: 'v1',
   ConfigMap: 'v1', Secret: 'v1', Ingress: 'networking.k8s.io/v1', Route: 'route.openshift.io/v1', PersistentVolumeClaim: 'v1', PersistentVolume: 'v1', ServiceAccount: 'v1', Namespace: 'v1',
 };
@@ -31,6 +33,8 @@ const annotations = o(Object.fromEntries(ANNOTATION_KEYS.map((key) => [key, ANNO
 const metadata = o({ name: leaf, namespace: leaf, labels, annotations });
 const keyRef = (kind) => o({ name: ref(kind), key: leaf });
 const resource = o({ cpu: x('100m', '250m', '500m', '1'), memory: x('128Mi', '256Mi', '512Mi', '1Gi') });
+const gpuCount = x('1', '2', '4');
+const limits = o({ ...resource.children, 'nvidia.com/gpu': gpuCount, 'amd.com/gpu': gpuCount, 'gpu.intel.com/i915': gpuCount });
 const probe = o({
   httpGet: o({ path: x('/healthz', '/ready', '/'), port: { port: true } }), tcpSocket: o({ port: { port: true } }),
   exec: o({ command: leaf }), initialDelaySeconds: x('5', '10', '30'), periodSeconds: x('10', '30'),
@@ -46,7 +50,7 @@ const container = list({
   ports: list({ name: x('http', 'https', 'metrics'), containerPort: { port: true }, protocol: v('TCP', 'UDP', 'SCTP') }),
   env: list({ name: leaf, value: leaf, valueFrom: o({ configMapKeyRef: keyRef('ConfigMap'), secretKeyRef: keyRef('Secret'), fieldRef: o({ fieldPath: x('metadata.name', 'metadata.namespace', 'status.podIP', 'spec.nodeName') }) }) }),
   envFrom: list({ configMapRef: o({ name: ref('ConfigMap') }), secretRef: o({ name: ref('Secret') }) }),
-  resources: o({ requests: resource, limits: resource }),
+  resources: o({ requests: resource, limits }),
   volumeMounts: list({ name: leaf, mountPath: x('/data', '/etc/config', '/tmp'), readOnly: bool }),
   livenessProbe: probe, readinessProbe: probe, startupProbe: probe, securityContext,
 });
@@ -54,6 +58,8 @@ const podSpec = (restart) => o({
   containers: container, initContainers: container,
   volumes: list({ name: leaf, configMap: o({ name: ref('ConfigMap') }), secret: o({ secretName: ref('Secret') }), emptyDir: o({}), persistentVolumeClaim: o({ claimName: ref('PersistentVolumeClaim') }) }),
   restartPolicy: v(...restart), serviceAccountName: ref('ServiceAccount'), nodeSelector: o({}), imagePullSecrets: list({ name: ref('Secret') }),
+  tolerations: list({ key: x('nvidia.com/gpu', 'node-role.kubernetes.io/control-plane'), operator: v('Equal', 'Exists'), value: leaf, effect: v('NoSchedule', 'PreferNoSchedule', 'NoExecute') }),
+  hostNetwork: bool,
   securityContext: o({ runAsNonRoot: bool, runAsUser: x('1000', '10001'), fsGroup: x('1000') }),
 });
 const podTemplate = (restart) => o({ metadata, spec: podSpec(restart) });
@@ -64,7 +70,17 @@ const jobSpec = {
   activeDeadlineSeconds: x('600', '3600'), ttlSecondsAfterFinished: x('300', '86400'),
 };
 
+const verbs = x(...VERBS.map((verb) => `["${verb}"]`), '["get", "list", "watch"]');
+const policy = (kind) => list({ apiGroups: x('[""]', '["apps"]', '["batch"]', '["networking.k8s.io"]'), resources: x(...resourcesFor(kind).map((r) => `["${r}"]`)), verbs });
+const subjects = list({ kind: v('ServiceAccount', 'User', 'Group'), name: ref('ServiceAccount'), namespace: leaf, apiGroup: v(RBAC_GROUP) });
+const roleRef = (...kinds) => o({ apiGroup: v(RBAC_GROUP), kind: v(...kinds), name: x(...DEFAULT_CLUSTER_ROLES) });
+
 const SPECS = {
+  DaemonSet: { spec: o({ selector, template: podTemplate(['Always']), updateStrategy: o({ type: v('RollingUpdate', 'OnDelete') }), minReadySeconds: x('0', '10') }) },
+  Role: { rules: policy('Role') },
+  ClusterRole: { rules: policy('ClusterRole') },
+  RoleBinding: { subjects, roleRef: roleRef('Role', 'ClusterRole') },
+  ClusterRoleBinding: { subjects, roleRef: roleRef('ClusterRole') },
   Deployment: { spec: o({ replicas: x('1', '2', '3'), selector, template: podTemplate(['Always']), strategy: o({ type: v('RollingUpdate', 'Recreate') }) }) },
   StatefulSet: { spec: o({ replicas: x('1', '3'), serviceName: ref('Service'), selector, template: podTemplate(['Always']), volumeClaimTemplates: list({ metadata, spec: o(claimSpec) }) }) },
   Job: { spec: o(jobSpec) },
@@ -223,7 +239,7 @@ export function completeK8s(text, cursor, { image = null, file = null } = {}) {
     if (node.image) {
       const colon = word.lastIndexOf(':');
       const tagQuery = colon > word.lastIndexOf('/') ? { repository: word.slice(0, colon), prefix: word.slice(colon + 1) } : null;
-      return done(COMMON_IMAGES.filter((n) => n !== 'scratch').map((n) => item(n, 'c.image')), { free: true, ...(tagQuery ? { tagQuery } : {}) });
+      return done(COMMON_IMAGES.filter((n) => n !== 'scratch').map((n) => item(n, imageDetail(n))), { free: true, ...(tagQuery ? { tagQuery } : {}) });
     }
     if (node.examples) return done(node.examples.map((e) => item(e, 'c.v.example')), { free: true });
     return { from, items: [] };

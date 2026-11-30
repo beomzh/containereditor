@@ -48,3 +48,22 @@ select { min-width: 0; max-width: 100%; }
 .selection { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 .selection .every { display: flex; align-items: center; cursor: pointer; }
 #filtered { padding: 4px 10px; background: var(--bg); border-bottom: 1px solid var(--border); font-size: 12px; }
+
+/* checkbox lists of the permission builder */
+.field.wide { display: block; }
+.check-group { margin-bottom: 6px; }
+.check-group .title { display: block; font-size: 12px; }
+.check-group .presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 2px 8px; margin: 4px 0; }
+.checks label { display: flex; align-items: center; gap: 4px; font-size: 12px; overflow-wrap: anywhere; cursor: pointer; }
+.checks input[type="checkbox"] { flex: none; margin: 0; width: auto; }
+.field .checks label, .add .checks label { color: inherit; }
+.add .check-group { width: 100%; flex-basis: 100%; }
+.check-group[hidden] { display: none; }
+/* the long choices of the permission forms get their own line */
+.add:has(.check-group) select { width: 100%; flex-basis: 100%; }
+.check-head { display: flex; align-items: center; gap: 4px; margin: 4px 0 0; font-size: 12px; font-weight: 700; cursor: pointer; }
+.field .check-group .check-head, .add .check-group .check-head { color: inherit; }
+.check-head input[type="checkbox"] { flex: none; margin: 0; width: auto; }
+.check-section .checks { margin-left: 18px; }
+.check-section[hidden] { display: none; }

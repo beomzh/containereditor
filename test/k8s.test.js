@@ -33,7 +33,7 @@ test('all templates together link up without errors or warnings', () => {
   const { objects, links } = k8s.summary(text);
   assert.equal(objects.length, KINDS.length);
   assert.ok(links.some((l) => l.type === 'selects' && l.to === 0));
-  assert.equal(links.filter((l) => l.type === 'routes' && l.to === 4).length, 2);
+  assert.equal(links.filter((l) => l.type === 'routes' && l.to === 5).length, 2);
 });
 
 test('rejects bad template names and kinds', () => {

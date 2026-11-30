@@ -201,6 +201,27 @@ The other images have their own rules. To see what a script does, read it (`podm
 docker run --rm registry.access.redhat.com/ubi9/nodejs-22:1 cat /usr/libexec/s2i/assemble
 ```
 
+## Tool images
+
+Suggested in `FROM` and container `image` fields:
+
+| Image | Contains |
+|---|---|
+| `registry.k8s.io/kubectl:v1.37.3` | kubectl |
+| `alpine/k8s:1.37.3` | kubectl, curl, nc, ping |
+| `nicolaka/netshoot:v0.17` | curl, telnet, ss, nc, dig, ping |
+| `curlimages/curl:8.23.0` | curl, nc, ping |
+| `busybox:1.37` | telnet, nc, ping |
+| `registry.access.redhat.com/ubi9/ubi:latest` | curl, ss |
+
+`registry.k8s.io/kubectl` has no shell. Keep kubectl within one minor version of your cluster.
+
+A temporary Pod to test the network from inside the cluster:
+
+```bash
+kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
+```
+
 ## Suggestions while typing
 
 You do not need to memorise the options: both editors suggest them as you type, each with a short description.
@@ -231,11 +252,13 @@ The editors behave like common code editors. Press **F1** or **⌨ Shortcuts** t
 
 Open **Kubernetes** at the top of the web editor. Fill in the form on the left; the YAML in the middle changes with it, and your comments are kept.
 
-- Kinds: Deployment, StatefulSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Namespace.
+- Kinds: Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace.
+- **GPU:** pick `nvidia.com/gpu`, `amd.com/gpu` or Intel in a container's settings; it is written to `limits`. Node selector and tolerations are in their own sections.
+- **Permissions (RBAC):** on a ServiceAccount, open **Give this account permissions**, tick resources and actions, and the Role (or ClusterRole) and its binding are created. Or pick **Administrator**, **Developer** or **Viewer** to add only a binding to the built-in `admin`, `edit` or `view` ClusterRole. In a Role, actions are checkboxes and `apiGroups` follows the ticked resources. Resources are grouped (apps and Pods, network, settings and secrets, storage, accounts) with one box per group and one for all. Wildcards, `cluster-admin` and Secret access are pointed out.
 - Finds common mistakes: selectors that match nothing, missing resource limits, untagged images, references to missing objects.
 - **Linked with your Dockerfile:** `containerPort` against `EXPOSE`, `runAsNonRoot` against `USER`, and what `command`/`args` replace.
 - Secret values are shown masked and are never saved in the browser.
-- **Choose objects** with the checkboxes: the editor and the problem list show only the checked ones, edits are written back into the whole file, and **Save selected** writes only those. For the chosen ones: set one namespace, change a label value everywhere (labels, selectors, Pod templates), or add a label. Renaming an object updates the references to it.
+- **Choose objects** with the checkboxes: the editor and the problem list show only the checked ones, edits are written back into the whole file, and **Save selected** writes only those. **Delete selected** and **Delete all** ask first and can be undone. For the chosen ones: set one namespace, change a label value everywhere (labels, selectors, Pod templates), or add a label. Renaming an object updates the references to it.
 - The connection list marks Deployment ↔ Service ↔ Ingress/Route: `✓` fine, `!` mismatch, `?` not in the file.
 
 ```bash

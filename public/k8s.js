@@ -4,6 +4,7 @@ import { completeK8s } from './core/complete-k8s.js';
 import { makeView, mergeView, splitDocuments } from './core/docview.js';
 import { COMMON_IMAGES } from './core/complete-dockerfile.js';
 import { attachAutocomplete } from './autocomplete.js';
+import { VERBS, READ_VERBS, WRITE_VERBS, RESOURCE_GROUPS, DEFAULT_CLUSTER_ROLES } from './core/rbac.js';
 import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons, closeChoices } from './editing.js';
 import { K8S_MESSAGES } from './core/k8s-i18n.js';
 import { K8S_UI_MESSAGES } from './k8s-ui-i18n.js';
@@ -447,6 +448,24 @@ function saveSelected() {
   }
 }
 
+// Both ask first, naming what goes; "Undo" brings it back.
+function removeSelected() {
+  const chosen = selectedIndexes();
+  if (!chosen.length) { toast(t('k8s.ui.nothingSelected')); return; }
+  const names = state.docs.filter((d) => chosen.includes(d.index)).map(docTitle);
+  const shown = names.length > 10 ? [...names.slice(0, 10), '…'] : names;
+  if (!confirm(`${t('k8s.ui.confirmDeleteSelected', { count: chosen.length })}\n\n${shown.join('\n')}`)) return;
+  const kept = state.docs.map((d) => d.index).filter((i) => !chosen.includes(i));
+  excluded.clear();
+  edit((text) => (kept.length ? k8s.extract(text, kept) : ''));
+}
+
+function removeAll() {
+  if (!confirm(t('k8s.ui.confirmDeleteAll', { count: state.docs.length }))) return;
+  excluded.clear();
+  edit(() => '');
+}
+
 function selectionControls() {
   const all = state.docs.map((d) => d.index);
   const button = (key, run) => h('button', { type: 'button', class: 'link', onclick: run }, t(key));
@@ -458,7 +477,9 @@ function selectionControls() {
   return h('div', { class: 'selection' },
     h('label', { class: 'every' }, every, t('k8s.ui.selectAll')),
     button('k8s.ui.selectOnly', () => setExcluded(all.filter((i) => i !== state.selected))),
-    button('k8s.ui.saveSelected', saveSelected));
+    button('k8s.ui.saveSelected', saveSelected),
+    h('button', { type: 'button', class: 'link danger', onclick: removeSelected }, t('k8s.ui.deleteSelected')),
+    h('button', { type: 'button', class: 'link danger', onclick: removeAll }, t('k8s.ui.deleteAll')));
 }
 
 function documentsCard() {
@@ -539,9 +560,84 @@ function commit(doc, field, raw) {
   });
 }
 
+/**
+ * A set of checkboxes that behaves like one control: `value` is the list of ticked values.
+ * `presets` adds the usual verb combinations.
+ */
+function checkGroup({ options, value, label, key, presets, groups, onchange }) {
+  const boxes = options.map((option) => {
+    const box = h('input', { type: 'checkbox', checked: value.includes(option), value: option });
+    box.dataset.key = `${key}|${option}`;
+    return box;
+  });
+  const heads = []; // one checkbox per group, and one for everything
+  const sync = () => {
+    for (const { box, members } of heads) {
+      const usable = members.filter((b) => !b.disabled);
+      const on = usable.filter((b) => b.checked).length;
+      box.checked = usable.length > 0 && on === usable.length;
+      box.indeterminate = on > 0 && on < usable.length;
+    }
+  };
+  const head = (id, text, members) => {
+    const box = h('input', { type: 'checkbox' });
+    box.dataset.key = `${key}|group:${id}`;
+    // On "input", before anything else reads the value.
+    box.addEventListener('input', () => { for (const member of members) if (!member.disabled) member.checked = box.checked; });
+    heads.push({ box, members });
+    return h('label', { class: 'check-head' }, box, text);
+  };
+  const grid = (members) => h('div', { class: 'checks' }, members.map((box) => h('label', {}, box, box.value)));
+  const sections = () => {
+    if (!groups) return [grid(boxes)];
+    const left = new Set(boxes);
+    const parts = groups.map(([id, names]) => {
+      const members = boxes.filter((b) => names.includes(b.value));
+      for (const member of members) left.delete(member);
+      return members.length ? h('div', { class: 'check-section', 'data-group': id }, head(id, t(`k8s.ui.res.${id}`), members), grid(members)) : null;
+    });
+    if (left.size) parts.push(h('div', { class: 'check-section' }, head('other', t('k8s.ui.res.other'), [...left]), grid([...left])));
+    return [head('all', t('k8s.ui.res.all'), boxes), ...parts.filter(Boolean)];
+  };
+  const element = h('div', { class: 'check-group', role: 'group', 'aria-label': label });
+  Object.defineProperty(element, 'value', {
+    get: () => boxes.filter((b) => b.checked).map((b) => b.value),
+    set: (next) => { for (const box of boxes) box.checked = [].concat(next).includes(box.value); sync(); },
+  });
+  element.addEventListener('input', sync);
+  // Hides a group that cannot be used here, and takes its ticks back.
+  element.allow = (id, allowed) => {
+    const section = element.querySelector(`[data-group="${id}"]`);
+    if (!section) return;
+    section.hidden = !allowed;
+    for (const box of section.querySelectorAll('.checks input')) {
+      box.disabled = !allowed;
+      if (!allowed) box.checked = false;
+    }
+    sync();
+  };
+  const preset = (name, verbs) => h('button', {
+    type: 'button',
+    class: 'link',
+    onclick: () => {
+      element.value = verbs;
+      element.dispatchEvent(new Event('input'));
+      onchange?.();
+    },
+  }, t(`k8s.ui.preset.${name}`));
+  element.append(...[
+    h('span', { class: 'muted title' }, label),
+    presets ? h('div', { class: 'presets' }, preset('read', READ_VERBS), preset('write', WRITE_VERBS), preset('all', VERBS), preset('none', [])) : null,
+    ...sections(),
+  ].filter(Boolean));
+  sync();
+  if (onchange) element.addEventListener('change', onchange);
+  return element;
+}
+
 // The YAML key beside the label, unless the label already is that word.
 function yamlKey(field, name) {
-  if (!field.labelKey) return null;
+  if (!field.labelKey || field.path.at(-1) === 'gpuType') return null;
   const key = String(field.path.findLast((p) => typeof p === 'string'));
   const plain = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
   return plain(name) === plain(key) || (key === 'image' && /image|이미지|镜像|イメージ/i.test(name)) ? null : h('code', { class: 'yaml-key' }, key);
@@ -552,6 +648,13 @@ function fieldRow(doc, field, id) {
   const key = `${doc}|${JSON.stringify(field.path)}`;
   const value = field.value === undefined || field.value === null ? '' : String(field.value);
   const hidden = field.secret && !revealed.has(key);
+  if (field.type === 'checks') {
+    const group = checkGroup({ options: field.options, value: field.value, label: name, key, presets: field.presets, groups: field.path.at(-1) === 'resources' ? RESOURCE_GROUPS : null, onchange: () => commit(doc, field, group.value) });
+    return h('div', { class: 'field wide' }, group, field.removable ? h('button', {
+      class: 'link danger',
+      onclick: () => edit((text) => k8s.removeAt(text, doc, field.path)),
+    }, t('ui.delete')) : null);
+  }
   let control;
   if (field.type === 'boolean') {
     control = h('input', { id, type: 'checkbox', checked: field.value === true || field.value === 'true' });
@@ -574,6 +677,11 @@ function fieldRow(doc, field, id) {
     if (field.path.at(-1) === 'ingressClassName') attachChoices(control, INGRESS_CLASSES);
     if (field.path.at(-1) === 'serviceAccountName') attachChoices(control, () => ['default', ...namesInFile('ServiceAccount')]);
     if (field.path.at(-1) === 'namespace') attachChoices(control, () => namesInFile('Namespace'));
+    if (field.path.join('.') === 'roleRef.name') {
+      const roleKind = () => state.roleKind ?? 'Role';
+      attachChoices(control, () => [...namesInFile(roleKind()), ...(roleKind() === 'ClusterRole' ? DEFAULT_CLUSTER_ROLES : [])]);
+    }
+    if (field.path[0] === 'subjects' && field.path.at(-1) === 'name') attachChoices(control, () => namesInFile('ServiceAccount'));
     if (field.path.at(-2) === 'annotations') attachChoices(control, ANNOTATIONS[field.path.at(-1)]?.values ?? []);
     liveInput(control, (raw) => {
       // A half-typed number waits until it is one.
@@ -617,7 +725,9 @@ function addForm(doc, kind, group) {
     const key = `add|${doc}|${group.id}|${JSON.stringify(add.path)}|${input.name}`;
     const secret = kind === 'Secret' && add.type === 'data' && i > 0;
     let control;
-    if (input.type === 'select' || input.type === 'boolean') {
+    if (input.type === 'checks') {
+      control = checkGroup({ options: input.options.map((o) => o.value), value: input.value, label, key, presets: input.presets, groups: input.name === 'resources' ? RESOURCE_GROUPS : null });
+    } else if (input.type === 'select' || input.type === 'boolean') {
       const options = optionList(input.options ?? (input.type === 'boolean' ? ['false', 'true'] : []));
       control = h('select', { 'aria-label': label, title: label }, options.map((o, n) => h('option', { value: o.value }, input.options?.[n]?.labelKey ? t(input.options[n].labelKey) : o.label)));
     } else if (input.type === 'text') {
@@ -639,6 +749,20 @@ function addForm(doc, kind, group) {
     return { name: input.name, key, control };
   });
 
+  // A built-in level brings its own permissions, so the checkboxes only matter for a new role.
+  if (add.type === 'grant') {
+    const level = controls.find((c) => c.name === 'level').control;
+    const show = () => { for (const c of controls) if (['resources', 'verbs'].includes(c.name)) c.control.hidden = level.value !== ''; };
+    level.addEventListener('change', show);
+    show();
+    // Cluster-wide resources need the whole cluster as the scope.
+    const scope = controls.find((c) => c.name === 'scope').control;
+    const resources = controls.find((c) => c.name === 'resources').control;
+    const fit = () => resources.allow('cluster', scope.value === 'cluster');
+    scope.addEventListener('change', fit);
+    fit();
+  }
+
   // For annotations the value choices and the expected format follow the chosen key.
   let hint = null;
   if (String(add.path.at(-1)) === 'annotations') {
@@ -656,7 +780,7 @@ function addForm(doc, kind, group) {
     onsubmit: (e) => {
       e.preventDefault();
       const values = Object.fromEntries(controls.map((c) => [c.name, c.control.value]));
-      if (controls.length && controls.every((c) => !c.control.value.trim())) { toast(t('ui.enterValue')); return; }
+      if (controls.length && controls.every((c) => c.control.hidden || ![].concat(c.control.value).join('').trim())) { toast(t('ui.enterValue')); return; }
       const kept = controls.filter((c) => drafts.has(c.key)).map((c) => [c.key, drafts.get(c.key)]);
       for (const c of controls) drafts.delete(c.key);
       if (!edit((text) => k8s.addItem(text, doc, add, values))) for (const [k, v] of kept) drafts.set(k, v);
@@ -737,6 +861,7 @@ function formCards() {
   let form = null;
   try {
     form = k8s.form(fullText, doc.index);
+    state.roleKind = form.groups.flatMap((g) => g.fields).find((f) => f.path.join('.') === 'roleRef.kind')?.value;
   } catch (e) {
     console.warn('[FORM] not available:', e.key ?? e.message);
     if (!state.errors.length) header.append(h('p', { class: 'text-error' }, errorText(e)));
