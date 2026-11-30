@@ -4,7 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
-Compared with 0.3.0: the editor can be opened from another computer. Impact: optional
+## [0.4.0] - 2026-11-30
+
+Compared with 0.3.0: access from another computer, Podman, easier editing in the browser, and more Kubernetes objects and shared editing. Impact: optional
 
 ### Security
 - **New opt-in network exposure**: `--allow-host` requires an access token for every request and keeps builds local unless `--allow-remote-build`. Without it nothing changes.
@@ -100,7 +102,8 @@ First version: a local web editor for Dockerfile / Containerfile (Korean UI). Im
 - **FROM check**: image and tag lookup in the registry.
 - **Result preview**: stage flow, final process, environment, files and layers without running a build.
 
-[Unreleased]: https://github.com/beomzh/containereditor/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/beomzh/containereditor/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/beomzh/containereditor/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/beomzh/containereditor/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/beomzh/containereditor/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/beomzh/containereditor/releases/tag/v0.1.0
