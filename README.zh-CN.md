@@ -189,7 +189,7 @@ containereditor serve --allow-host 192.168.0.10 --lang zh
 - 输入 `RUN dnf install -y tel` 会建议 `telnet`；包名随发行版而定（`apt`、`dnf`、`apk`、`pip`、`npm`）。
 - 侧边表单中输入的值会立即生效。
 - 可在页面顶部选择浅色、深色或跟随系统的主题。
-- 侧栏各部分可用 ▾ 折叠，顶部有 **全部展开 / 全部折叠**。
+- 侧栏各部分默认折叠（**此文件中的对象** 除外），用 ▾ 展开，顶部有 **全部展开 / 全部折叠**。
 
 ## Kubernetes YAML
 

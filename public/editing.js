@@ -188,10 +188,11 @@ export function attachShortcutHelp(button, t) {
 }
 
 // ---------- collapsible sections ----------
-const COLLAPSED_KEY = 'containereditor.v1.collapsed';
-const collapsed = new Set((() => {
+// Sections start folded. Only what the user opened or closed is remembered.
+const FOLD_KEY = 'containereditor.v2.folded';
+const choices = new Map((() => {
   try {
-    return JSON.parse(localStorage.getItem(COLLAPSED_KEY)) ?? [];
+    return Object.entries(JSON.parse(localStorage.getItem(FOLD_KEY)) ?? {});
   } catch (e) {
     console.warn('[FOLD] not readable:', e.message);
     return [];
@@ -200,7 +201,7 @@ const collapsed = new Set((() => {
 
 function remember() {
   try {
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
+    localStorage.setItem(FOLD_KEY, JSON.stringify(Object.fromEntries(choices)));
   } catch (e) {
     console.warn('[FOLD] not saved:', e.message);
   }
@@ -213,8 +214,11 @@ function setFolded(card, folded) {
   toggle.setAttribute('aria-expanded', String(!folded));
 }
 
-/** Gives a card a ▾ toggle in its first child (the header). The state survives redraws and reloads. */
-export function collapsible(card, id, label) {
+/**
+ * Gives a card a ▾ toggle in its first child (the header). It starts folded unless `open` is set;
+ * what the user chooses survives redraws and reloads.
+ */
+export function collapsible(card, id, label, { open = false } = {}) {
   const header = card.firstElementChild;
   const toggle = element('button', 'fold');
   toggle.type = 'button';
@@ -222,9 +226,9 @@ export function collapsible(card, id, label) {
   card.dataset.fold = id;
   header.prepend(toggle);
   const flip = () => {
-    if (collapsed.has(id)) collapsed.delete(id);
-    else collapsed.add(id);
-    setFolded(card, collapsed.has(id));
+    const folded = !card.classList.contains('collapsed');
+    choices.set(id, folded);
+    setFolded(card, folded);
     remember();
   };
   toggle.addEventListener('click', (e) => { e.stopPropagation(); flip(); });
@@ -233,15 +237,14 @@ export function collapsible(card, id, label) {
     header.classList.add('foldable');
     header.addEventListener('click', flip);
   }
-  setFolded(card, collapsed.has(id));
+  setFolded(card, choices.get(id) ?? !open);
   return card;
 }
 
 /** Folds or unfolds every section inside `root`. */
 export function foldAll(root, folded) {
   for (const card of root.querySelectorAll('[data-fold]')) {
-    if (folded) collapsed.add(card.dataset.fold);
-    else collapsed.delete(card.dataset.fold);
+    choices.set(card.dataset.fold, folded);
     setFolded(card, folded);
   }
   remember();

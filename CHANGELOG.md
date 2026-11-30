@@ -15,7 +15,7 @@ Compared with 0.3.0: the editor can be opened from another computer. Impact: opt
 - **Choose which objects** to work on (checkboxes): the editor and problem list show only those, actions apply to them, and they can be saved on their own.
 - **Edit objects together**: one namespace, label values changed everywhere, a label added to all. Renaming an object updates references to it.
 - **Connection checks**: objects referred to in another namespace are reported; each link is marked fine, mismatched or missing.
-- **Folding sections** in both side panels, with expand and collapse all.
+- **Folding sections** in both side panels, folded at first (except the object list), with expand and collapse all.
 - **Labels and annotations**: add, edit and remove them for objects and Pods, with well-known names.
 - **Secret types**: all built-in types to choose from; missing required keys are reported.
 - **PersistentVolume storage kinds**: nfs, hostPath, local, csi, iscsi and fc.

@@ -784,7 +784,7 @@ function renderLeft() {
     left.replaceChildren(
       h('ol', { class: 'steps' }, ['k8s.ui.step1', 'k8s.ui.step2', 'k8s.ui.step3'].map((key) => h('li', {}, t(key)))),
       foldButtons(left, t),
-      ...[collapsible(documentsCard(), 'k8s:objects', t('k8s.ui.objects')), sharedCard(), ...formCards()].filter(Boolean));
+      ...[collapsible(documentsCard(), 'k8s:objects', t('k8s.ui.objects'), { open: true }), sharedCard(), ...formCards()].filter(Boolean));
   } finally {
     rendering = false;
   }
