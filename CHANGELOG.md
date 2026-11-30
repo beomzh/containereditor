@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Fixed
+- **The suggestion list no longer hides items** behind its hint line when you move through it with the arrow keys.
+
 ## [0.4.0] - 2026-11-30
 
 Compared with 0.3.0: access from another computer, Podman, easier editing in the browser, and more Kubernetes objects and shared editing. Impact: optional
