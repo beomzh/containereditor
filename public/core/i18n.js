@@ -120,7 +120,8 @@ export const MESSAGES = {
   // registry
   'reg.notAllowed': ['{host} is not a known public registry, so it was not contacted. To allow it, set CONTAINEREDITOR_REGISTRIES={host}.', '{host} 는 알려진 공개 레지스트리가 아니라서 접속하지 않았습니다. 허용하려면 CONTAINEREDITOR_REGISTRIES={host} 를 설정하세요.', '{host} 不是已知的公共镜像仓库，因此未连接。如需允许，请设置 CONTAINEREDITOR_REGISTRIES={host}。', '{host} は既知の公開レジストリではないため接続しませんでした。許可するには CONTAINEREDITOR_REGISTRIES={host} を設定してください。'],
   'reg.notFound': ['Tag or repository not found.', '태그 또는 저장소를 찾을 수 없습니다.', '找不到该标签或仓库。', 'タグまたはリポジトリが見つかりません。'],
-  'reg.auth': ['The repository does not exist or is private. It cannot be checked without logging in.', '저장소가 없거나 비공개입니다. 로그인 없이는 확인할 수 없습니다.', '仓库不存在或为私有，未登录无法检查。', 'リポジトリが存在しないか非公開です。ログインなしでは確認できません。'],
+  'reg.authFailed': ['The login was not accepted, or this account may not read the repository. Log in again and restart the editor.', '로그인이 거부됐거나 이 계정에 저장소 읽기 권한이 없습니다. 다시 로그인한 뒤 에디터를 재시작하세요.', '登录被拒绝，或该账号无权读取此仓库。请重新登录后重启编辑器。', 'ログインが拒否されたか、このアカウントにリポジトリの読み取り権限がありません。ログインし直してエディターを再起動してください。'],
+  'reg.auth': ['The repository does not exist or is private. It cannot be checked without logging in (see CONTAINEREDITOR_AUTH_FILE).', '저장소가 없거나 비공개입니다. 로그인 없이는 확인할 수 없습니다 (CONTAINEREDITOR_AUTH_FILE 참고).', '仓库不存在或为私有，未登录无法检查（见 CONTAINEREDITOR_AUTH_FILE）。', 'リポジトリが存在しないか非公開です。ログインなしでは確認できません (CONTAINEREDITOR_AUTH_FILE を参照)。'],
   'reg.rate': ['Registry rate limit exceeded. Try again later.', '레지스트리 요청 한도를 넘었습니다. 잠시 후 다시 시도하세요.', '超出镜像仓库请求限制，请稍后再试。', 'レジストリのリクエスト上限を超えました。しばらくして再試行してください。'],
   'reg.http': ['Registry responded with HTTP {status}.', '레지스트리 응답: HTTP {status}', '镜像仓库返回 HTTP {status}。', 'レジストリの応答: HTTP {status}'],
   'reg.network': ['Cannot reach the registry ({reason}).', '레지스트리에 연결할 수 없습니다 ({reason}).', '无法连接镜像仓库（{reason}）。', 'レジストリに接続できません ({reason})。'],

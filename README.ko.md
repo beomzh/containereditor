@@ -153,6 +153,53 @@ containereditor serve --allow-host 192.168.0.10 --lang ko
 - `-p 8080:4173` 처럼 바꿨다면 출력된 주소의 포트를 8080 으로 바꿔 접속하세요.
 - **통신은 암호화되지 않은 HTTP 입니다.** 믿을 수 있는 네트워크에서만 쓰거나 앞에 HTTPS 리버스 프록시를 두세요.
 
+## 사설 레지스트리
+
+공개 이미지는 로그인 없이 pull 할 수 있습니다. **비공개 저장소만** 로그인이 필요합니다(여기서 확인할 때와 클러스터가 pull 할 때 모두).
+
+"이미지 확인"이 사설 이미지를 읽게 하려면 로그인 파일을 만듭니다(읽기 전용 계정 권장):
+
+```bash
+podman login --authfile ./auth.json harbor.example.com
+```
+
+그 파일을 명령줄이나 서버에 알려줍니다:
+
+```bash
+CONTAINEREDITOR_AUTH_FILE=./auth.json containereditor check Dockerfile
+```
+
+에디터를 컨테이너로 쓸 때(rootless Podman, Docker 는 `--userns` 대신 `--user "$(id -u)"`):
+
+```bash
+podman run --rm --init -p 127.0.0.1:4173:4173 --userns=keep-id:uid=1000,gid=1000 \
+  -v "$PWD/auth.json:/run/auth.json:ro,Z" -e CONTAINEREDITOR_AUTH_FILE=/run/auth.json containereditor
+```
+
+Kubernetes 에서는 파일을 Secret 으로 만들고 Deployment 에 다음 부분을 추가합니다:
+
+```bash
+kubectl create secret generic containereditor-registry --from-file=auth.json
+```
+
+```yaml
+          env:
+            - name: CONTAINEREDITOR_AUTH_FILE
+              value: /run/registry/auth.json
+          volumeMounts:
+            - name: registry-login
+              mountPath: /run/registry
+              readOnly: true
+      volumes:
+        - name: registry-login
+          secret:
+            secretName: containereditor-registry
+```
+
+- 파일에 있는 레지스트리에만 HTTPS 로 로그인 정보를 씁니다. 사설 CA 는 `NODE_EXTRA_CA_CERTS=/path/ca.pem` 으로 지정합니다.
+- Docker Desktop 은 비밀번호를 시스템 키체인에 보관해 읽을 수 없습니다. `podman login --authfile` 이나 비밀번호가 담긴 `auth.json` 을 쓰세요. 필요 없으면 파일을 지우고, 절대 커밋하지 마세요.
+- 확인에 성공하면 에디터가 이미지를 읽을 수 있다는 뜻입니다. 클러스터 노드가 pull 할 수 있는지는 노드의 네트워크와 `imagePullSecrets` 에 달려 있습니다.
+
 ## Kubernetes 에서 실행하기
 
 매니페스트는 [`deploy/kubernetes/`](deploy/kubernetes) 에 있습니다. 서버는 클러스터에서 돌고, 내 컴퓨터에서 접속합니다. `registry.example.com` 은 사용하는 레지스트리로 바꾸세요.
@@ -189,6 +236,16 @@ kubectl create secret docker-registry regcred --docker-server=registry.example.c
 ### 3. 접속 토큰 (nodeport, ingress)
 
 매니페스트를 적용하기 **전에** 만듭니다:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/create-token.sh
+```
+
+```bash
+sh create-token.sh
+```
+
+스크립트가 Secret 을 만들고 토큰을 출력합니다(`-n 네임스페이스`, 다시 보기 `--show`, 교체 후 재시작 `--rotate`). POSIX 셸(Linux, macOS, WSL, Git Bash)이 필요합니다. 스크립트 없이 하려면:
 
 ```bash
 kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)

@@ -153,6 +153,53 @@ containereditor serve --allow-host 192.168.0.10 --lang ja
 - `-p 8080:4173` の場合は、表示された URL のポートを 8080 に置き換えます。
 - **通信は暗号化されない HTTP です。** 信頼できるネットワークでのみ使うか、前段に HTTPS リバースプロキシを置いてください。
 
+## プライベートレジストリ
+
+公開イメージはログインなしで pull できます。ログインが必要なのは非公開リポジトリだけです (ここでの確認とクラスターの pull の両方)。
+
+「イメージ確認」で非公開イメージを読むには、ログインファイルを作ります (読み取り専用アカウント推奨):
+
+```bash
+podman login --authfile ./auth.json harbor.example.com
+```
+
+そのファイルをコマンドラインやサーバーに指定します:
+
+```bash
+CONTAINEREDITOR_AUTH_FILE=./auth.json containereditor check Dockerfile
+```
+
+エディターをコンテナーで使う場合 (rootless Podman。Docker では `--userns` の代わりに `--user "$(id -u)"`):
+
+```bash
+podman run --rm --init -p 127.0.0.1:4173:4173 --userns=keep-id:uid=1000,gid=1000 \
+  -v "$PWD/auth.json:/run/auth.json:ro,Z" -e CONTAINEREDITOR_AUTH_FILE=/run/auth.json containereditor
+```
+
+Kubernetes ではファイルを Secret にし、Deployment に次の部分を追加します:
+
+```bash
+kubectl create secret generic containereditor-registry --from-file=auth.json
+```
+
+```yaml
+          env:
+            - name: CONTAINEREDITOR_AUTH_FILE
+              value: /run/registry/auth.json
+          volumeMounts:
+            - name: registry-login
+              mountPath: /run/registry
+              readOnly: true
+      volumes:
+        - name: registry-login
+          secret:
+            secretName: containereditor-registry
+```
+
+- ファイルにあるレジストリにのみ HTTPS でログイン情報を使います。独自 CA は `NODE_EXTRA_CA_CERTS=/path/ca.pem` で指定します。
+- Docker Desktop はパスワードをシステムのキーチェーンに保存するため読み取れません。`podman login --authfile` か、パスワードを含む `auth.json` を使ってください。不要になったら削除し、コミットしないでください。
+- 確認に成功するのはエディターがイメージを読めることを意味します。ノードが pull できるかは、ノードのネットワークと `imagePullSecrets` によります。
+
 ## Kubernetes で動かす
 
 マニフェストは [`deploy/kubernetes/`](deploy/kubernetes) にあります。サーバーはクラスターで動き、手元のコンピューターから開きます。`registry.example.com` は使用するレジストリに置き換えてください。
@@ -189,6 +236,16 @@ kubectl create secret docker-registry regcred --docker-server=registry.example.c
 ### 3. アクセストークン (nodeport と ingress)
 
 マニフェストを適用する**前に**作成します:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/create-token.sh
+```
+
+```bash
+sh create-token.sh
+```
+
+スクリプトは Secret を作成してトークンを表示します (`-n namespace`、再表示は `--show`、交換して再起動は `--rotate`)。POSIX シェル (Linux、macOS、WSL、Git Bash) が必要です。スクリプトを使わない場合:
 
 ```bash
 kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)

@@ -156,6 +156,53 @@ containereditor serve --allow-host 192.168.0.10
 - With `-p 8080:4173`, replace the port in the printed address with 8080.
 - **Traffic is plain HTTP.** Use it only on a network you trust, or put an HTTPS reverse proxy in front.
 
+## Private registries
+
+Public images need no login. A private repository does, both to check it here and for your cluster to pull it.
+
+To let "Check images" read private images, write a login file (use an account that can only read):
+
+```bash
+podman login --authfile ./auth.json harbor.example.com
+```
+
+Then give the file to the command line or the server:
+
+```bash
+CONTAINEREDITOR_AUTH_FILE=./auth.json containereditor check Dockerfile
+```
+
+With the editor in a container (rootless Podman; with Docker use `--user "$(id -u)"` instead of `--userns`):
+
+```bash
+podman run --rm --init -p 127.0.0.1:4173:4173 --userns=keep-id:uid=1000,gid=1000 \
+  -v "$PWD/auth.json:/run/auth.json:ro,Z" -e CONTAINEREDITOR_AUTH_FILE=/run/auth.json containereditor
+```
+
+On Kubernetes, put the file in a Secret and add these parts to the Deployment:
+
+```bash
+kubectl create secret generic containereditor-registry --from-file=auth.json
+```
+
+```yaml
+          env:
+            - name: CONTAINEREDITOR_AUTH_FILE
+              value: /run/registry/auth.json
+          volumeMounts:
+            - name: registry-login
+              mountPath: /run/registry
+              readOnly: true
+      volumes:
+        - name: registry-login
+          secret:
+            secretName: containereditor-registry
+```
+
+- Only registries in the file are used with a login, over HTTPS. For your own CA set `NODE_EXTRA_CA_CERTS=/path/ca.pem`.
+- Docker Desktop keeps passwords in the system keychain, which cannot be read; use `podman login --authfile` or an `auth.json` containing the password. Delete the file when you no longer need it, and never commit it.
+- A successful check means the editor can read the image. Whether your cluster nodes can pull it also depends on their network and `imagePullSecrets`.
+
 ## Run on Kubernetes
 
 Manifests are in [`deploy/kubernetes/`](deploy/kubernetes). The server runs in the cluster and you open it from your own computer. Replace `registry.example.com` with your registry.
@@ -192,6 +239,16 @@ kubectl create secret docker-registry regcred --docker-server=registry.example.c
 ### 3. The access token (nodeport and ingress)
 
 Create it **before** applying the manifest:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/create-token.sh
+```
+
+```bash
+sh create-token.sh
+```
+
+The script creates the Secret and prints the token (`-n namespace`, `--show` to read it again, `--rotate` to replace it and restart). It needs a POSIX shell (Linux, macOS, WSL or Git Bash). Without the script:
 
 ```bash
 kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)

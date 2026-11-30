@@ -153,6 +153,53 @@ containereditor serve --allow-host 192.168.0.10 --lang zh
 - 若使用 `-p 8080:4173`，请把网址中的端口改为 8080。
 - **通信为未加密的 HTTP。** 仅在可信网络中使用，或在前面加 HTTPS 反向代理。
 
+## 私有镜像仓库
+
+公开镜像无需登录即可拉取，只有私有仓库需要登录（在此检查和集群拉取时都需要）。
+
+要让“检查镜像”读取私有镜像，请生成登录文件（建议使用只读账号）：
+
+```bash
+podman login --authfile ./auth.json harbor.example.com
+```
+
+然后将该文件提供给命令行或服务器：
+
+```bash
+CONTAINEREDITOR_AUTH_FILE=./auth.json containereditor check Dockerfile
+```
+
+以容器方式运行编辑器时（rootless Podman；Docker 请用 `--user "$(id -u)"` 代替 `--userns`）：
+
+```bash
+podman run --rm --init -p 127.0.0.1:4173:4173 --userns=keep-id:uid=1000,gid=1000 \
+  -v "$PWD/auth.json:/run/auth.json:ro,Z" -e CONTAINEREDITOR_AUTH_FILE=/run/auth.json containereditor
+```
+
+在 Kubernetes 上，将该文件做成 Secret，并在 Deployment 中添加以下部分：
+
+```bash
+kubectl create secret generic containereditor-registry --from-file=auth.json
+```
+
+```yaml
+          env:
+            - name: CONTAINEREDITOR_AUTH_FILE
+              value: /run/registry/auth.json
+          volumeMounts:
+            - name: registry-login
+              mountPath: /run/registry
+              readOnly: true
+      volumes:
+        - name: registry-login
+          secret:
+            secretName: containereditor-registry
+```
+
+- 只对文件中列出的仓库通过 HTTPS 使用登录信息。自有 CA 用 `NODE_EXTRA_CA_CERTS=/path/ca.pem` 指定。
+- Docker Desktop 将密码保存在系统钥匙串中，无法读取；请使用 `podman login --authfile` 或包含密码的 `auth.json`。不再需要时删除该文件，切勿提交到仓库。
+- 检查成功表示编辑器能读取该镜像。节点能否拉取还取决于节点网络和 `imagePullSecrets`。
+
 ## 在 Kubernetes 上运行
 
 清单文件在 [`deploy/kubernetes/`](deploy/kubernetes)。服务器运行在集群中，你从自己的电脑访问。请将 `registry.example.com` 换成你的镜像仓库。
@@ -189,6 +236,16 @@ kubectl create secret docker-registry regcred --docker-server=registry.example.c
 ### 3. 访问令牌（nodeport 与 ingress）
 
 在应用清单**之前**创建：
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/create-token.sh
+```
+
+```bash
+sh create-token.sh
+```
+
+脚本会创建 Secret 并打印令牌（`-n 命名空间`，用 `--show` 再次查看，用 `--rotate` 更换并重启）。需要 POSIX shell（Linux、macOS、WSL 或 Git Bash）。不用脚本时：
 
 ```bash
 kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)

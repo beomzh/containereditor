@@ -4,7 +4,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Security
+- **Opt-in registry logins** (`CONTAINEREDITOR_AUTH_FILE`): credentials stay on the server and go only to their registry. Anyone who can use the editor can then look up images that account can read.
+
 ### Added
+- **Private image checks** with the login from a `podman login --authfile` file, including tag suggestions.
+- **`deploy/kubernetes/create-token.sh`** creates, shows and replaces the access token Secret.
 - **Kubernetes manifests** in `deploy/kubernetes/` (port-forward, NodePort, Ingress) and a guide in four languages: how another computer connects, the access token, private registries and common errors.
 
 ## [0.6.0] - 2026-11-30
