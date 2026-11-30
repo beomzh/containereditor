@@ -295,13 +295,14 @@ ${task(6)}`;
 
   const rbacHead = RBAC_KINDS.includes(kind) ? head : '';
   const rule = '  - apiGroups: [""]\n    resources: ["pods", "pods/log"]\n    verbs: ["get", "list", "watch"]\n';
-  const binding = (roleKind, namespaceLine) => `${rbacHead}subjects:\n  - kind: ServiceAccount\n    name: ${n}\n${namespaceLine}roleRef:\n  apiGroup: ${RBAC_GROUP}\n  kind: ${roleKind}\n  name: ${n}\n`;
+  // Who and which role are separate from the binding's own name, so they have their own placeholders.
+  const binding = (roleKind, roleName, namespaceLine) => `${rbacHead}subjects:\n  - kind: ServiceAccount\n    name: my-account\n${namespaceLine}roleRef:\n  apiGroup: ${RBAC_GROUP}\n  kind: ${roleKind}\n  name: ${roleName}\n`;
 
   switch (kind) {
     case 'Role':
     case 'ClusterRole': return `${rbacHead}rules:\n${rule}`;
-    case 'RoleBinding': return binding('Role', '');
-    case 'ClusterRoleBinding': return binding('ClusterRole', '    namespace: default\n');
+    case 'RoleBinding': return binding('Role', 'my-role', '');
+    case 'ClusterRoleBinding': return binding('ClusterRole', 'view', '    namespace: default\n');
     case 'DaemonSet': return `${head}spec:
   selector:
     matchLabels:
@@ -2199,7 +2200,31 @@ export function createK8s(YAML) {
     const base = state.text.trimEnd();
     if (!base) return finish(state, added);
     const separator = !state.docs.length || /(^|\n)---[ \t]*$/.test(base) ? '\n' : '\n---\n';
-    return finish(state, base + separator + added);
+    const out = finish(state, base + separator + added);
+    return BINDING_KINDS.includes(kind) ? connectBinding(out, state, kind) : out;
+  }
+
+  /** A new binding points at the ServiceAccount and role the file already has. */
+  function connectBinding(text, before, kind) {
+    const index = load(text).docs.length - 1;
+    const first = (wanted) => before.docs.find((d) => isMap(d.js) && knownKind(d.js) === wanted && str(map(d.js.metadata).name));
+    const account = first('ServiceAccount');
+    const role = (kind === 'RoleBinding' ? first('Role') : null) ?? first('ClusterRole');
+    let out = text;
+    const set = (path, value) => { out = plainSet(out, index, path, value); };
+    if (account) {
+      set(['subjects', 0, 'name'], str(account.js.metadata.name));
+      const namespace = str(account.js.metadata.namespace);
+      if (namespace) set(['subjects', 0, 'namespace'], namespace);
+    }
+    if (role) {
+      set(['roleRef', 'kind'], role.js.kind);
+      set(['roleRef', 'name'], str(role.js.metadata.name));
+    }
+    // A RoleBinding works in one namespace: that of its Role, otherwise of the account.
+    const home = str(map(role?.js?.kind === 'Role' ? role.js.metadata : account?.js?.metadata).namespace);
+    if (kind === 'RoleBinding' && home) set(['metadata', 'namespace'], home);
+    return out;
   }
 
   function removeDocument(text, docIndex) {

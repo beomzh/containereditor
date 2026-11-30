@@ -87,6 +87,22 @@ test('administrator, developer and viewer bind the built-in ClusterRoles', () =>
   throwsKey(() => k8s.addItem(account, 0, adder(account, 'grant'), { level: 'root' }), 'k8s.err.required');
 });
 
+test('a new binding does not copy its own name into who and which role', () => {
+  for (const kind of ['RoleBinding', 'ClusterRoleBinding']) {
+    const alone = docs(k8s.template(kind, { name: 'my-binding' }))[0];
+    assert.equal(alone.metadata.name, 'my-binding');
+    assert.notEqual(alone.subjects[0].name, 'my-binding');
+    assert.notEqual(alone.roleRef.name, 'my-binding');
+  }
+  let file = k8s.setValue(k8s.template('ServiceAccount', { name: 'bot' }), 0, ['metadata', 'namespace'], 'dev');
+  file = k8s.addDocument(file, 'ClusterRole', { name: 'reader' });
+  const [, , binding] = docs(k8s.addDocument(file, 'ClusterRoleBinding', { name: 'my-binding' }));
+  assert.deepEqual(binding.subjects[0], { kind: 'ServiceAccount', name: 'bot', namespace: 'dev' });
+  assert.deepEqual([binding.roleRef.kind, binding.roleRef.name, binding.metadata.namespace], ['ClusterRole', 'reader', undefined]);
+  const namespaced = docs(k8s.addDocument(file, 'RoleBinding', { name: 'my-binding' }))[2];
+  assert.deepEqual([namespaced.metadata.namespace, namespaced.roleRef.name], ['dev', 'reader']);
+});
+
 test('role editing keeps apiGroups in step with the ticked resources', () => {
   let text = k8s.template('Role');
   text = k8s.setValue(text, 0, ['rules', 0, 'resources'], ['pods', 'deployments']);
@@ -107,10 +123,10 @@ test('RBAC checks', () => {
   assert.ok(codes(role.replace('"pods", "pods/log"', '"nodes"')).includes('rbac-cluster-resource'));
   const binding = k8s.template('ClusterRoleBinding');
   assert.ok(codes(binding.replace('    namespace: default\n', '')).includes('rbac-binding'));
-  assert.ok(codes(binding.replace('kind: ClusterRole\n  name: app', 'kind: Role\n  name: app')).includes('rbac-binding'));
-  assert.ok(codes(binding.replace('  name: app\n', '  name: app\n').replace(/name: app\n$/, 'name: cluster-admin\n')).includes('rbac-admin'));
+  assert.ok(codes(binding.replace('kind: ClusterRole\n  name: view', 'kind: Role\n  name: view')).includes('rbac-binding'));
+  assert.ok(codes(binding.replace('  name: app\n', '  name: app\n').replace(/name: view\n$/, 'name: cluster-admin\n')).includes('rbac-admin'));
 
   const user = k8s.setValue(binding, 0, ['subjects', 0, 'kind'], 'User');
-  assert.deepEqual(docs(user)[0].subjects[0], { kind: 'User', name: 'app', apiGroup: 'rbac.authorization.k8s.io' });
-  assert.deepEqual(docs(k8s.setValue(user, 0, ['subjects', 0, 'kind'], 'ServiceAccount'))[0].subjects[0], { kind: 'ServiceAccount', name: 'app', namespace: 'default' });
+  assert.deepEqual(docs(user)[0].subjects[0], { kind: 'User', name: 'my-account', apiGroup: 'rbac.authorization.k8s.io' });
+  assert.deepEqual(docs(k8s.setValue(user, 0, ['subjects', 0, 'kind'], 'ServiceAccount'))[0].subjects[0], { kind: 'ServiceAccount', name: 'my-account', namespace: 'default' });
 });

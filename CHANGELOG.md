@@ -9,7 +9,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - **DaemonSet** objects.
 - **GPU resources** for containers (`nvidia.com/gpu`, `amd.com/gpu`, Intel), with the rules for extended resources checked.
 - **Node selector and tolerations** for workloads.
-- **RBAC**: Role, ClusterRole, RoleBinding and ClusterRoleBinding, with permissions as checkboxes, one step to give a ServiceAccount permissions (ticked by hand, or administrator, developer or viewer with the built-in roles), and warnings for risky grants.
+- **RBAC**: Role, ClusterRole, RoleBinding and ClusterRoleBinding, with permissions as checkboxes, one step to give a ServiceAccount permissions (ticked by hand, or administrator, developer or viewer with the built-in roles), and warnings for risky grants. A new binding takes the ServiceAccount and role already in the file.
 
 ## [0.5.0] - 2026-11-30
 
