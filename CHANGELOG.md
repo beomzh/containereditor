@@ -6,6 +6,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 Compared with 0.7.0: registries can be added while running, five more Kubernetes kinds, Compose files, and clearer image checks. Impact: optional
 
+### Breaking
+- **Remote access uses a user name and password** (HTTP Basic, `CONTAINEREDITOR_USER` / `CONTAINEREDITOR_PASSWORD`) instead of the access token. `?access=` links and `CONTAINEREDITOR_ACCESS_TOKEN` no longer work; remote access will not start without a password. Kubernetes uses `create-login.sh` and the `containereditor-login` Secret.
+
 ### Security
 - **Registry admin** (`serve --allow-registry-admin`, off by default): add and remove registries and logins in the web editor with a separate admin token. Anyone with that token can make the server contact any host; over plain HTTP the typed password is not encrypted.
 

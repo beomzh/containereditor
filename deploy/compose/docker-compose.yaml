@@ -1,7 +1,7 @@
 # Container Editor with Docker Compose. Run from the repository root:
 #   cp deploy/compose/env.example deploy/compose/.env     # then edit .env (optional)
 #   docker compose -f deploy/compose/docker-compose.yaml up -d --build
-#   docker compose -f deploy/compose/docker-compose.yaml logs     # address and tokens
+#   docker compose -f deploy/compose/docker-compose.yaml logs     # address and admin token
 services:
   containereditor:
     build:
@@ -24,7 +24,9 @@ services:
       CONTAINEREDITOR_REGISTRIES: ${CONTAINEREDITOR_REGISTRIES:-}
       CONTAINEREDITOR_AUTH_FILE: ${CONTAINEREDITOR_AUTH_FILE:-}
       CONTAINEREDITOR_REGISTRY_FILE: /data/registries.json
-      CONTAINEREDITOR_ACCESS_TOKEN: ${CONTAINEREDITOR_ACCESS_TOKEN:-}
+      # Sign-in. Required with --allow-any-ip or --allow-host.
+      CONTAINEREDITOR_USER: ${CONTAINEREDITOR_USER:-}
+      CONTAINEREDITOR_PASSWORD: ${CONTAINEREDITOR_PASSWORD:-}
       CONTAINEREDITOR_ADMIN_TOKEN: ${CONTAINEREDITOR_ADMIN_TOKEN:-}
       NODE_EXTRA_CA_CERTS: ${NODE_EXTRA_CA_CERTS:-}
       CONTAINEREDITOR_LOG_FILE: ${CONTAINEREDITOR_LOG_FILE-/data/logs/containereditor.log}

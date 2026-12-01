@@ -1,5 +1,5 @@
 // Web server: static files, image check and (opt-in) builds. Loopback only unless hosts are allowed
-// with --allow-host (then an access token is required) or it runs inside a container.
+// with --allow-host (then a user name and password are required) or it runs inside a container.
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -15,7 +15,7 @@ import { loadAuth } from './auth.js';
 import { detectEngine, planBuild, runBuild, commandLines } from './builder.js';
 import { LocalizedError } from '../public/core/i18n.js';
 import { logger, setVerbose, describeLogFile } from './log.js';
-import { createGate, isLoopback, accessToken, localAddresses } from './access.js';
+import { createGate, isLoopback, secretToken, loginFrom, localAddresses } from './access.js';
 
 const ROOT = fileURLToPath(new URL('../public', import.meta.url));
 // The YAML library's browser build, served from node_modules so no bundler or CDN is needed.
@@ -70,7 +70,7 @@ export function createApp({
   build = runBuild,
   allowHosts = [],
   allowAnyIp = false,
-  access = null,
+  login = null,
   allowRemoteBuild = false,
   allowRegistryAdmin = false,
   adminToken = randomBytes(24).toString('hex'),
@@ -79,7 +79,7 @@ export function createApp({
 } = {}) {
   const root = resolve(workspace);
   let building = false;
-  const gate = createGate({ allowHosts, anyIp: allowAnyIp, token: access });
+  const gate = createGate({ allowHosts, anyIp: allowAnyIp, login });
   // With remote access on, building stays limited to this machine unless allowed explicitly.
   const buildBlocked = (req) => gate.remote && !allowRemoteBuild
     && !(isLoopback(req.socket.remoteAddress) && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? ''));
@@ -218,7 +218,7 @@ export function createApp({
       if (!gate.hostAllowed(req.headers.host)) return json(res, 403, { message: 'forbidden host' });
       if (req.headers['sec-fetch-site'] === 'cross-site' && req.url.startsWith('/api/')) return json(res, 403, { message: 'cross-site' });
       const url = new URL(req.url, 'http://localhost');
-      if (!gate.admit(req, res, url)) return undefined;
+      if (!gate.admit(req, res)) return undefined;
 
       if (req.method === 'POST' && ['/api/engine', '/api/plan', '/api/build'].includes(url.pathname)) {
         return await handleBuild(req, res, url.pathname);
@@ -257,7 +257,7 @@ export function createApp({
     } catch (e) {
       if (e.code === 'ENOENT' || e.code === 'EISDIR') return json(res, 404, { message: 'not found' });
       if (e instanceof URIError) return json(res, 400, { message: 'bad request' });
-      log('error', `${req.method} ${req.url.replace(/access=[^&]*/g, 'access=***')} failed: ${e.stack}`);
+      log('error', `${req.method} ${req.url} failed: ${e.stack}`);
       if (res.headersSent) return res.end();
       return json(res, 500, { message: 'internal error' });
     }
@@ -274,24 +274,24 @@ export function serve({ port = 4173, container = process.env.CONTAINEREDITOR_CON
   const allowHosts = options.allowHosts ?? [];
   const anyIp = Boolean(options.allowAnyIp);
   const remote = anyIp || allowHosts.length > 0;
-  const access = remote ? accessToken(options.access) : null;
+  const login = options.login ?? null;
+  if (remote && !login) throw new LocalizedError('remote.needPassword');
   // A published port reaches a container on its external interface.
   const host = container || remote ? '0.0.0.0' : '127.0.0.1';
   if (container && !remote) log('warn', 'listening on all container interfaces; publish the port as -p 127.0.0.1:4173:4173');
   if (remote) log('warn', `remote access is on for ${[...allowHosts, ...(anyIp ? ['any IPv4 address'] : [])].join(', ')}; traffic is not encrypted (HTTP)`);
   const token = randomBytes(24).toString('hex');
   // A token from the environment survives restarts; otherwise a new one is printed each start.
-  const adminToken = options.allowRegistryAdmin ? accessToken(options.adminToken, 'CONTAINEREDITOR_ADMIN_TOKEN') : null;
+  const adminToken = options.allowRegistryAdmin ? secretToken(options.adminToken, 'CONTAINEREDITOR_ADMIN_TOKEN') : null;
   const extra = process.env.CONTAINEREDITOR_REGISTRIES;
   if (extra) log('info', `extra registries from CONTAINEREDITOR_REGISTRIES: ${extra}`);
   if (options.allowRegistryAdmin) log('warn', 'registry admin is on: the admin token can add registries and logins while running');
-  const server = createApp({ ...options, allowHosts, access, token, ...(adminToken ? { adminToken } : {}) });
+  const server = createApp({ ...options, allowHosts, login, token, ...(adminToken ? { adminToken } : {}) });
   return new Promise((done, failed) => {
     server.once('error', failed);
     server.listen(port, host, () => {
       const address = (name) => {
         const url = new URL(`http://${name}:${server.address().port}/`);
-        if (access) url.searchParams.set('access', access);
         // The build token travels in the fragment, which browsers never send to servers.
         if (options.allowBuild && (name === 'localhost' || options.allowRemoteBuild)) url.hash = `token=${token}`;
         return url.href;
@@ -308,7 +308,7 @@ export function serve({ port = 4173, container = process.env.CONTAINEREDITOR_CON
 
 // `node server/server.js` (npm start): editor without build support.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  serve({ port: Number(process.env.PORT ?? 4173) })
+  serve({ port: Number(process.env.PORT ?? 4173), login: loginFrom(process.env) })
     .then(({ url }) => console.log(`Web editor: ${url}`))
     .catch((e) => { log('error', `cannot start: ${e.message}`); process.exit(1); });
 }

@@ -100,11 +100,11 @@ podman run --rm --init -p 127.0.0.1:4173:4173 containereditor serve --lang zh
 podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" containereditor validate --lang zh
 ```
 
-**在 IP 会变化的服务器上持续运行。** 把输出网址中的 `SERVER-IP` 换成实际地址：
+**在 IP 会变化的服务器上持续运行。** 把输出网址中的 `SERVER-IP` 换成实际地址： 请改成你自己的密码，用 `admin` 登录。
 
 ```bash
 podman run -d --restart=always --init --name containereditor -p 4173:4173 \
-  -e CONTAINEREDITOR_ACCESS_TOKEN="$(openssl rand -hex 24)" \
+  -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   containereditor serve --allow-any-ip --lang zh
 ```
 
@@ -146,7 +146,7 @@ podman compose -f podman-compose.yaml up -d --build
 docker compose -f docker-compose.yaml logs
 ```
 
-设置写在 `.env` 中（文件内逐行说明）：语言、镜像仓库、从其他电脑访问、令牌。登录文件或私有 CA 放在 `config/`。编辑器以用户 1000 运行，需让它能读取：
+设置写在 `.env` 中（文件内逐行说明）：语言、镜像仓库、从其他电脑访问、令牌。从其他电脑访问时请设置 `CONTAINEREDITOR_PASSWORD`。 登录文件或私有 CA 放在 `config/`。编辑器以用户 1000 运行，需让它能读取：
 
 ```bash
 sudo chown 1000 config/auth.json            # Docker on Linux, rootful Podman
@@ -172,7 +172,8 @@ podman run --rm --init -p 127.0.0.1:4173:4173 -e CONTAINEREDITOR_REGISTRIES=regi
 | `CONTAINEREDITOR_AUTH_FILE` | `podman login --authfile` 生成的登录文件 |
 | `CONTAINEREDITOR_REGISTRY_FILE` | 保存网页中添加的仓库的文件 |
 | `CONTAINEREDITOR_ADMIN_TOKEN` | 固定仓库管理员令牌（16 位以上） |
-| `CONTAINEREDITOR_ACCESS_TOKEN` | 固定远程访问令牌（16 位以上） |
+| `CONTAINEREDITOR_USER` | 登录用户名（默认 `admin`） |
+| `CONTAINEREDITOR_PASSWORD` | 登录密码，至少 8 位（远程访问必填） |
 | `NODE_EXTRA_CA_CERTS` | 私有 CA 的 PEM 文件 |
 | `CONTAINEREDITOR_LANG` | 默认语言：`en`、`ko`、`zh`、`ja` |
 | `CONTAINEREDITOR_LOG_FILE` | 同时把日志写入该文件（默认关闭） |
@@ -184,7 +185,7 @@ podman run --rm --init -p 127.0.0.1:4173:4173 -e CONTAINEREDITOR_REGISTRIES=regi
 编辑器记录镜像检查、仓库添加与删除（含客户端地址）、被拒绝的管理员令牌、构建和错误。不记录密码和令牌。指定文件即可保留，按大小轮转（`editor.log` → `editor.log.1` …），仅所有者可读。
 
 ```bash
-podman run -d --init --name containereditor -p 4173:4173 \
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   -v containereditor-data:/data -e CONTAINEREDITOR_LOG_FILE=/data/logs/containereditor.log \
   containereditor serve --allow-any-ip
 ```
@@ -226,25 +227,25 @@ ssh -N -L 4173:localhost:4173 user@server
 **IP 会变化的服务器（DHCP）。** `--allow-any-ip` 接受发往任意 IPv4 地址的请求，无需列出地址。把输出网址中的 `SERVER-IP` 换成服务器当前 IP 后打开：
 
 ```bash
-docker run --rm --init -p 4173:4173 containereditor serve --allow-any-ip --lang zh
+docker run --rm --init -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' containereditor serve --allow-any-ip --lang zh
 ```
 
-仍然需要令牌。域名若未用 `--allow-host` 列出仍会被拒绝。IP 变化后，请再用带 `?access=…` 的网址访问一次。
+其他电脑需要登录：设置 `CONTAINEREDITOR_PASSWORD`（至少 8 个字符）；未设置 `CONTAINEREDITOR_USER` 时用户名为 `admin`。域名若未用 `--allow-host` 列出仍会被拒绝。
 
 **开放到网络。** 把 `192.168.0.10` 换成你将在浏览器中输入的服务器地址或名称。使用 Docker：
 
 ```bash
-docker run --rm --init -p 4173:4173 containereditor serve --allow-host 192.168.0.10 --lang zh
+docker run --rm --init -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' containereditor serve --allow-host 192.168.0.10 --lang zh
 ```
 
 使用 npm（需含 `--allow-host` 的版本）：
 
 ```bash
-containereditor serve --allow-host 192.168.0.10 --lang zh
+CONTAINEREDITOR_PASSWORD='change-this-password' containereditor serve --allow-host 192.168.0.10 --lang zh
 ```
 
-- 打开输出中 **从其他电脑访问** 的网址，其中包含访问令牌。
-- 所有请求都需要令牌。若要重启后网址不变，请设置 `CONTAINEREDITOR_ACCESS_TOKEN`（至少 16 个字符）。
+- 打开打印出的**从其他电脑访问**网址，浏览器会询问用户名和密码。
+- 设置密码后，包括本机在内的所有请求都需要它。输错 10 次后该地址需等待一分钟。
 - 构建仅限服务器本机；使用 Docker 时即远程构建关闭。可用 `--allow-remote-build`（配合 `--allow-build`）开启，但持有网址的人即可执行命令。
 - 若使用 `-p 8080:4173`，请把网址中的端口改为 8080。
 - **通信为未加密的 HTTP。** 仅在可信网络中使用，或在前面加 HTTPS 反向代理。
@@ -256,7 +257,7 @@ containereditor serve --allow-host 192.168.0.10 --lang zh
 以 `--allow-registry-admin` 启动后无需重启：
 
 ```bash
-podman run -d --init --name containereditor -p 4173:4173 \
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
   containereditor serve --allow-any-ip --allow-registry-admin --lang zh
 ```
@@ -281,7 +282,7 @@ podman logs containereditor
 若提示不信任证书，需要在启动时指定 CA 证书（PEM），运行中无法添加。已能从该仓库拉取的主机上通常在 `/etc/containers/certs.d/<host:port>/`。复制为 `ca.pem`：
 
 ```bash
-podman run -d --init --name containereditor -p 4173:4173 \
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   -v "$PWD/ca.pem:/run/ca.pem:ro,Z" -e NODE_EXTRA_CA_CERTS=/run/ca.pem \
   -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
   containereditor serve --allow-any-ip --allow-registry-admin --lang zh
@@ -360,52 +361,32 @@ kubectl create secret docker-registry regcred --docker-server=registry.example.c
 
 ### 2. 选择访问方式
 
-| 你的情况 | 清单 | 浏览器地址 | 令牌 |
+| 你的情况 | 清单 | 浏览器地址 | 登录 |
 |---|---|---|---|
 | 本机有 `kubectl` | `port-forward.yaml` | `http://localhost:4173` | 不需要 |
 | 只有服务器有 `kubectl` | `port-forward.yaml` + SSH | `http://localhost:4173` | 不需要 |
-| 只用浏览器，没有域名 | `nodeport.yaml` | `http://节点IP:30417/?access=令牌` | 需要 |
-| 只用浏览器，有域名 | `ingress.yaml` | `https://editor.example.com/?access=令牌` | 需要 |
+| 只用浏览器，没有域名 | `nodeport.yaml` | `http://节点IP:30417/` | 需要 |
+| 只用浏览器，有域名 | `ingress.yaml` | `https://editor.example.com/` | 需要 |
 
-### 3. 访问令牌（nodeport 与 ingress）
+### 3. 登录账号（nodeport、ingress）
 
-在应用清单**之前**创建：
+在应用清单**之前**创建用户名和密码：
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/create-token.sh
+curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/create-login.sh
 ```
 
 ```bash
-sh create-token.sh
+sh create-login.sh
 ```
 
-脚本会创建 Secret 并打印令牌（`-n 命名空间`，用 `--show` 再次查看，用 `--rotate` 更换并重启）。需要 POSIX shell（Linux、macOS、WSL 或 Git Bash）。不用脚本时：
+脚本会创建 Secret 并打印账号（`-n 命名空间`，用 `--show` 再次查看，`--rotate` 更换密码并重启）。未指定 `LOGIN_USER`、`LOGIN_PASSWORD` 时用户名为 `admin`、密码随机。需要 POSIX shell（Linux、macOS、WSL、Git Bash）。不用脚本时：
 
 ```bash
-kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)
+kubectl create secret generic containereditor-login --from-literal=username=admin --from-literal=password='change-this-password'
 ```
 
-查看令牌值并放入地址：
-
-```bash
-kubectl get secret containereditor-token -o jsonpath='{.data.token}' | base64 -d; echo
-```
-
-如需使用自定义值（`A-Z a-z 0-9 . _ ~ -` 且至少 16 个字符），请重建 Secret 并重启：
-
-```bash
-kubectl delete secret containereditor-token
-```
-
-```bash
-kubectl create secret generic containereditor-token --from-literal=token=MyOwnToken_at_least_16_chars
-```
-
-```bash
-kubectl rollout restart deployment/containereditor
-```
-
-`kubectl logs deployment/containereditor` 也会打印带令牌的地址，请限制可读取日志和 Secret 的人员。用带 `?access=` 的地址打开一次后，由 Cookie 保持登录。
+请限制可读取 Secret 的人员。打开网址时浏览器会询问登录信息。
 
 ### 4. 应用并连接
 
@@ -463,7 +444,8 @@ oc create route edge containereditor --service=containereditor --port=http --hos
 
 | 现象 | 检查 |
 |---|---|
-| `401` | 缺少令牌或令牌错误。请用 `?access=令牌` 打开。 |
+| `401` | 用户名或密码缺失或错误。 |
+| `429` | 密码错误次数过多，请等待一分钟。 |
 | `403 forbidden host` | 地址中的名称与 `--allow-host` 不一致。 |
 | `ImagePullBackOff` | 镜像名称、节点能否访问仓库、`imagePullSecrets` (`kubectl describe pod -l app.kubernetes.io/name=containereditor`) |
 | 连接超时 | 防火墙、节点 IP、`kubectl get pod,svc` |

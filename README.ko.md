@@ -100,11 +100,11 @@ podman run --rm --init -p 127.0.0.1:4173:4173 containereditor serve --lang ko
 podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" containereditor validate --lang ko
 ```
 
-**IP 가 바뀌는 서버에서 계속 띄워 두기.** 출력된 주소의 `SERVER-IP` 를 바꿔 접속합니다:
+**IP 가 바뀌는 서버에서 계속 띄워 두기.** 비밀번호는 원하는 값으로 바꾸고, 출력된 주소의 `SERVER-IP` 를 바꿔 접속한 뒤 `admin` 으로 로그인합니다:
 
 ```bash
 podman run -d --restart=always --init --name containereditor -p 4173:4173 \
-  -e CONTAINEREDITOR_ACCESS_TOKEN="$(openssl rand -hex 24)" \
+  -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   containereditor serve --allow-any-ip --lang ko
 ```
 
@@ -146,7 +146,7 @@ http://localhost:4173 을 엽니다. 접속 주소와 토큰은 로그에 있습
 docker compose -f docker-compose.yaml logs
 ```
 
-설정은 `.env` 에 적습니다(파일 안에 줄마다 설명이 있습니다): 언어, 레지스트리, 다른 컴퓨터에서 접속, 토큰. 로그인 파일이나 사설 CA 는 `config/` 에 둡니다. 에디터는 사용자 1000 으로 실행되므로 읽을 수 있게 해 주세요:
+설정은 `.env` 에 적습니다(파일 안에 줄마다 설명이 있습니다): 언어, 레지스트리, 다른 컴퓨터에서 접속, 토큰. 다른 컴퓨터에서 접속하려면 `CONTAINEREDITOR_PASSWORD` 를 지정합니다. 로그인 파일이나 사설 CA 는 `config/` 에 둡니다. 에디터는 사용자 1000 으로 실행되므로 읽을 수 있게 해 주세요:
 
 ```bash
 sudo chown 1000 config/auth.json            # Docker on Linux, rootful Podman
@@ -172,7 +172,8 @@ podman run --rm --init -p 127.0.0.1:4173:4173 -e CONTAINEREDITOR_REGISTRIES=regi
 | `CONTAINEREDITOR_AUTH_FILE` | `podman login --authfile` 로 만든 로그인 파일 |
 | `CONTAINEREDITOR_REGISTRY_FILE` | 웹 에디터에서 추가한 레지스트리를 저장할 파일 |
 | `CONTAINEREDITOR_ADMIN_TOKEN` | 레지스트리 관리자 토큰 고정 (16자 이상) |
-| `CONTAINEREDITOR_ACCESS_TOKEN` | 원격 접속 토큰 고정 (16자 이상) |
+| `CONTAINEREDITOR_USER` | 로그인 사용자 이름 (기본 `admin`) |
+| `CONTAINEREDITOR_PASSWORD` | 로그인 비밀번호 8자 이상 (원격 접속 시 필수) |
 | `NODE_EXTRA_CA_CERTS` | 사설 CA 의 PEM 파일 |
 | `CONTAINEREDITOR_LANG` | 기본 언어: `en`, `ko`, `zh`, `ja` |
 | `CONTAINEREDITOR_LOG_FILE` | 로그를 이 파일에도 기록 (기본은 끔) |
@@ -184,7 +185,7 @@ podman run --rm --init -p 127.0.0.1:4173:4173 -e CONTAINEREDITOR_REGISTRIES=regi
 에디터는 이미지 확인, 레지스트리 추가·제거(접속한 주소 포함), 거부된 관리자 토큰, 빌드, 오류를 기록합니다. 비밀번호와 토큰은 기록하지 않습니다. 파일을 지정하면 남으며, 크기에 따라 교체되고(`editor.log` → `editor.log.1` …) 소유자만 읽을 수 있습니다.
 
 ```bash
-podman run -d --init --name containereditor -p 4173:4173 \
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   -v containereditor-data:/data -e CONTAINEREDITOR_LOG_FILE=/data/logs/containereditor.log \
   containereditor serve --allow-any-ip
 ```
@@ -226,25 +227,25 @@ ssh -N -L 4173:localhost:4173 user@server
 **IP 가 바뀌는 서버(DHCP).** `--allow-any-ip` 는 어떤 IPv4 주소로 온 요청이든 받으므로 주소를 적지 않아도 됩니다. 출력된 주소의 `SERVER-IP` 를 서버의 현재 IP 로 바꿔 접속하세요:
 
 ```bash
-docker run --rm --init -p 4173:4173 containereditor serve --allow-any-ip --lang ko
+docker run --rm --init -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' containereditor serve --allow-any-ip --lang ko
 ```
 
-토큰은 계속 필요합니다. 도메인 이름은 `--allow-host` 에 적지 않으면 거부합니다. IP 가 바뀐 뒤에는 `?access=…` 가 붙은 주소로 한 번 다시 접속하세요.
+다른 컴퓨터에서는 로그인해야 합니다. `CONTAINEREDITOR_PASSWORD`(8자 이상)를 지정하세요. 사용자 이름은 `CONTAINEREDITOR_USER` 가 없으면 `admin` 입니다. 도메인 이름은 `--allow-host` 에 적지 않으면 거부합니다.
 
 **네트워크에 열기.** `192.168.0.10` 는 브라우저에 입력할 서버의 주소나 이름으로 바꾸세요. Docker:
 
 ```bash
-docker run --rm --init -p 4173:4173 containereditor serve --allow-host 192.168.0.10 --lang ko
+docker run --rm --init -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' containereditor serve --allow-host 192.168.0.10 --lang ko
 ```
 
 npm (`--allow-host` 가 있는 버전):
 
 ```bash
-containereditor serve --allow-host 192.168.0.10 --lang ko
+CONTAINEREDITOR_PASSWORD='change-this-password' containereditor serve --allow-host 192.168.0.10 --lang ko
 ```
 
-- 출력되는 **다른 컴퓨터에서** 주소를 엽니다. 접속 토큰이 들어 있습니다.
-- 모든 요청에 토큰이 필요합니다. 다시 시작해도 같은 주소를 쓰려면 `CONTAINEREDITOR_ACCESS_TOKEN`(16자 이상)을 지정하세요.
+- 출력되는 **다른 컴퓨터에서** 주소를 엽니다. 브라우저가 아이디와 비밀번호를 묻습니다.
+- 비밀번호를 지정하면 서버 자신을 포함한 모든 요청에 필요합니다. 10번 틀리면 그 주소는 1분 기다려야 합니다.
 - 빌드는 서버 자신에서만 됩니다. Docker 에서는 원격 빌드가 꺼진 것과 같습니다. `--allow-remote-build`(`--allow-build` 와 함께)로 허용할 수 있지만, 주소를 아는 사람이 명령을 실행할 수 있게 됩니다.
 - `-p 8080:4173` 처럼 바꿨다면 출력된 주소의 포트를 8080 으로 바꿔 접속하세요.
 - **통신은 암호화되지 않은 HTTP 입니다.** 믿을 수 있는 네트워크에서만 쓰거나 앞에 HTTPS 리버스 프록시를 두세요.
@@ -256,7 +257,7 @@ containereditor serve --allow-host 192.168.0.10 --lang ko
 `--allow-registry-admin` 으로 시작해 두면 재시작할 필요가 없습니다:
 
 ```bash
-podman run -d --init --name containereditor -p 4173:4173 \
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
   containereditor serve --allow-any-ip --allow-registry-admin --lang ko
 ```
@@ -281,7 +282,7 @@ podman logs containereditor
 "인증서를 신뢰할 수 없습니다"가 나오면 시작할 때 CA 인증서(PEM)를 지정해야 합니다. 실행 중에는 추가할 수 없습니다. 그 레지스트리에서 이미 pull 하는 서버라면 보통 `/etc/containers/certs.d/<host:port>/` 에 있습니다. `ca.pem` 으로 복사하세요:
 
 ```bash
-podman run -d --init --name containereditor -p 4173:4173 \
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   -v "$PWD/ca.pem:/run/ca.pem:ro,Z" -e NODE_EXTRA_CA_CERTS=/run/ca.pem \
   -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
   containereditor serve --allow-any-ip --allow-registry-admin --lang ko
@@ -360,52 +361,32 @@ kubectl create secret docker-registry regcred --docker-server=registry.example.c
 
 ### 2. 접속 방법 고르기
 
-| 내 상황 | 매니페스트 | 브라우저 주소 | 토큰 |
+| 내 상황 | 매니페스트 | 브라우저 주소 | 로그인 |
 |---|---|---|---|
 | 내 컴퓨터에 `kubectl` 이 있음 | `port-forward.yaml` | `http://localhost:4173` | 필요 없음 |
 | 서버에만 `kubectl` 이 있음 | `port-forward.yaml` + SSH | `http://localhost:4173` | 필요 없음 |
-| 브라우저만, 도메인 없음 | `nodeport.yaml` | `http://노드IP:30417/?access=토큰` | 필요 |
-| 브라우저만, 도메인 있음 | `ingress.yaml` | `https://editor.example.com/?access=토큰` | 필요 |
+| 브라우저만, 도메인 없음 | `nodeport.yaml` | `http://노드IP:30417/` | 필요 |
+| 브라우저만, 도메인 있음 | `ingress.yaml` | `https://editor.example.com/` | 필요 |
 
-### 3. 접속 토큰 (nodeport, ingress)
+### 3. 로그인 계정 (nodeport, ingress)
 
-매니페스트를 적용하기 **전에** 만듭니다:
+매니페스트를 적용하기 **전에** 아이디와 비밀번호를 만듭니다:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/create-token.sh
+curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/create-login.sh
 ```
 
 ```bash
-sh create-token.sh
+sh create-login.sh
 ```
 
-스크립트가 Secret 을 만들고 토큰을 출력합니다(`-n 네임스페이스`, 다시 보기 `--show`, 교체 후 재시작 `--rotate`). POSIX 셸(Linux, macOS, WSL, Git Bash)이 필요합니다. 스크립트 없이 하려면:
+스크립트가 Secret 을 만들고 계정을 출력합니다(`-n 네임스페이스`, 다시 보기 `--show`, 새 비밀번호와 재시작 `--rotate`). `LOGIN_USER`, `LOGIN_PASSWORD` 를 주지 않으면 아이디는 `admin`, 비밀번호는 임의 값입니다. POSIX 셸(Linux, macOS, WSL, Git Bash)이 필요합니다. 스크립트 없이 하려면:
 
 ```bash
-kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)
+kubectl create secret generic containereditor-login --from-literal=username=admin --from-literal=password='change-this-password'
 ```
 
-토큰 값을 확인해 주소에 넣습니다:
-
-```bash
-kubectl get secret containereditor-token -o jsonpath='{.data.token}' | base64 -d; echo
-```
-
-원하는 값을 쓰려면(`A-Z a-z 0-9 . _ ~ -` 16자 이상) Secret 을 다시 만들고 재시작합니다:
-
-```bash
-kubectl delete secret containereditor-token
-```
-
-```bash
-kubectl create secret generic containereditor-token --from-literal=token=MyOwnToken_at_least_16_chars
-```
-
-```bash
-kubectl rollout restart deployment/containereditor
-```
-
-`kubectl logs deployment/containereditor` 에도 토큰이 포함된 주소가 출력되므로, 로그와 Secret 을 볼 수 있는 사람을 제한하세요. `?access=` 가 붙은 주소로 한 번 접속하면 쿠키로 유지됩니다.
+Secret 을 볼 수 있는 사람을 제한하세요. 주소를 열면 브라우저가 로그인을 묻습니다.
 
 ### 4. 적용하고 접속하기
 
@@ -463,7 +444,8 @@ oc create route edge containereditor --service=containereditor --port=http --hos
 
 | 증상 | 확인할 것 |
 |---|---|
-| `401` | 토큰이 없거나 틀림. `?access=토큰` 이 붙은 주소로 여세요. |
+| `401` | 아이디·비밀번호가 없거나 틀림. |
+| `429` | 비밀번호를 너무 많이 틀림. 1분 기다리세요. |
 | `403 forbidden host` | 주소의 이름이 `--allow-host` 의 값과 다름. |
 | `ImagePullBackOff` | 이미지 이름, 노드에서 레지스트리 접속, `imagePullSecrets` (`kubectl describe pod -l app.kubernetes.io/name=containereditor`) |
 | 연결 시간 초과 | 방화벽, 노드 IP, `kubectl get pod,svc` |
