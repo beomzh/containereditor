@@ -8,6 +8,9 @@ services:
       context: ../..
     image: localhost/containereditor:local
     init: true
+    # Podman's default network. A network of its own would start aardvark-dns on port 53, which fails
+    # on a host that already runs a DNS server ("Address already in use").
+    network_mode: bridge
     restart: unless-stopped
     ports:
       # Only this machine unless EDITOR_BIND says otherwise.

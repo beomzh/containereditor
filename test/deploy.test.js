@@ -28,4 +28,5 @@ test('the Docker and Podman compose files describe the same service', () => {
   assert.equal(podman.command, docker.command);
   assert.ok(docker.ports[0].startsWith('${EDITOR_BIND:-127.0.0.1}:'), 'loopback unless asked');
   assert.ok(podman.volumes.includes('./config:/config:ro,Z'));
+  assert.equal(podman.network_mode, 'bridge', 'no aardvark-dns: it clashes with a DNS server on the host');
 });

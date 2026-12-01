@@ -1,22 +1,27 @@
 :root {
   color-scheme: light dark;
-  --bg: #f6f7f9; --panel: #fff; --text: #1c2330; --muted: #687385; --border: #dde1e8;
-  --accent: #2563eb; --error: #d92d20; --warning: #b25e09; --info: #2563eb; --ok: #067647;
-  --kw: #7c3aed; --var: #b25e09; --str: #067647; --comment: #8a93a3;
+  --bg: #eef4fc; --panel: #fff; --text: #13233f; --muted: #5d6f8f; --border: #d5e1f2;
+  --accent: #1862d6; --error: #d92d20; --warning: #a95807; --info: #1862d6; --ok: #067647;
+  --kw: #1456c4; --var: #a95807; --str: #067647; --comment: #7f8ca6;
+  --soft: #e4eefc; --shadow: 0 1px 2px rgba(20, 50, 100, .06), 0 6px 18px rgba(20, 60, 130, .07);
+  /* the same in both themes: the header is always the deep blue of a harbour */
+  --brand-from: #0a1f4a; --brand-to: #1f6fe5;
 }
 /* Dark colours: from the system unless a theme was chosen. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #11141a; --panel: #181c24; --text: #e6e9ef; --muted: #939db0; --border: #2b313d;
-    --accent: #6ea0ff; --error: #ff7a70; --warning: #f5b45a; --info: #6ea0ff; --ok: #5fd39b;
-    --kw: #b79cff; --var: #f5b45a; --str: #5fd39b; --comment: #6f7a8e;
+    --bg: #0b1222; --panel: #121c31; --text: #e5edfb; --muted: #93a4c3; --border: #25344f;
+    --accent: #5aa2ff; --error: #ff7a70; --warning: #f5b45a; --info: #5aa2ff; --ok: #4fd6a0;
+    --kw: #7cc0ff; --var: #f5b45a; --str: #4fd6a0; --comment: #6d7f9f;
+    --soft: #172542; --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 18px rgba(0, 0, 0, .28);
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #11141a; --panel: #181c24; --text: #e6e9ef; --muted: #939db0; --border: #2b313d;
-  --accent: #6ea0ff; --error: #ff7a70; --warning: #f5b45a; --info: #6ea0ff; --ok: #5fd39b;
-  --kw: #b79cff; --var: #f5b45a; --str: #5fd39b; --comment: #6f7a8e;
+  --bg: #0b1222; --panel: #121c31; --text: #e5edfb; --muted: #93a4c3; --border: #25344f;
+  --accent: #5aa2ff; --error: #ff7a70; --warning: #f5b45a; --info: #5aa2ff; --ok: #4fd6a0;
+  --kw: #7cc0ff; --var: #f5b45a; --str: #4fd6a0; --comment: #6d7f9f;
+  --soft: #172542; --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 18px rgba(0, 0, 0, .28);
 }
 :root[data-theme="light"] { color-scheme: light; }
 * { box-sizing: border-box; }
@@ -32,8 +37,7 @@ button.danger { color: var(--error); }
 input { min-width: 0; }
 code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 
-header { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
-header strong { font-size: 15px; margin-right: 8px; }
+header { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 12px; }
 #filename { width: 160px; }
 .spacer { flex: 1; }
 
@@ -107,7 +111,6 @@ pre.block { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; backgroun
 }
 
 /* tabs, compatibility matrix and build panel */
-header strong { margin-right: 4px; }
 #side { display: flex; flex-direction: column; min-height: 0; }
 #tabs { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--border); }
 #tabs button { border-bottom: 0; border-radius: 7px 7px 0 0; background: transparent; }
@@ -135,10 +138,6 @@ legend { padding: 0; margin-bottom: 4px; }
   .panel { overflow: visible; }
 }
 
-/* switch between the Dockerfile and Kubernetes pages */
-.apps { display: flex; gap: 2px; margin-right: 6px; }
-.apps a { padding: 3px 10px; border: 1px solid var(--border); border-radius: 6px; color: inherit; text-decoration: none; }
-.apps a[aria-current="page"] { border-color: var(--accent); font-weight: 600; }
 
 /* suggestion popup */
 .ac { position: fixed; z-index: 30; max-height: 260px; overflow-y: auto; min-width: 280px; max-width: min(560px, 92vw); background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
@@ -187,3 +186,46 @@ dialog.window td + td { white-space: nowrap; width: 1%; }
 .fold-all { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 4px; }
 .yaml-key { margin-left: 6px; color: var(--muted); font-size: 11px; }
 .ac-owner { padding: 3px 10px; font-size: 11px; color: var(--muted); background: var(--bg); }
+
+/* ---------- look: header, brand and surfaces ---------- */
+/* A deep blue bar with faint hexagons; controls on it are light on dark in both themes. */
+header {
+  color: #fff; border-bottom: 3px solid #36c5f0;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='48'%3E%3Cpath d='M14 2h14l7 12-7 12H14L7 14zM42 26h14l7 12-7 12H42l-7-12z' fill='none' stroke='%23ffffff' stroke-opacity='.07'/%3E%3C/svg%3E"),
+    linear-gradient(120deg, var(--brand-from), var(--brand-to));
+}
+.brand { display: flex; align-items: center; gap: 8px; margin-right: 10px; font-size: 16px; letter-spacing: .01em; white-space: nowrap; }
+.brand img { display: block; }
+header button, header select, header input { color: #fff; background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .28); }
+header select option { color: #13233f; background: #fff; }
+header input::placeholder { color: rgba(255, 255, 255, .6); }
+header button:hover:not(:disabled), header select:hover, header input:hover { border-color: #fff; background: rgba(255, 255, 255, .18); }
+header button.primary { color: #0a2a63; background: #fff; border-color: #fff; font-weight: 600; }
+header button.primary:hover:not(:disabled) { background: #dcecff; }
+header label { display: flex; align-items: center; gap: 5px; }
+
+/* switch between the Dockerfile and Kubernetes pages */
+header nav { display: flex; gap: 2px; margin-right: 6px; padding: 2px; border-radius: 9px; background: rgba(0, 0, 0, .22); }
+header nav a { padding: 3px 12px; border: 0; border-radius: 7px; color: #dbe8ff; text-decoration: none; }
+header nav a:hover { background: rgba(255, 255, 255, .14); }
+header nav a[aria-current="page"] { background: #fff; color: #0a2a63; font-weight: 700; }
+
+button, input, select, textarea { border-radius: 8px; }
+button { transition: background-color .12s, border-color .12s, box-shadow .12s; }
+button:hover:not(:disabled):not(.link):not(.primary) { background-color: var(--soft); }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+:focus-visible { outline: 2px solid #36c5f0; outline-offset: 1px; }
+#source:focus-visible { outline: none; }
+
+.card { border-radius: 12px; box-shadow: var(--shadow); }
+.card h2 { display: flex; align-items: center; gap: 5px; }
+.card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.badge { background: var(--soft); }
+.badge.accent { background: var(--accent); color: #fff; }
+#tabs { background: var(--soft); }
+#tabs button[aria-selected="true"] { border-color: var(--border); border-top: 3px solid var(--accent); color: var(--accent); }
+#summary { background: var(--soft); }
+#gutter { background: var(--soft); }
+dialog.window, dialog.shortcuts { border-radius: 14px; box-shadow: 0 24px 60px rgba(5, 20, 50, .35); border-top: 4px solid var(--accent); }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }

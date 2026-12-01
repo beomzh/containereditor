@@ -4,6 +4,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Changed
+- A logo and a new look for the web editor, in light and dark.
+
+### Fixed
+- `podman-compose` no longer fails with `aardvark-dns ... Address already in use` on hosts that run a DNS server: the Podman file uses the default network.
+
 ## [0.8.0] - 2026-12-01
 
 Compared with 0.7.0: password sign-in instead of the access token, registries added while running, a log file, five more Kubernetes kinds, Compose files and clearer image checks. Impact: **action needed for remote access** (set `CONTAINEREDITOR_PASSWORD`)

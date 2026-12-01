@@ -1,4 +1,4 @@
-# Container Editor
+# <img src="public/logo.svg" alt="" width="40" align="top"> Container Editor
 
 [English](README.md) | [한국어](README.ko.md) | 简体中文 | [日本語](README.ja.md)
 
@@ -139,6 +139,8 @@ Podman (`podman-compose` / `podman compose`):
 ```bash
 podman compose -f podman-compose.yaml up -d --build
 ```
+
+出现 `aardvark-dns ... Address already in use` 表示主机自己在运行 DNS 服务器。Podman 文件使用默认网络以避免该问题；若旧版本出现过该错误，请先 `down`，更新后重新启动。
 
 打开 http://localhost:4173。访问地址和令牌在日志中（Podman 请用 `podman` 和对应文件）：
 

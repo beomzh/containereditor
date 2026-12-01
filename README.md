@@ -1,4 +1,4 @@
-# Container Editor
+# <img src="public/logo.svg" alt="" width="40" align="top"> Container Editor
 
 [![CI](https://github.com/beomzh/containereditor/actions/workflows/ci.yml/badge.svg)](https://github.com/beomzh/containereditor/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -142,6 +142,8 @@ Podman (`podman-compose` / `podman compose`):
 ```bash
 podman compose -f podman-compose.yaml up -d --build
 ```
+
+`podman-compose` failing with `aardvark-dns ... Address already in use` means the host runs its own DNS server. The Podman file uses the default network to avoid it; if you saw the error with an older copy, run `down`, update, and start again.
 
 Open http://localhost:4173. Addresses and tokens are in the logs (use `podman` and the Podman file there):
 

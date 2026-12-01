@@ -1,4 +1,4 @@
-# Container Editor
+# <img src="public/logo.svg" alt="" width="40" align="top"> Container Editor
 
 [English](README.md) | 한국어 | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
@@ -139,6 +139,8 @@ Podman (`podman-compose` / `podman compose`):
 ```bash
 podman compose -f podman-compose.yaml up -d --build
 ```
+
+`aardvark-dns ... Address already in use` 오류는 서버가 자체 DNS 서버를 돌리고 있다는 뜻입니다. Podman 파일은 기본 네트워크를 써서 이를 피합니다. 이전 파일로 이 오류를 봤다면 `down` 후 업데이트해 다시 실행하세요.
 
 http://localhost:4173 을 엽니다. 접속 주소와 토큰은 로그에 있습니다 (Podman 은 `podman` 과 Podman 파일 사용):
 

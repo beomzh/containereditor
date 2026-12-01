@@ -155,6 +155,8 @@ jobs:
           export EDITOR_PORT=4180 EDITOR_SERVE_ARGS=--allow-registry-admin
           podman-compose -f podman-compose.yaml up -d --build
           curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://localhost:4180/api/info | grep -q registryAdmin
+          podman ps --format '{{.Names}} {{.Networks}}' | tee networks.txt
+          grep -qw podman networks.txt
           podman-compose -f podman-compose.yaml down -v
       - name: Real builds with --engine podman
         run: |
