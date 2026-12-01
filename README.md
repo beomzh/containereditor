@@ -229,7 +229,7 @@ cd deploy/compose && podman-compose -f podman-compose.yaml exec containereditor 
 Needs Node.js 22 or later.
 
 ```bash
-npm install -g github:beomzh/containereditor#v0.8.0
+npm install -g github:beomzh/containereditor#v0.9.0
 ```
 
 ```bash
@@ -366,7 +366,7 @@ Manifests are in [`deploy/kubernetes/`](deploy/kubernetes). The server runs in t
 ### 1. Put the image in a registry
 
 ```bash
-podman build -t registry.example.com/containereditor:v0.8.0 https://github.com/beomzh/containereditor.git#v0.8.0
+podman build -t registry.example.com/containereditor:v0.9.0 https://github.com/beomzh/containereditor.git#v0.9.0
 ```
 
 ```bash
@@ -374,7 +374,7 @@ podman login registry.example.com
 ```
 
 ```bash
-podman push registry.example.com/containereditor:v0.8.0
+podman push registry.example.com/containereditor:v0.9.0
 ```
 
 If the registry is private, create a pull Secret and uncomment `imagePullSecrets` in the manifest:
