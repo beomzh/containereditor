@@ -100,11 +100,11 @@ podman run --rm --init -p 127.0.0.1:4173:4173 containereditor serve --lang ja
 podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" containereditor validate --lang ja
 ```
 
-**IP が変わるサーバーで常時起動する。** 表示された URL の `SERVER-IP` を置き換えて開きます:
+**IP が変わるサーバーで常時起動する。** 表示された URL の `SERVER-IP` を置き換えて開きます: パスワードは自分の値に変え、`admin` でサインインします。
 
 ```bash
 podman run -d --restart=always --init --name containereditor -p 4173:4173 \
-  -e CONTAINEREDITOR_ACCESS_TOKEN="$(openssl rand -hex 24)" \
+  -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   containereditor serve --allow-any-ip --lang ja
 ```
 
@@ -146,7 +146,7 @@ http://localhost:4173 を開きます。アドレスとトークンはログに�
 docker compose -f docker-compose.yaml logs
 ```
 
-設定は `.env` に書きます (各行に説明があります): 言語、レジストリ、他のコンピューターからのアクセス、トークン。ログインファイルやプライベート CA は `config/` に置きます。エディターはユーザー 1000 で動くため、読めるようにしてください:
+設定は `.env` に書きます (各行に説明があります): 言語、レジストリ、他のコンピューターからのアクセス、トークン。他のコンピューターから使う場合は `CONTAINEREDITOR_PASSWORD` を指定します。 ログインファイルやプライベート CA は `config/` に置きます。エディターはユーザー 1000 で動くため、読めるようにしてください:
 
 ```bash
 sudo chown 1000 config/auth.json            # Docker on Linux, rootful Podman
@@ -172,9 +172,33 @@ podman run --rm --init -p 127.0.0.1:4173:4173 -e CONTAINEREDITOR_REGISTRIES=regi
 | `CONTAINEREDITOR_AUTH_FILE` | `podman login --authfile` で作るログインファイル |
 | `CONTAINEREDITOR_REGISTRY_FILE` | Web で追加したレジストリを保存するファイル |
 | `CONTAINEREDITOR_ADMIN_TOKEN` | レジストリ管理者トークンを固定 (16 文字以上) |
-| `CONTAINEREDITOR_ACCESS_TOKEN` | リモートアクセストークンを固定 (16 文字以上) |
+| `CONTAINEREDITOR_USER` | サインインのユーザー名 (既定 `admin`) |
+| `CONTAINEREDITOR_PASSWORD` | サインインのパスワード 8 文字以上 (リモート時は必須) |
 | `NODE_EXTRA_CA_CERTS` | プライベート CA の PEM ファイル |
 | `CONTAINEREDITOR_LANG` | 既定の言語: `en`、`ko`、`zh`、`ja` |
+| `CONTAINEREDITOR_LOG_FILE` | ログをこのファイルにも記録 (既定は無効) |
+| `CONTAINEREDITOR_LOG_MAX_SIZE` | このサイズでログファイルを切り替え (既定 10m) |
+| `CONTAINEREDITOR_LOG_MAX_FILES` | 残す過去ログの数 (既定 5) |
+
+### ログ
+
+エディターはイメージ確認、レジストリの追加と削除 (接続元アドレスを含む)、拒否した管理者トークン、ビルド、エラーを記録します。パスワードとトークンは記録しません。ファイルを指定すると保存され、サイズで切り替わり (`editor.log` → `editor.log.1` …)、所有者のみ読めます。
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
+  -v containereditor-data:/data -e CONTAINEREDITOR_LOG_FILE=/data/logs/containereditor.log \
+  containereditor serve --allow-any-ip
+```
+
+compose はすでに `/data/logs/containereditor.log` に記録し (10 MB、過去 5 ファイル)、コンソールログも制限します。読み方:
+
+```bash
+podman exec containereditor tail -f /data/logs/containereditor.log
+```
+
+```bash
+cd deploy/compose && podman-compose -f podman-compose.yaml exec containereditor tail -f /data/logs/containereditor.log
+```
 
 ## Docker を使わない場合 (npm)
 
@@ -203,25 +227,25 @@ ssh -N -L 4173:localhost:4173 user@server
 **IP が変わるサーバー (DHCP)。** `--allow-any-ip` は任意の IPv4 アドレス宛のリクエストを受け付けるため、アドレスの指定は不要です。表示された URL の `SERVER-IP` をサーバーの現在の IP に置き換えて開きます:
 
 ```bash
-docker run --rm --init -p 4173:4173 containereditor serve --allow-any-ip --lang ja
+docker run --rm --init -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' containereditor serve --allow-any-ip --lang ja
 ```
 
-トークンは引き続き必要です。ドメイン名は `--allow-host` に指定しない限り拒否します。IP が変わった後は、`?access=…` 付きの URL でもう一度アクセスしてください。
+他のコンピューターからはサインインが必要です。`CONTAINEREDITOR_PASSWORD` (8 文字以上) を指定してください。ユーザー名は `CONTAINEREDITOR_USER` がなければ `admin` です。ドメイン名は `--allow-host` に指定しない限り拒否します。
 
 **ネットワークに公開する。** `192.168.0.10` はブラウザーに入力するサーバーのアドレスか名前に置き換えます。Docker の場合:
 
 ```bash
-docker run --rm --init -p 4173:4173 containereditor serve --allow-host 192.168.0.10 --lang ja
+docker run --rm --init -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' containereditor serve --allow-host 192.168.0.10 --lang ja
 ```
 
 npm の場合 (`--allow-host` のあるバージョン):
 
 ```bash
-containereditor serve --allow-host 192.168.0.10 --lang ja
+CONTAINEREDITOR_PASSWORD='change-this-password' containereditor serve --allow-host 192.168.0.10 --lang ja
 ```
 
-- 表示される **他のコンピューターから** の URL を開きます。アクセストークンが含まれます。
-- すべてのリクエストにトークンが必要です。再起動後も同じ URL にするには `CONTAINEREDITOR_ACCESS_TOKEN` (16 文字以上) を設定します。
+- 表示される**他のコンピューターから**のアドレスを開きます。ブラウザーがユーザー名とパスワードを尋ねます。
+- パスワードを指定すると、同じマシンを含むすべてのリクエストで必要になります。10 回間違えたアドレスは 1 分待ちます。
 - ビルドはサーバー自身に限られ、Docker ではリモートビルドは無効になります。`--allow-remote-build` (`--allow-build` と併用) で許可できますが、URL を知る人がコマンドを実行できます。
 - `-p 8080:4173` の場合は、表示された URL のポートを 8080 に置き換えます。
 - **通信は暗号化されない HTTP です。** 信頼できるネットワークでのみ使うか、前段に HTTPS リバースプロキシを置いてください。
@@ -233,7 +257,7 @@ containereditor serve --allow-host 192.168.0.10 --lang ja
 `--allow-registry-admin` で起動しておけば再起動は不要です:
 
 ```bash
-podman run -d --init --name containereditor -p 4173:4173 \
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
   containereditor serve --allow-any-ip --allow-registry-admin --lang ja
 ```
@@ -258,7 +282,7 @@ podman logs containereditor
 「証明書を信頼できません」と出る場合は、起動時に CA 証明書 (PEM) を指定します。実行中には追加できません。そのレジストリから pull できているホストでは通常 `/etc/containers/certs.d/<host:port>/` にあります。`ca.pem` にコピーしてください:
 
 ```bash
-podman run -d --init --name containereditor -p 4173:4173 \
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   -v "$PWD/ca.pem:/run/ca.pem:ro,Z" -e NODE_EXTRA_CA_CERTS=/run/ca.pem \
   -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
   containereditor serve --allow-any-ip --allow-registry-admin --lang ja
@@ -337,52 +361,32 @@ kubectl create secret docker-registry regcred --docker-server=registry.example.c
 
 ### 2. 接続方法を選ぶ
 
-| 状況 | マニフェスト | ブラウザーのアドレス | トークン |
+| 状況 | マニフェスト | ブラウザーのアドレス | サインイン |
 |---|---|---|---|
 | 手元に `kubectl` がある | `port-forward.yaml` | `http://localhost:4173` | 不要 |
 | `kubectl` はサーバーにしかない | `port-forward.yaml` + SSH | `http://localhost:4173` | 不要 |
-| ブラウザーのみ、ドメインなし | `nodeport.yaml` | `http://ノードIP:30417/?access=トークン` | 必要 |
-| ブラウザーのみ、ドメインあり | `ingress.yaml` | `https://editor.example.com/?access=トークン` | 必要 |
+| ブラウザーのみ、ドメインなし | `nodeport.yaml` | `http://ノードIP:30417/` | 必要 |
+| ブラウザーのみ、ドメインあり | `ingress.yaml` | `https://editor.example.com/` | 必要 |
 
-### 3. アクセストークン (nodeport と ingress)
+### 3. サインイン情報 (nodeport、ingress)
 
-マニフェストを適用する**前に**作成します:
+マニフェストを適用する**前に**ユーザー名とパスワードを作ります:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/create-token.sh
+curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/create-login.sh
 ```
 
 ```bash
-sh create-token.sh
+sh create-login.sh
 ```
 
-スクリプトは Secret を作成してトークンを表示します (`-n namespace`、再表示は `--show`、交換して再起動は `--rotate`)。POSIX シェル (Linux、macOS、WSL、Git Bash) が必要です。スクリプトを使わない場合:
+スクリプトが Secret を作成してサインイン情報を表示します (`-n 名前空間`、再表示は `--show`、パスワード更新と再起動は `--rotate`)。`LOGIN_USER`、`LOGIN_PASSWORD` を指定しなければユーザーは `admin`、パスワードはランダムです。POSIX シェル (Linux、macOS、WSL、Git Bash) が必要です。スクリプトを使わない場合:
 
 ```bash
-kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)
+kubectl create secret generic containereditor-login --from-literal=username=admin --from-literal=password='change-this-password'
 ```
 
-値を確認してアドレスに付けます:
-
-```bash
-kubectl get secret containereditor-token -o jsonpath='{.data.token}' | base64 -d; echo
-```
-
-自分の値を使う場合 (`A-Z a-z 0-9 . _ ~ -` で 16 文字以上) は Secret を作り直して再起動します:
-
-```bash
-kubectl delete secret containereditor-token
-```
-
-```bash
-kubectl create secret generic containereditor-token --from-literal=token=MyOwnToken_at_least_16_chars
-```
-
-```bash
-kubectl rollout restart deployment/containereditor
-```
-
-`kubectl logs deployment/containereditor` にもトークン付きのアドレスが出力されるため、ログと Secret を参照できる人を制限してください。`?access=` 付きのアドレスで一度開けば、以降は Cookie で維持されます。
+Secret を参照できる人を制限してください。アドレスを開くとブラウザーがサインインを求めます。
 
 ### 4. 適用して接続する
 
@@ -440,7 +444,8 @@ oc create route edge containereditor --service=containereditor --port=http --hos
 
 | 症状 | 確認すること |
 |---|---|
-| `401` | トークンがないか誤り。`?access=トークン` 付きで開いてください。 |
+| `401` | ユーザー名・パスワードがないか誤り。 |
+| `429` | パスワードの誤りが多すぎます。1 分待ってください。 |
 | `403 forbidden host` | アドレスの名前が `--allow-host` と異なります。 |
 | `ImagePullBackOff` | イメージ名、ノードからレジストリへの到達性、`imagePullSecrets` (`kubectl describe pod -l app.kubernetes.io/name=containereditor`) |
 | 接続タイムアウト | ファイアウォール、ノード IP、`kubectl get pod,svc` |

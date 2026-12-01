@@ -15,7 +15,7 @@ import { createChecker } from '../server/registry.js';
 import { detectEngine, planBuild, runBuild, commandLines } from '../server/builder.js';
 import { serve } from '../server/server.js';
 import { k8sCommand } from './k8s-cli.js';
-import { normalizeHosts, accessToken } from '../server/access.js';
+import { normalizeHosts, loginFrom } from '../server/access.js';
 
 const OPTIONS = {
   lang: { type: 'string' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
@@ -322,11 +322,13 @@ export async function main(argv, io = {}) {
       if (allowRemoteBuild && (!remote || !values['allow-build'])) {
         throw new LocalizedError('cli.missingArg', { what: '--allow-host | --allow-any-ip, --allow-build' });
       }
-      // A fixed token keeps bookmarks working across restarts.
-      const access = remote ? accessToken(env.CONTAINEREDITOR_ACCESS_TOKEN) : null;
+      // With a password set, the editor asks for it everywhere; other computers always need one.
+      const login = loginFrom(env);
+      if (remote && !login) throw new LocalizedError('remote.needPassword');
+      if (env.CONTAINEREDITOR_ACCESS_TOKEN) err(t('remote.tokenGone'));
       const allowRegistryAdmin = Boolean(values['allow-registry-admin']);
       try {
-        const { server, url, remoteUrls, adminToken } = await serve({ port, allowBuild: values['allow-build'], workspace, allowHosts, allowAnyIp, access, allowRemoteBuild, allowRegistryAdmin, adminToken: env.CONTAINEREDITOR_ADMIN_TOKEN });
+        const { server, url, remoteUrls, adminToken } = await serve({ port, allowBuild: values['allow-build'], workspace, allowHosts, allowAnyIp, login, allowRemoteBuild, allowRegistryAdmin, adminToken: env.CONTAINEREDITOR_ADMIN_TOKEN });
         // As PID 1 in a container, stop requests are ignored unless handled.
         for (const signal of ['SIGINT', 'SIGTERM']) {
           process.once(signal, () => { server.close(); server.closeAllConnections(); process.exit(0); });
@@ -344,6 +346,7 @@ export async function main(argv, io = {}) {
           out(t('remote.serving', { url: link }));
         }
         if (remoteUrls.some((u) => u.includes('SERVER-IP'))) err(t('remote.replaceIp'));
+        if (login) err(t('remote.signIn', { user: login.user }));
         if (remote) err(t('remote.warning'));
         if (allowRegistryAdmin) {
           // A token the operator chose is not repeated in the log.

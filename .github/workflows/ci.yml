@@ -139,11 +139,14 @@ jobs:
           test "$(stat -c %u Dockerfile)" = "$(id -u)"
       - name: Remote access
         run: |
-          podman run -d --init --name remote -p 4173:4173 -e CONTAINEREDITOR_ACCESS_TOKEN=ci-token-0123456789abcdef containereditor serve --allow-any-ip
+          # Without a password it must refuse to start.
+          ! podman run --rm containereditor serve --allow-any-ip
+          podman run -d --init --name remote -p 4173:4173 -e CONTAINEREDITOR_PASSWORD=ci-password-123 containereditor serve --allow-any-ip
           ip="$(hostname -I | awk '{print $1}')"
           curl -s --retry 10 --retry-delay 1 --retry-all-errors -o /dev/null "http://$ip:4173/"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://$ip:4173/")" = 401
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://$ip:4173/?access=ci-token-0123456789abcdef")" = 303
+          test "$(curl -s -o /dev/null -w '%{http_code}' -u admin:wrong-password "http://$ip:4173/")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -u admin:ci-password-123 "http://$ip:4173/")" = 200
           podman rm -f remote
       - name: Podman Compose
         run: |

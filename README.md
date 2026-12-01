@@ -103,11 +103,11 @@ podman run --rm --init -p 127.0.0.1:4173:4173 containereditor
 podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" containereditor validate
 ```
 
-**Server whose IP changes, kept running.** Open the printed address with `SERVER-IP` replaced:
+**Server whose IP changes, kept running.** Choose your own password, open the printed address with `SERVER-IP` replaced, and sign in as `admin`:
 
 ```bash
 podman run -d --restart=always --init --name containereditor -p 4173:4173 \
-  -e CONTAINEREDITOR_ACCESS_TOKEN="$(openssl rand -hex 24)" \
+  -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   containereditor serve --allow-any-ip
 ```
 
@@ -149,7 +149,7 @@ Open http://localhost:4173. Addresses and tokens are in the logs (use `podman` a
 docker compose -f docker-compose.yaml logs
 ```
 
-Settings go in `.env` (every line is explained there): language, registries, access from other computers, tokens. A login file or a private CA goes in `config/`; the editor runs as user 1000, so let it read them:
+Settings go in `.env` (every line is explained there): language, registries, access from other computers, tokens. From other computers, set `CONTAINEREDITOR_PASSWORD`. A login file or a private CA goes in `config/`; the editor runs as user 1000, so let it read them:
 
 ```bash
 sudo chown 1000 config/auth.json            # Docker on Linux, rootful Podman
@@ -175,9 +175,33 @@ Anything after the image name is given to the editor, not to the environment: `c
 | `CONTAINEREDITOR_AUTH_FILE` | Login file written by `podman login --authfile` |
 | `CONTAINEREDITOR_REGISTRY_FILE` | File that keeps registries added in the web editor |
 | `CONTAINEREDITOR_ADMIN_TOKEN` | Fixed registry admin token (16+ characters) |
-| `CONTAINEREDITOR_ACCESS_TOKEN` | Fixed remote access token (16+ characters) |
+| `CONTAINEREDITOR_USER` | Sign-in user name (default `admin`) |
+| `CONTAINEREDITOR_PASSWORD` | Sign-in password, 8+ characters (required for remote access) |
 | `NODE_EXTRA_CA_CERTS` | PEM file of a private CA |
 | `CONTAINEREDITOR_LANG` | Default language: `en`, `ko`, `zh`, `ja` |
+| `CONTAINEREDITOR_LOG_FILE` | Also write logs to this file (off by default) |
+| `CONTAINEREDITOR_LOG_MAX_SIZE` | Rotate the log file at this size (default 10m) |
+| `CONTAINEREDITOR_LOG_MAX_FILES` | Rotated files to keep (default 5) |
+
+### Logs
+
+The editor logs image checks, registry changes (with the client address), refused admin tokens, builds and errors. Passwords and tokens are not logged. Set a file to keep them; it is rotated by size (`editor.log` → `editor.log.1` …) and readable by its owner only.
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
+  -v containereditor-data:/data -e CONTAINEREDITOR_LOG_FILE=/data/logs/containereditor.log \
+  containereditor serve --allow-any-ip
+```
+
+Compose already writes `/data/logs/containereditor.log` (10 MB, 5 older files) and limits the console log. To read it:
+
+```bash
+podman exec containereditor tail -f /data/logs/containereditor.log
+```
+
+```bash
+cd deploy/compose && podman-compose -f podman-compose.yaml exec containereditor tail -f /data/logs/containereditor.log
+```
 
 ## Without Docker (npm)
 
@@ -206,25 +230,25 @@ ssh -N -L 4173:localhost:4173 user@server
 **Server whose IP changes (DHCP).** `--allow-any-ip` accepts requests to any IPv4 address, so you do not list it. Open the printed address with `SERVER-IP` replaced by the server's current IP:
 
 ```bash
-docker run --rm --init -p 4173:4173 containereditor serve --allow-any-ip
+docker run --rm --init -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' containereditor serve --allow-any-ip
 ```
 
-The token is still required. Domain names are still refused unless listed with `--allow-host`. After the IP changes, open the address with `?access=…` once again.
+Other computers have to sign in: set `CONTAINEREDITOR_PASSWORD` (8+ characters); the user name is `admin` unless `CONTAINEREDITOR_USER` says otherwise. Domain names are still refused unless listed with `--allow-host`.
 
 **Open it to the network.** Replace `192.168.0.10` with the address or name of your server, as you will type it in the browser. With Docker:
 
 ```bash
-docker run --rm --init -p 4173:4173 containereditor serve --allow-host 192.168.0.10
+docker run --rm --init -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' containereditor serve --allow-host 192.168.0.10
 ```
 
 With npm (a version that has `--allow-host`):
 
 ```bash
-containereditor serve --allow-host 192.168.0.10
+CONTAINEREDITOR_PASSWORD='change-this-password' containereditor serve --allow-host 192.168.0.10
 ```
 
-- Open the **From another computer** address it prints. It contains the access token.
-- Every request needs the token. Set `CONTAINEREDITOR_ACCESS_TOKEN` (16+ characters) to keep the same address after a restart.
+- Open the **From another computer** address it prints. The browser asks for the user name and password.
+- With a password set, every request needs it, from this machine too. After 10 wrong passwords an address has to wait a minute.
 - Building stays limited to the server itself; with Docker that means it is off remotely. `--allow-remote-build` (with `--allow-build`) allows it, which lets anyone with the address run commands.
 - With `-p 8080:4173`, replace the port in the printed address with 8080.
 - **Traffic is plain HTTP.** Use it only on a network you trust, or put an HTTPS reverse proxy in front.
@@ -236,7 +260,7 @@ containereditor serve --allow-host 192.168.0.10
 No restart is needed when the editor was started with `--allow-registry-admin`:
 
 ```bash
-podman run -d --init --name containereditor -p 4173:4173 \
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
   containereditor serve --allow-any-ip --allow-registry-admin
 ```
@@ -261,7 +285,7 @@ podman logs containereditor
 If the check says the certificate is not trusted, give the CA certificate (PEM) when starting; it cannot be added while running. On a host that already pulls from the registry it is often in `/etc/containers/certs.d/<host:port>/`. Copy it to `ca.pem`:
 
 ```bash
-podman run -d --init --name containereditor -p 4173:4173 \
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
   -v "$PWD/ca.pem:/run/ca.pem:ro,Z" -e NODE_EXTRA_CA_CERTS=/run/ca.pem \
   -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
   containereditor serve --allow-any-ip --allow-registry-admin
@@ -340,52 +364,32 @@ kubectl create secret docker-registry regcred --docker-server=registry.example.c
 
 ### 2. Choose how your computer reaches it
 
-| Your situation | Manifest | Address in the browser | Token |
+| Your situation | Manifest | Address in the browser | Sign-in |
 |---|---|---|---|
 | Your computer has `kubectl` | `port-forward.yaml` | `http://localhost:4173` | not needed |
 | Only a server has `kubectl` | `port-forward.yaml` + SSH | `http://localhost:4173` | not needed |
-| Browser only, no domain | `nodeport.yaml` | `http://NODE-IP:30417/?access=TOKEN` | required |
-| Browser only, with a domain | `ingress.yaml` | `https://editor.example.com/?access=TOKEN` | required |
+| Browser only, no domain | `nodeport.yaml` | `http://NODE-IP:30417/` | required |
+| Browser only, with a domain | `ingress.yaml` | `https://editor.example.com/` | required |
 
-### 3. The access token (nodeport and ingress)
+### 3. The sign-in (nodeport and ingress)
 
-Create it **before** applying the manifest:
+Create the user name and password **before** applying the manifest:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/create-token.sh
+curl -fsSLO https://raw.githubusercontent.com/beomzh/containereditor/main/deploy/kubernetes/create-login.sh
 ```
 
 ```bash
-sh create-token.sh
+sh create-login.sh
 ```
 
-The script creates the Secret and prints the token (`-n namespace`, `--show` to read it again, `--rotate` to replace it and restart). It needs a POSIX shell (Linux, macOS, WSL or Git Bash). Without the script:
+The script creates the Secret and prints the sign-in (`-n namespace`, `--show` to read it again, `--rotate` for a new password and a restart). The user is `admin` and the password random unless you give `LOGIN_USER` and `LOGIN_PASSWORD`. It needs a POSIX shell (Linux, macOS, WSL or Git Bash). Without the script:
 
 ```bash
-kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)
+kubectl create secret generic containereditor-login --from-literal=username=admin --from-literal=password='change-this-password'
 ```
 
-Read it, and put it in the address:
-
-```bash
-kubectl get secret containereditor-token -o jsonpath='{.data.token}' | base64 -d; echo
-```
-
-To use your own value (16+ characters of `A-Z a-z 0-9 . _ ~ -`), recreate the Secret and restart:
-
-```bash
-kubectl delete secret containereditor-token
-```
-
-```bash
-kubectl create secret generic containereditor-token --from-literal=token=MyOwnToken_at_least_16_chars
-```
-
-```bash
-kubectl rollout restart deployment/containereditor
-```
-
-`kubectl logs deployment/containereditor` also prints the address with the token, so limit who can read logs and Secrets. Open the address with `?access=` once; a cookie keeps you signed in.
+Limit who can read Secrets. The browser asks for the sign-in when you open the address.
 
 ### 4. Apply and connect
 
@@ -443,7 +447,8 @@ oc create route edge containereditor --service=containereditor --port=http --hos
 
 | What you see | Check |
 |---|---|
-| `401` | No or wrong token. Open the address with `?access=TOKEN`. |
+| `401` | Wrong or missing user name and password. |
+| `429` | Too many wrong passwords. Wait a minute. |
 | `403 forbidden host` | The name in the address is not the one in `--allow-host`. |
 | `ImagePullBackOff` | Image name, registry reachability from the nodes, and `imagePullSecrets` (`kubectl describe pod -l app.kubernetes.io/name=containereditor`) |
 | Connection timeout | Firewall, the node IP, and `kubectl get pod,svc` |

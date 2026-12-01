@@ -202,11 +202,13 @@ test('server: build is opt-in and protected by token, origin and workspace', asy
   assert.equal((await call(open, { path: '/api/info' })).data, '{"buildEnabled":true}');
 });
 
-test('remote access: allowed hosts only, token required, building stays local', async (t) => {
+const LOGIN = { user: 'admin', password: 'test-password' };
+const basic = (value = `${LOGIN.user}:${LOGIN.password}`) => ({ authorization: `Basic ${Buffer.from(value).toString('base64')}` });
+
+test('remote access: allowed hosts only, password required, building stays local', async (t) => {
   const dir = await temp(t);
-  const access = 'x'.repeat(32);
   const start = async (options) => {
-    const app = createApp({ workspace: dir, token: 'b'.repeat(48), allowBuild: true, detect: async () => daemon, allowHosts: ['192.168.0.10'], access, ...options });
+    const app = createApp({ workspace: dir, token: 'b'.repeat(48), allowBuild: true, detect: async () => daemon, allowHosts: ['192.168.0.10'], login: LOGIN, ...options });
     await new Promise((done) => app.listen(0, '127.0.0.1', done));
     t.after(() => app.close());
     return app.address().port;
@@ -214,75 +216,92 @@ test('remote access: allowed hosts only, token required, building stays local', 
   const port = await start({});
   const remote = { host: `192.168.0.10:${port}` };
 
-  assert.equal((await call(port, { headers: { host: 'evil.example' } })).status, 403);
-  for (const path of ['/', '/api/check-image?ref=alpine', '/api/tags?repository=node', '/?access=wrong']) {
-    assert.equal((await call(port, { path, headers: remote })).status, 401, path);
+  assert.equal((await call(port, { headers: { host: 'evil.example', ...basic() } })).status, 403);
+  for (const path of ['/', '/api/check-image?ref=alpine', '/api/tags?repository=node']) {
+    const refused = await call(port, { path, headers: remote });
+    assert.equal(refused.status, 401, path);
+    assert.match(refused.headers['www-authenticate'], /^Basic realm="Container Editor"/);
   }
-  // Local requests need the token too once remote access is on.
+  // Local requests need the password too once one is set.
   assert.equal((await call(port, {})).status, 401);
+  for (const wrong of ['admin:nope', 'root:test-password', 'admin:test-password2', 'admin:test-passwor', 'admin:test-password\0', 'admin']) {
+    assert.equal((await call(port, { headers: { ...remote, ...basic(wrong) } })).status, 401, wrong);
+  }
+  const signedIn = { ...remote, ...basic() };
+  assert.equal((await call(port, { headers: signedIn })).status, 200);
 
-  const login = await call(port, { path: `/k8s.html?lang=ko&access=${access}`, headers: remote });
-  assert.equal(login.status, 303);
-  assert.equal(login.headers.location, '/k8s.html?lang=ko');
-  const cookie = login.headers['set-cookie'][0];
-  assert.match(cookie, /HttpOnly; SameSite=Strict/);
-  const withCookie = { ...remote, cookie: cookie.split(';')[0] };
-  assert.equal((await call(port, { headers: withCookie })).status, 200);
-  assert.equal((await call(port, { headers: { ...remote, cookie: `${cookie.split('=')[0]}=nope` } })).status, 401);
-  // "//host" must not become an open redirect.
-  const redirect = await call(port, { path: `//evil.example/?access=${access}`, headers: remote });
-  assert.ok(!String(redirect.headers.location).startsWith('//'));
-
-  assert.equal((await call(port, { path: '/api/info', headers: withCookie })).data, '{"buildEnabled":false,"remoteBuildBlocked":true}');
+  assert.equal((await call(port, { path: '/api/info', headers: signedIn })).data, '{"buildEnabled":false,"remoteBuildBlocked":true}');
   const post = (target, headers) => call(target, { method: 'POST', path: '/api/plan', headers: { ...headers, 'content-type': 'application/json', 'x-build-token': 'b'.repeat(48) }, body: JSON.stringify({ content: 'FROM a', tag: 'a:1' }) });
-  assert.equal((await post(port, withCookie)).status, 403);
-  assert.equal((await post(port, { cookie: withCookie.cookie })).status, 200); // from this machine
+  assert.equal((await post(port, signedIn)).status, 403);
+  assert.equal((await post(port, basic())).status, 200); // from this machine
 
   const open = await start({ allowRemoteBuild: true });
-  const openCookie = { host: `192.168.0.10:${open}`, cookie: `ce_access_${open}=${access}` };
-  assert.equal((await post(open, openCookie)).status, 200);
+  assert.equal((await post(open, { host: `192.168.0.10:${open}`, ...basic() })).status, 200);
 });
 
-test('any-IP mode accepts IPv4 literals only and still needs the token', async (t) => {
+test('repeated wrong passwords from one address have to wait', async () => {
+  const { createGate, MAX_FAILURES, FAILURE_WINDOW_MS } = await import('../server/access.js');
+  let time = 0;
+  const gate = createGate({ login: LOGIN, now: () => time });
+  const ask = (headers, from = '10.0.0.9') => {
+    let status = 200;
+    gate.admit({ headers, socket: { remoteAddress: from } }, { writeHead: (code) => { status = code; }, end: () => {} });
+    return status;
+  };
+  // Asking without a password is how a browser starts, and does not count.
+  for (let i = 0; i < 50; i++) assert.equal(ask({}), 401);
+  assert.equal(ask(basic()), 200);
+  for (let i = 0; i < MAX_FAILURES; i++) assert.equal(ask(basic('admin:guess')), 401);
+  assert.equal(ask(basic()), 429);
+  assert.equal(ask(basic(), '10.0.0.10'), 200);
+  time = FAILURE_WINDOW_MS;
+  assert.equal(ask(basic()), 200);
+});
+
+test('any-IP mode accepts IPv4 literals only and still needs the password', async (t) => {
   const dir = await temp(t);
-  const access = 'y'.repeat(32);
-  const app = createApp({ workspace: dir, allowAnyIp: true, access, allowBuild: true, token: 'c'.repeat(48) });
+  const app = createApp({ workspace: dir, allowAnyIp: true, login: LOGIN, allowBuild: true, token: 'c'.repeat(48) });
   await new Promise((done) => app.listen(0, '127.0.0.1', done));
   t.after(() => app.close());
   const port = app.address().port;
   for (const host of ['192.168.0.10', '10.9.8.7', 'localhost']) {
     assert.equal((await call(port, { headers: { host: `${host}:${port}` } })).status, 401, host);
-    assert.equal((await call(port, { headers: { host: `${host}:${port}`, cookie: `ce_access_${port}=${access}` } })).status, 200, host);
+    assert.equal((await call(port, { headers: { host: `${host}:${port}`, ...basic() } })).status, 200, host);
   }
   // Domain names (the DNS rebinding path) and look-alikes stay refused.
   for (const host of ['evil.example', '192.168.0.10.evil.example', '999.1.1.1', '[fe80::1]', '0x7f.1']) {
-    assert.equal((await call(port, { headers: { host, cookie: `ce_access_${port}=${access}` } })).status, 403, host);
+    assert.equal((await call(port, { headers: { host, ...basic() } })).status, 403, host);
   }
-  const info = await call(port, { path: '/api/info', headers: { host: `192.168.0.10:${port}`, cookie: `ce_access_${port}=${access}` } });
+  const info = await call(port, { path: '/api/info', headers: { host: `192.168.0.10:${port}`, ...basic() } });
   assert.match(info.data, /"remoteBuildBlocked":true/);
 
   const { localAddresses } = await import('../server/access.js');
   assert.deepEqual(localAddresses({ lo: [{ family: 'IPv4', address: '127.0.0.1', internal: true }], eth0: [{ family: 'IPv4', address: '10.0.0.5', internal: false }, { family: 'IPv6', address: 'fe80::1', internal: false }, { family: 'IPv4', address: '169.254.1.1', internal: false }] }), ['10.0.0.5']);
-  const inContainer = await serve({ port: 0, container: true, allowAnyIp: true });
-  assert.match(inContainer.remoteUrls[0], /^http:\/\/SERVER-IP:\d+\/\?access=[0-9a-f]{48}$/);
+  const inContainer = await serve({ port: 0, container: true, allowAnyIp: true, login: LOGIN });
+  assert.match(inContainer.remoteUrls[0], /^http:\/\/SERVER-IP:\d+\/$/);
   inContainer.server.close();
 });
 
 test('remote access options are validated and the default stays local', async () => {
-  const { normalizeHosts, accessToken } = await import('../server/access.js');
+  const { normalizeHosts, secretToken, loginFrom } = await import('../server/access.js');
   assert.deepEqual(normalizeHosts(['Srv.Corp.local,10.0.0.5', '10.0.0.5']), ['srv.corp.local', '10.0.0.5']);
   for (const bad of ['*', '0.0.0.0', 'host:80', 'http://x', 'a b']) assert.throws(() => normalizeHosts([bad]), (e) => e.key === 'remote.badHost', bad);
-  assert.throws(() => accessToken('short'), (e) => e.key === 'remote.badToken');
-  assert.match(accessToken(), /^[0-9a-f]{48}$/);
+  assert.throws(() => secretToken('short', 'X'), (e) => e.key === 'remote.badToken');
+  assert.match(secretToken(), /^[0-9a-f]{48}$/);
+  assert.equal(loginFrom({}), null);
+  assert.equal(loginFrom({ CONTAINEREDITOR_USER: 'a', CONTAINEREDITOR_PASSWORD: '' }), null);
+  assert.deepEqual(loginFrom({ CONTAINEREDITOR_PASSWORD: 'test-password' }), LOGIN);
+  assert.throws(() => loginFrom({ CONTAINEREDITOR_PASSWORD: 'short' }), (e) => e.key === 'remote.shortPassword');
+  assert.throws(() => loginFrom({ CONTAINEREDITOR_USER: 'a:b', CONTAINEREDITOR_PASSWORD: 'test-password' }), (e) => e.key === 'remote.badUser');
+  assert.throws(() => serve({ port: 0, container: false, allowAnyIp: true }), (e) => e.key === 'remote.needPassword');
 
   const local = await serve({ port: 0, container: false });
   assert.deepEqual([local.server.address().address, local.remoteUrls], ['127.0.0.1', []]);
-  assert.doesNotMatch(local.url, /access=/);
   local.server.close();
-  const shared = await serve({ port: 0, container: false, allowHosts: ['10.0.0.5'], allowBuild: true });
+  const shared = await serve({ port: 0, container: false, allowHosts: ['10.0.0.5'], allowBuild: true, login: LOGIN });
   assert.equal(shared.server.address().address, '0.0.0.0');
-  assert.match(shared.remoteUrls[0], /^http:\/\/10\.0\.0\.5:\d+\/\?access=[0-9a-f]{48}$/); // no build token
-  assert.match(shared.url, /access=[0-9a-f]{48}#token=/);
+  assert.match(shared.remoteUrls[0], /^http:\/\/10\.0\.0\.5:\d+\/$/); // no build token, no password
+  assert.match(shared.url, /#token=/);
   shared.server.close();
 });
 

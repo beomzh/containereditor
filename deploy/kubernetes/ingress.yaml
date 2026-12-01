@@ -1,4 +1,4 @@
-# Other computers connect to https://editor.example.com/?access=<token>.
+# Other computers connect to https://editor.example.com/ and sign in.
 # Change the host name in all three places; it must match what people type.
 apiVersion: apps/v1
 kind: Deployment
@@ -26,13 +26,17 @@ spec:
           image: registry.example.com/containereditor:v0.7.0 # change to your registry
           args: ["serve", "--allow-host", "editor.example.com"]
           env:
-            # Created separately, never written in this file:
-            # kubectl create secret generic containereditor-token --from-literal=token=$(openssl rand -hex 24)
-            - name: CONTAINEREDITOR_ACCESS_TOKEN
+            # The sign-in is created separately, never written in this file: sh create-login.sh
+            - name: CONTAINEREDITOR_USER
               valueFrom:
                 secretKeyRef:
-                  name: containereditor-token
-                  key: token
+                  name: containereditor-login
+                  key: username
+            - name: CONTAINEREDITOR_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: containereditor-login
+                  key: password
           ports:
             - name: http
               containerPort: 4173
