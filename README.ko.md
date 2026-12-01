@@ -226,7 +226,7 @@ cd deploy/compose && podman-compose -f podman-compose.yaml exec containereditor 
 Node.js 22 이상이 필요합니다.
 
 ```bash
-npm install -g github:beomzh/containereditor#v0.8.0
+npm install -g github:beomzh/containereditor#v0.9.0
 ```
 
 ```bash
@@ -363,7 +363,7 @@ kubectl create secret generic containereditor-registry --from-file=auth.json
 ### 1. 이미지를 레지스트리에 올리기
 
 ```bash
-podman build -t registry.example.com/containereditor:v0.8.0 https://github.com/beomzh/containereditor.git#v0.8.0
+podman build -t registry.example.com/containereditor:v0.9.0 https://github.com/beomzh/containereditor.git#v0.9.0
 ```
 
 ```bash
@@ -371,7 +371,7 @@ podman login registry.example.com
 ```
 
 ```bash
-podman push registry.example.com/containereditor:v0.8.0
+podman push registry.example.com/containereditor:v0.9.0
 ```
 
 사설 레지스트리라면 pull Secret 을 만들고 매니페스트의 `imagePullSecrets` 주석을 풉니다:

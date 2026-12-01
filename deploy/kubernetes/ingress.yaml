@@ -23,7 +23,7 @@ spec:
         runAsUser: 1000 # OpenShift: remove this line (it assigns its own user)
       containers:
         - name: containereditor
-          image: registry.example.com/containereditor:v0.8.0 # change to your registry
+          image: registry.example.com/containereditor:v0.9.0 # change to your registry
           args: ["serve", "--allow-host", "editor.example.com"]
           env:
             # The sign-in is created separately, never written in this file: sh create-login.sh

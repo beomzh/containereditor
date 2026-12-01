@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-01
+
+Compared with 0.8.0: server files, resizable panels, a new look and Compose fixes. Impact: **check your Compose setup**: it now opens to other computers by default
+
 ### Security
 - **The Compose files now open the editor to other computers by default** (`0.0.0.0`, `--allow-any-ip`). A password is still required; set `EDITOR_BIND=127.0.0.1` and `EDITOR_SERVE_ARGS=" "` for this machine only.
 
@@ -181,7 +185,8 @@ First version: a local web editor for Dockerfile / Containerfile (Korean UI). Im
 - **FROM check**: image and tag lookup in the registry.
 - **Result preview**: stage flow, final process, environment, files and layers without running a build.
 
-[Unreleased]: https://github.com/beomzh/containereditor/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/beomzh/containereditor/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/beomzh/containereditor/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/beomzh/containereditor/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/beomzh/containereditor/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/beomzh/containereditor/compare/v0.5.0...v0.6.0

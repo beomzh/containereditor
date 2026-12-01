@@ -24,7 +24,7 @@ spec:
         runAsUser: 1000 # OpenShift: remove this line (it assigns its own user)
       containers:
         - name: containereditor
-          image: registry.example.com/containereditor:v0.8.0 # change to your registry
+          image: registry.example.com/containereditor:v0.9.0 # change to your registry
           ports:
             - name: http
               containerPort: 4173
