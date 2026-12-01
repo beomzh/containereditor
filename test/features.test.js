@@ -224,7 +224,7 @@ test('remote access: allowed hosts only, password required, building stays local
   }
   // Local requests need the password too once one is set.
   assert.equal((await call(port, {})).status, 401);
-  for (const wrong of ['admin:nope', 'root:test-password', 'admin:test-password2', 'admin']) {
+  for (const wrong of ['admin:nope', 'root:test-password', 'admin:test-password2', 'admin:test-passwor', 'admin:test-password\0', 'admin']) {
     assert.equal((await call(port, { headers: { ...remote, ...basic(wrong) } })).status, 401, wrong);
   }
   const signedIn = { ...remote, ...basic() };

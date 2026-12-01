@@ -2,7 +2,7 @@
 // guard the editor. Without allowed hosts or any-IP mode nothing changes: loopback only.
 // Any-IP mode accepts IPv4 literals only: DNS rebinding needs a domain name, so it stays blocked.
 
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { isIPv4 } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { LocalizedError } from '../public/core/i18n.js';
@@ -52,14 +52,23 @@ export function loginFrom(env) {
   return { user, password };
 }
 
-// Hashing first gives equal lengths, so the comparison tells nothing about the password.
-const digest = (value) => createHash('sha256').update(value).digest();
+/**
+ * Compares what was sent with the expected bytes in a time that does not depend on how much of it
+ * is right: the input is copied into a buffer of the expected length first, and the length is
+ * checked afterwards. Nothing is stored, so no password hash is involved.
+ */
+function sameBytes(given, expected) {
+  const sized = Buffer.alloc(expected.length);
+  given.copy(sized);
+  const equal = timingSafeEqual(sized, expected);
+  return equal && given.length === expected.length;
+}
 
 export function createGate({ allowHosts = [], anyIp = false, login = null, now = Date.now } = {}) {
   const remote = anyIp || allowHosts.length > 0;
   if (remote && !login) throw new Error('remote access needs a user name and password');
   const hosts = new Set([...LOCAL_HOSTS, ...allowHosts]);
-  const expected = login ? digest(`${login.user}:${login.password}`) : null;
+  const expected = login ? Buffer.from(`${login.user}:${login.password}`, 'utf8') : null;
   const failures = new Map(); // client address -> { count, since }
 
   const answer = (res, status, headers, text) => {
@@ -88,7 +97,7 @@ export function createGate({ allowHosts = [], anyIp = false, login = null, now =
       const given = /^Basic ([A-Za-z0-9+/]+={0,2})$/i.exec(req.headers.authorization ?? '')?.[1];
       // A browser first asks without a password; that is not a failed attempt.
       if (!given) return answer(res, 401, challenge, 'Sign in with the user name and password of this editor.');
-      if (timingSafeEqual(digest(Buffer.from(given, 'base64').toString('utf8')), expected)) {
+      if (sameBytes(Buffer.from(given, 'base64'), expected)) {
         failures.delete(from);
         return true;
       }
