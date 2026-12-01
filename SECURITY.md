@@ -15,7 +15,7 @@ Only the latest minor release receives security fixes until 1.0.
 | Area | Behaviour |
 |---|---|
 | Network exposure | The web server listens on `127.0.0.1` and rejects other `Host` names. In the container image (`CONTAINEREDITOR_CONTAINER=1`) it listens on all container interfaces; publish it as `-p 127.0.0.1:4173:4173`. |
-| Remote access | Off by default. `--allow-host` or `--allow-any-ip` listens on all IPv4 interfaces, accepts only localhost, the listed `Host` names and (with `--allow-any-ip`) IPv4 literals, never other domain names, and refuses to start without a password. Every request needs HTTP Basic authentication (`CONTAINEREDITOR_USER`, `CONTAINEREDITOR_PASSWORD`, 8+ characters); after 10 failures an address waits a minute. Builds stay limited to local requests unless `--allow-remote-build`. |
+| Remote access | Off by default for the command line and `docker run`; **on by default in the Compose files**. `--allow-host` or `--allow-any-ip` listens on all IPv4 interfaces, accepts only localhost, the listed `Host` names and (with `--allow-any-ip`) IPv4 literals, never other domain names, and refuses to start without a password. Every request needs HTTP Basic authentication (`CONTAINEREDITOR_USER`, `CONTAINEREDITOR_PASSWORD`, 8+ characters); after 10 failures an address waits a minute. Builds stay limited to local requests unless `--allow-remote-build`. |
 | Builds from the browser | Off unless started with `--allow-build`. Require a random token (passed in the URL fragment, sent as a custom header), reject other origins, accept JSON only. |
 | Paths | Browser builds keep the context and the destination inside `--workspace`, following symlinks. Existing files and non-empty folders are never overwritten. |
 | Commands | Docker/Podman are started without a shell. Your Dockerfile is written to a temporary file that is removed after the build. |
@@ -24,6 +24,7 @@ Only the latest minor release receives security fixes until 1.0.
 | Registry admin | Off unless started with `--allow-registry-admin`. Needs its own token (printed at start, never in a URL), rejects other origins, accepts JSON only. A registry is stored only after the server reached it and any login worked. Passwords are never logged or returned. `CONTAINEREDITOR_REGISTRY_FILE` stores them base64 encoded (not encrypted) with mode 600. The admin token holder can make the server contact any host. |
 | Dependencies | One runtime package, `yaml` (ISC, no dependencies of its own), pinned with a lock file. |
 | Logs | Written to stderr, and to `CONTAINEREDITOR_LOG_FILE` when set (mode 600, rotated by size). They contain image names and client addresses, never passwords or tokens. The start messages on the console, which include tokens, are not written to the file. |
+| Server files | Off unless `--allow-files`. Anyone who can sign in can then read and write Dockerfile, YAML and JSON files directly in the workspace folder (which may hold Secrets). Symbolic links are not followed, other names are refused, writes need a custom header and the same origin. |
 | Kubernetes YAML | Files are edited only; no cluster is contacted. Documents containing a Secret are not autosaved in the browser. |
 
 ## What it does not protect against

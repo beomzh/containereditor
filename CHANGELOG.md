@@ -4,6 +4,20 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Security
+- **The Compose files now open the editor to other computers by default** (`0.0.0.0`, `--allow-any-ip`). A password is still required; set `EDITOR_BIND=127.0.0.1` and `EDITOR_SERVE_ARGS=" "` for this machine only.
+
+### Added
+- **Server files** (`serve --allow-files`): open, save and download Dockerfile and YAML/JSON files of the workspace folder; the image has a `/work` folder and the Compose files mount `work/`.
+- **Resizable side panels** that can be folded; sizes are remembered.
+
+### Changed
+- A logo and a new look for the web editor, in light and dark.
+
+### Fixed
+- Compose: several options in `EDITOR_SERVE_ARGS` no longer reach the editor as one unknown option (`CONTAINEREDITOR_SERVE_ARGS`).
+- `podman-compose` no longer fails with `aardvark-dns ... Address already in use` on hosts that run a DNS server: the Podman file uses the default network.
+
 ## [0.8.0] - 2026-12-01
 
 Compared with 0.7.0: password sign-in instead of the access token, registries added while running, a log file, five more Kubernetes kinds, Compose files and clearer image checks. Impact: **action needed for remote access** (set `CONTAINEREDITOR_PASSWORD`)

@@ -1,5 +1,5 @@
 # Container Editor with Podman Compose (podman-compose or "podman compose"). Run from the repository root:
-#   cp deploy/compose/env.example deploy/compose/.env     # then edit .env (optional)
+#   cp deploy/compose/env.example deploy/compose/.env     # then set CONTAINEREDITOR_PASSWORD in .env
 #   podman compose -f deploy/compose/podman-compose.yaml up -d --build
 #   podman compose -f deploy/compose/podman-compose.yaml logs     # address and admin token
 services:
@@ -10,20 +10,23 @@ services:
     init: true
     restart: unless-stopped
     ports:
-      # Only this machine unless EDITOR_BIND says otherwise.
-      - "${EDITOR_BIND:-127.0.0.1}:${EDITOR_PORT:-4173}:4173"
-    command: serve ${EDITOR_SERVE_ARGS:-}
+      # Open to other computers by default. EDITOR_BIND=127.0.0.1 keeps it on this machine.
+      - "${EDITOR_BIND:-0.0.0.0}:${EDITOR_PORT:-4173}:4173"
+    command: serve
     # Console output (podman-compose logs) is limited too.
     logging:
       driver: k8s-file
       options:
         max-size: "10mb"
     environment:
+      # Options of "serve" from EDITOR_SERVE_ARGS. Passed as a variable: some podman-compose
+      # versions hand "serve ${...}" to the editor as one word.
+      CONTAINEREDITOR_SERVE_ARGS: ${EDITOR_SERVE_ARGS:---allow-any-ip}
       CONTAINEREDITOR_LANG: ${CONTAINEREDITOR_LANG:-}
       CONTAINEREDITOR_REGISTRIES: ${CONTAINEREDITOR_REGISTRIES:-}
       CONTAINEREDITOR_AUTH_FILE: ${CONTAINEREDITOR_AUTH_FILE:-}
       CONTAINEREDITOR_REGISTRY_FILE: /data/registries.json
-      # Sign-in. Required with --allow-any-ip or --allow-host.
+      # Sign-in. A password is required: the editor does not start without one while it is open.
       CONTAINEREDITOR_USER: ${CONTAINEREDITOR_USER:-}
       CONTAINEREDITOR_PASSWORD: ${CONTAINEREDITOR_PASSWORD:-}
       CONTAINEREDITOR_ADMIN_TOKEN: ${CONTAINEREDITOR_ADMIN_TOKEN:-}
@@ -36,6 +39,16 @@ services:
       - registry-data:/data
       # auth.json and ca.pem, if you use them. ":Z" lets SELinux hosts read the folder.
       - ./config:/config:ro,Z
+      # Your Dockerfile and YAML files. Open and save them with --allow-files; the editor runs as
+      # user 1000, so give it the folder: sudo chown -R 1000:1000 work
+      - ${EDITOR_WORK_DIR:-./work}:/work:Z
 
 volumes:
   registry-data:
+
+# Podman's own default network. A network made for the project would start aardvark-dns on port 53,
+# which fails on a host that already runs a DNS server ("Address already in use").
+networks:
+  default:
+    external: true
+    name: podman

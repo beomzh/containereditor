@@ -1,4 +1,4 @@
-# Container Editor
+# <img src="public/logo.svg" alt="" width="40" align="top"> Container Editor
 
 [English](README.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | 日本語
 
@@ -118,6 +118,8 @@ Podman ではこのコンテナー内でイメージをビルドできません�
 
 ## Compose で動かす
 
+compose ファイルは**既定で他のコンピューターに公開します** (ポート 4173、平文の HTTP)。起動前に `.env` で `CONTAINEREDITOR_PASSWORD` を指定してください。指定がないと起動しません。このマシンだけで使う場合は `EDITOR_BIND=127.0.0.1` と `EDITOR_SERVE_ARGS=" "` を指定します。
+
 Docker 用と Podman 用の compose ファイルは `deploy/compose/` にあります。リポジトリを取得して実行します:
 
 ```bash
@@ -140,6 +142,8 @@ Podman (`podman-compose` / `podman compose`):
 podman compose -f podman-compose.yaml up -d --build
 ```
 
+`aardvark-dns ... Address already in use` はホストが独自の DNS サーバーを動かしていることを示します。Podman 用ファイルは既定のネットワークを使って回避します。古いファイルでこのエラーが出た場合は `down` してから更新し、起動し直してください。
+
 http://localhost:4173 を開きます。アドレスとトークンはログにあります (Podman は `podman` と Podman 用ファイル):
 
 ```bash
@@ -154,6 +158,23 @@ podman unshare chown 1000 config/auth.json  # rootless Podman
 ```
 
 停止は `up -d --build` の代わりに `down` です。Web で追加したレジストリは `down -v` するまで `registry-data` ボリュームに残ります。
+
+## サーバー上のファイル
+
+`--allow-files` で起動すると、**サーバーファイル**ボタンでサーバーの 1 つのフォルダー (`--workspace`、コンテナーでは `/work`) の Dockerfile と YAML/JSON を開き、保存し、ダウンロードできます。そこにフォルダーをマウントしてください。エディターはユーザー 1000 で動くため、先に権限を与えます:
+
+```bash
+mkdir -p work && sudo chown -R 1000:1000 work
+```
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
+  -v "$PWD/work:/work:Z" containereditor serve --allow-any-ip --allow-files
+```
+
+compose は `deploy/compose/work` (または `EDITOR_WORK_DIR`) をマウントします。`EDITOR_SERVE_ARGS` に `--allow-files` を追加してください。フォルダー直下のファイルのみ表示し、シンボリックリンクは追わず、置き換える前に確認します。上部の**開く**と**保存**は引き続き手元のコンピューターを使います。
+
+**パネル:** エディター両側のバーをドラッグして左右のパネル幅を変え、`‹` `›` で折りたたみ、バーのダブルクリックで元に戻します。
 
 ## 環境変数
 

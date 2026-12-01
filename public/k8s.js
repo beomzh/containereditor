@@ -1,5 +1,7 @@
 import { attachRegistryAdmin } from './registry-admin.js';
 import { attachHelp } from './help.js';
+import { attachServerFiles } from './files.js';
+import { attachPanels } from './panels.js';
 import { createK8s, KINDS, LABEL_NAMES } from './core/k8s.js';
 import { ANNOTATIONS, annotationKeysFor, labelFits, isKindSpecificLabel } from './core/annotations.js';
 import { completeK8s } from './core/complete-k8s.js';
@@ -1169,6 +1171,12 @@ $('undo').addEventListener('click', undo);
 $('redo').addEventListener('click', redo);
 $('check').addEventListener('click', checkImages);
 attachHelp($('help'), () => lang, t);
+const relabelPanels = attachPanels(document.querySelector('main'), t);
+attachServerFiles($('serverfiles'), t, {
+  current: () => ({ name: $('filename').value || 'k8s.yaml', content: fullText }),
+  load: (name, content) => openFile(new File([content], name)),
+  fits: (name) => /\.(ya?ml|json)$/i.test(name),
+});
 attachRegistryAdmin($('registries'), t, () => {
   const checked = state.imageResults.size > 0;
   state.imageResults.clear();

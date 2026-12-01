@@ -1,4 +1,4 @@
-# Container Editor
+# <img src="public/logo.svg" alt="" width="40" align="top"> Container Editor
 
 [![CI](https://github.com/beomzh/containereditor/actions/workflows/ci.yml/badge.svg)](https://github.com/beomzh/containereditor/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -121,6 +121,8 @@ Building images is not available inside this container with Podman. To build, in
 
 ## Run with Compose
 
+The Compose files **open the editor to other computers** (port 4173, plain HTTP). Set `CONTAINEREDITOR_PASSWORD` in `.env` before starting: without it the editor does not start. For this machine only, set `EDITOR_BIND=127.0.0.1` and `EDITOR_SERVE_ARGS=" "`.
+
 Compose files for Docker and Podman are in `deploy/compose/`. Run these from your own copy of the repository:
 
 ```bash
@@ -143,6 +145,8 @@ Podman (`podman-compose` / `podman compose`):
 podman compose -f podman-compose.yaml up -d --build
 ```
 
+`podman-compose` failing with `aardvark-dns ... Address already in use` means the host runs its own DNS server. The Podman file uses the default network to avoid it; if you saw the error with an older copy, run `down`, update, and start again.
+
 Open http://localhost:4173. Addresses and tokens are in the logs (use `podman` and the Podman file there):
 
 ```bash
@@ -157,6 +161,23 @@ podman unshare chown 1000 config/auth.json  # rootless Podman
 ```
 
 Stop with `down` in place of `up -d --build`. Registries added in the web editor stay in the `registry-data` volume until `down -v`.
+
+## Files on the server
+
+Start with `--allow-files` and the **Server files** button opens, saves and downloads Dockerfile and YAML/JSON files of one folder on the server (`--workspace`; `/work` in the container). Mount your folder there. The editor runs as user 1000, so give it the folder first:
+
+```bash
+mkdir -p work && sudo chown -R 1000:1000 work
+```
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
+  -v "$PWD/work:/work:Z" containereditor serve --allow-any-ip --allow-files
+```
+
+Compose mounts `deploy/compose/work` (or `EDITOR_WORK_DIR`); add `--allow-files` to `EDITOR_SERVE_ARGS`. Only files directly in the folder are listed, symbolic links are not followed, and replacing a file asks first. The **Open** and **Save** buttons in the header still use your own computer.
+
+**Panels:** drag the bars beside the editor to resize the side panels, press `‹` `›` to fold them, and double-click a bar to reset.
 
 ## Environment variables
 

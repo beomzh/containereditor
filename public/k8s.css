@@ -1,9 +1,4 @@
 /* Extra rules for the Kubernetes page; the shared look comes from style.css. */
-#pages { display: flex; gap: 2px; margin-right: 6px; }
-#pages a { padding: 3px 10px; border-radius: 6px; border: 1px solid transparent; color: var(--accent); text-decoration: none; }
-#pages a:hover { border-color: var(--accent); }
-#pages a[aria-current="page"] { border-color: var(--accent); background: var(--bg); color: var(--text); font-weight: 600; }
-
 textarea, select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; }
 select { min-width: 0; max-width: 100%; }
 

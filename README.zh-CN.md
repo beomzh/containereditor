@@ -1,4 +1,4 @@
-# Container Editor
+# <img src="public/logo.svg" alt="" width="40" align="top"> Container Editor
 
 [English](README.md) | [한국어](README.ko.md) | 简体中文 | [日本語](README.ja.md)
 
@@ -118,6 +118,8 @@ podman logs containereditor
 
 ## 使用 Compose 运行
 
+compose 文件**默认向其他电脑开放**（端口 4173，明文 HTTP）。启动前请在 `.env` 中设置 `CONTAINEREDITOR_PASSWORD`，否则编辑器不会启动。仅本机使用时设置 `EDITOR_BIND=127.0.0.1` 和 `EDITOR_SERVE_ARGS=" "`。
+
 Docker 和 Podman 的 compose 文件在 `deploy/compose/`。请克隆仓库后运行：
 
 ```bash
@@ -140,6 +142,8 @@ Podman (`podman-compose` / `podman compose`):
 podman compose -f podman-compose.yaml up -d --build
 ```
 
+出现 `aardvark-dns ... Address already in use` 表示主机自己在运行 DNS 服务器。Podman 文件使用默认网络以避免该问题；若旧版本出现过该错误，请先 `down`，更新后重新启动。
+
 打开 http://localhost:4173。访问地址和令牌在日志中（Podman 请用 `podman` 和对应文件）：
 
 ```bash
@@ -154,6 +158,23 @@ podman unshare chown 1000 config/auth.json  # rootless Podman
 ```
 
 停止时把 `up -d --build` 换成 `down`。网页中添加的仓库保存在 `registry-data` 卷中，直到执行 `down -v`。
+
+## 服务器上的文件
+
+使用 `--allow-files` 启动后，**服务器文件**按钮可以打开、保存和下载服务器某个目录（`--workspace`，容器中为 `/work`）里的 Dockerfile 和 YAML/JSON 文件。请把目录挂载到该位置。编辑器以用户 1000 运行，请先授权：
+
+```bash
+mkdir -p work && sudo chown -R 1000:1000 work
+```
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
+  -v "$PWD/work:/work:Z" containereditor serve --allow-any-ip --allow-files
+```
+
+compose 挂载 `deploy/compose/work`（或 `EDITOR_WORK_DIR`），请在 `EDITOR_SERVE_ARGS` 中加入 `--allow-files`。只列出目录下的文件，不跟随符号链接，覆盖前会询问。顶部的**打开**和**保存**仍使用你自己的电脑。
+
+**面板：** 拖动编辑器两侧的分隔条调整左右面板宽度，点 `‹` `›` 折叠，双击分隔条还原。
 
 ## 环境变量
 

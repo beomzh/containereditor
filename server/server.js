@@ -10,6 +10,7 @@ import { getServers } from 'node:dns';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createChecker, allowedRegistry } from './registry.js';
+import { listFiles, readEditorFile, saveEditorFile } from './files.js';
 import { createStore, registryName, basicCredential } from './registry-store.js';
 import { loadAuth } from './auth.js';
 import { detectEngine, planBuild, runBuild, commandLines } from './builder.js';
@@ -72,6 +73,7 @@ export function createApp({
   allowAnyIp = false,
   login = null,
   allowRemoteBuild = false,
+  allowFiles = false,
   allowRegistryAdmin = false,
   adminToken = randomBytes(24).toString('hex'),
   lookup = dnsLookup,
@@ -105,6 +107,30 @@ export function createApp({
       ...auth.hosts,
     ])].map((host) => ({ host, login: auth.hosts.includes(host) })),
   });
+
+  // Files of the workspace folder, only with --allow-files.
+  async function handleFiles(req, res, url) {
+    if (!allowFiles) {
+      if (req.method === 'GET' && url.pathname === '/api/files') return json(res, 200, { enabled: false, files: [] });
+      return fail(res, 403, new LocalizedError('files.disabled'));
+    }
+    try {
+      if (req.method === 'GET' && url.pathname === '/api/files') return json(res, 200, { enabled: true, folder: root, files: await listFiles(root) });
+      if (req.method === 'GET' && url.pathname === '/api/files/content') {
+        return json(res, 200, { content: await readEditorFile(root, url.searchParams.get('name') ?? '') });
+      }
+      if (req.method !== 'POST' || url.pathname !== '/api/files/save') return json(res, 405, { message: 'method not allowed' });
+      // A custom header forces a CORS preflight, which is never answered: other sites cannot write.
+      if (req.headers['x-editor-request'] !== '1' || !sameOrigin(req)) return json(res, 403, { message: 'cross-origin' });
+      if (!String(req.headers['content-type']).startsWith('application/json')) return json(res, 415, { message: 'JSON only' });
+      const body = await readJson(req);
+      await saveEditorFile(root, body.name, body.content, { overwrite: body.overwrite === true });
+      return json(res, 200, { saved: body.name });
+    } catch (e) {
+      if (!e.key) throw e;
+      return fail(res, e.key === 'files.exists' ? 409 : 400, e);
+    }
+  }
 
   // Resolves the name the same way a request would, then asks whether a registry answers there.
   async function checkName(host) {
@@ -226,6 +252,7 @@ export function createApp({
       if (req.method === 'POST' && ['/api/registries', '/api/registries/add', '/api/registries/remove', '/api/registries/lookup'].includes(url.pathname)) {
         return await handleRegistries(req, res, url.pathname);
       }
+      if (['/api/files', '/api/files/content', '/api/files/save'].includes(url.pathname)) return await handleFiles(req, res, url);
       if (req.method !== 'GET') return json(res, 405, { message: 'method not allowed' });
 
       if (url.pathname === '/api/info') {
@@ -285,6 +312,7 @@ export function serve({ port = 4173, container = process.env.CONTAINEREDITOR_CON
   const adminToken = options.allowRegistryAdmin ? secretToken(options.adminToken, 'CONTAINEREDITOR_ADMIN_TOKEN') : null;
   const extra = process.env.CONTAINEREDITOR_REGISTRIES;
   if (extra) log('info', `extra registries from CONTAINEREDITOR_REGISTRIES: ${extra}`);
+  if (options.allowFiles) log('warn', `server files are on: Dockerfile and YAML files in ${resolve(options.workspace ?? process.cwd())} can be read and written`);
   if (options.allowRegistryAdmin) log('warn', 'registry admin is on: the admin token can add registries and logins while running');
   const server = createApp({ ...options, allowHosts, login, token, ...(adminToken ? { adminToken } : {}) });
   return new Promise((done, failed) => {

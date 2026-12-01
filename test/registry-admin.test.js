@@ -127,6 +127,19 @@ test('connection status: addresses, DNS servers, answer and stored login', async
   assert.deepEqual((await post('/api/registries/lookup', { host: HOST })).body.registry, { ok: true, login: 'verified' });
 });
 
+test('options from CONTAINEREDITOR_SERVE_ARGS are read one by one', async () => {
+  const lines = [];
+  const io = { out: () => {}, err: (s) => lines.push(s) };
+  // Two options in one variable are two options: the password check of --allow-any-ip is reached.
+  assert.equal(await main(['serve'], { ...io, env: { CONTAINEREDITOR_SERVE_ARGS: ' --allow-any-ip   --allow-registry-admin ' } }), 2);
+  assert.match(lines.join('\n'), /CONTAINEREDITOR_PASSWORD/);
+  lines.length = 0;
+  assert.equal(await main(['serve'], { ...io, env: { CONTAINEREDITOR_SERVE_ARGS: '--no-such-option' } }), 2);
+  assert.match(lines.join('\n'), /no-such-option/);
+  // Other commands ignore it.
+  assert.equal(await main(['help'], { ...io, env: { CONTAINEREDITOR_SERVE_ARGS: '--no-such-option' } }), 0);
+});
+
 test('serve refuses stray arguments instead of ignoring them', async () => {
   const lines = [];
   const code = await main(['serve', 'set', 'ENV', 'CONTAINEREDITOR_REGISTRIES=a:5000'], { out: () => {}, err: (s) => lines.push(s) });

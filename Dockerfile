@@ -14,6 +14,8 @@ COPY server ./server
 COPY public ./public
 # Writable place for a volume that keeps registries added while running (CONTAINEREDITOR_REGISTRY_FILE).
 RUN mkdir /data && chown node:node /data
+# /work is the folder to mount your files on (see "serve --allow-files").
+RUN mkdir /work && chown node:node /work
 # CONTAINEREDITOR_CONTAINER makes the server listen inside the container; publish it on 127.0.0.1 only.
 # HOME must be writable for any --user, because the Docker client keeps state there.
 ENV CONTAINEREDITOR_CONTAINER=1 HOME=/tmp
