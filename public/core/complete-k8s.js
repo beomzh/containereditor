@@ -10,6 +10,7 @@ const API_VERSIONS = {
   Role: 'rbac.authorization.k8s.io/v1', ClusterRole: 'rbac.authorization.k8s.io/v1', RoleBinding: 'rbac.authorization.k8s.io/v1', ClusterRoleBinding: 'rbac.authorization.k8s.io/v1', DaemonSet: 'apps/v1',
   Deployment: 'apps/v1', StatefulSet: 'apps/v1', Job: 'batch/v1', CronJob: 'batch/v1', Service: 'v1',
   ConfigMap: 'v1', Secret: 'v1', Ingress: 'networking.k8s.io/v1', Route: 'route.openshift.io/v1', PersistentVolumeClaim: 'v1', PersistentVolume: 'v1', ServiceAccount: 'v1', Namespace: 'v1',
+  HorizontalPodAutoscaler: 'autoscaling/v2', NetworkPolicy: 'networking.k8s.io/v1', PodDisruptionBudget: 'policy/v1', ResourceQuota: 'v1', LimitRange: 'v1',
 };
 
 // Schema helpers: o = object, list = list of objects, v = value with choices.
@@ -75,6 +76,9 @@ const policy = (kind) => list({ apiGroups: x('[""]', '["apps"]', '["batch"]', '[
 const subjects = list({ kind: v('ServiceAccount', 'User', 'Group'), name: ref('ServiceAccount'), namespace: leaf, apiGroup: v(RBAC_GROUP) });
 const roleRef = (...kinds) => o({ apiGroup: v(RBAC_GROUP), kind: v(...kinds), name: x(...DEFAULT_CLUSTER_ROLES) });
 
+const netPeer = { podSelector: selector, namespaceSelector: selector, ipBlock: o({ cidr: x('10.0.0.0/24'), except: leaf }) };
+const netPort = { protocol: v('TCP', 'UDP', 'SCTP'), port: x('80', '443', '8080', '53') };
+
 const SPECS = {
   DaemonSet: { spec: o({ selector, template: podTemplate(['Always']), updateStrategy: o({ type: v('RollingUpdate', 'OnDelete') }), minReadySeconds: x('0', '10') }) },
   Role: { rules: policy('Role') },
@@ -93,6 +97,11 @@ const SPECS = {
   PersistentVolumeClaim: { spec: o({ ...claimSpec, volumeName: ref('PersistentVolume') }) },
   ServiceAccount: { automountServiceAccountToken: bool, imagePullSecrets: list({ name: ref('Secret') }) },
   Namespace: {},
+  HorizontalPodAutoscaler: { spec: o({ scaleTargetRef: o({ apiVersion: v('apps/v1'), kind: v('Deployment', 'StatefulSet'), name: ref('Deployment') }), minReplicas: x('1', '2'), maxReplicas: x('5', '10'), metrics: list({ type: v('Resource'), resource: o({ name: v('cpu', 'memory'), target: o({ type: v('Utilization', 'AverageValue'), averageUtilization: x('70', '80'), averageValue: x('500Mi') }) }) }) }) },
+  NetworkPolicy: { spec: o({ podSelector: selector, policyTypes: x('["Ingress"]', '["Egress"]', '["Ingress", "Egress"]'), ingress: list({ from: list(netPeer), ports: list(netPort) }), egress: list({ to: list(netPeer), ports: list(netPort) }) }) },
+  PodDisruptionBudget: { spec: o({ minAvailable: x('1', '"50%"'), maxUnavailable: x('1', '"25%"'), selector }) },
+  ResourceQuota: { spec: o({ hard: o(Object.fromEntries(['requests.cpu', 'requests.memory', 'limits.cpu', 'limits.memory', 'pods', 'services', 'secrets', 'configmaps', 'persistentvolumeclaims', 'requests.storage'].map((key) => [key, leaf]))) }) },
+  LimitRange: { spec: o({ limits: list({ type: v('Container', 'Pod', 'PersistentVolumeClaim'), default: resource, defaultRequest: resource, min: resource, max: resource }) }) },
   PersistentVolume: {
     spec: o({
       capacity: o({ storage: x('1Gi', '10Gi', '100Gi') }), accessModes: claimSpec.accessModes, persistentVolumeReclaimPolicy: v('Retain', 'Delete', 'Recycle'),

@@ -1,3 +1,5 @@
+import { attachRegistryAdmin } from './registry-admin.js';
+import { attachHelp } from './help.js';
 import { createK8s, KINDS, LABEL_NAMES } from './core/k8s.js';
 import { ANNOTATIONS, annotationKeysFor, labelFits, isKindSpecificLabel } from './core/annotations.js';
 import { completeK8s } from './core/complete-k8s.js';
@@ -888,7 +890,8 @@ function formCards() {
     const card = h('div', { class: 'card' },
       h('h2', {}, `${title}${count}`),
       group.fields.map((field) => fieldRow(doc.index, field, `field-${n++}`)),
-      group.add ? addForm(doc.index, form.kind, group) : null);
+      group.add ? addForm(doc.index, form.kind, group) : null,
+      group.remove ? h('button', { class: 'link danger', onclick: () => edit((text) => k8s.removeAt(text, doc.index, group.remove, true)) }, t('ui.delete')) : null);
     return collapsible(card, `k8s:${form.kind}:${group.id}`, title);
   })];
 }
@@ -974,7 +977,7 @@ function useTag(ref, tag) {
 function imageStatus(ref) {
   const r = state.imageResults.get(ref);
   if (!r) return h('div', { class: 'muted' }, t('k8s.ui.notChecked'));
-  if (r.status === 'checking') return h('div', { class: 'muted' }, t('ui.checking'));
+  if (r.status === 'checking') return h('div', { class: 'muted', role: 'status' }, h('span', { class: 'spinner' }), t('ui.checking'));
   if (r.status === 'exists') {
     if (r.platformMissing) return h('div', { class: 'text-error' }, `✗ ${t('diag.platformMissing', { ref, platform: PLATFORM })}`);
     return h('div', { class: 'text-ok', title: r.digest ?? '' }, `✓ ${t('ui.exists', { ref })}`);
@@ -1049,6 +1052,9 @@ async function checkImages() {
   if (!refs.length) { toast(t('ui.nothingToCheck')); return; }
   $('check').disabled = true;
   for (const ref of refs) state.imageResults.set(ref, { status: 'checking' });
+  let done = 0;
+  const progress = () => $('check').replaceChildren(h('span', { class: 'spinner' }), t('ui.checkingCount', { done, total: refs.length }));
+  progress();
   refresh();
   await Promise.all(refs.map(async (ref) => {
     try {
@@ -1060,8 +1066,12 @@ async function checkImages() {
       console.error('[CHECK] failed:', ref, e.message);
       state.imageResults.set(ref, { status: 'error', key: 'ui.serverDown' });
     }
+    done += 1;
+    progress();
+    refresh();
   }));
   $('check').disabled = false;
+  $('check').textContent = t('k8s.ui.check');
   refresh();
 }
 
@@ -1158,6 +1168,12 @@ $('save').addEventListener('click', save);
 $('undo').addEventListener('click', undo);
 $('redo').addEventListener('click', redo);
 $('check').addEventListener('click', checkImages);
+attachHelp($('help'), () => lang, t);
+attachRegistryAdmin($('registries'), t, () => {
+  const checked = state.imageResults.size > 0;
+  state.imageResults.clear();
+  if (checked) checkImages(); else refresh();
+});
 $('filename').addEventListener('change', autosave);
 $('new').addEventListener('change', (e) => {
   const kind = e.target.value;

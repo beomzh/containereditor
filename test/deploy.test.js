@@ -18,3 +18,14 @@ test('the shipped Kubernetes manifests pass the editor checks and name this vers
     assert.ok(text.includes(`containereditor:v${version} `), `${file} should use v${version}`);
   }
 });
+
+test('the Docker and Podman compose files describe the same service', () => {
+  const read = (name) => YAML.parse(readFileSync(new URL(`../deploy/compose/${name}`, import.meta.url), 'utf8'));
+  const docker = read('docker-compose.yaml').services.containereditor;
+  const podman = read('podman-compose.yaml').services.containereditor;
+  assert.deepEqual(podman.environment, docker.environment);
+  assert.deepEqual(podman.ports, docker.ports);
+  assert.equal(podman.command, docker.command);
+  assert.ok(docker.ports[0].startsWith('${EDITOR_BIND:-127.0.0.1}:'), 'loopback unless asked');
+  assert.ok(podman.volumes.includes('./config:/config:ro,Z'));
+});

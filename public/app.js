@@ -4,8 +4,10 @@ import { validate } from './core/validator.js';
 import * as ops from './core/editor-ops.js';
 import { TEMPLATES } from './core/templates.js';
 import { LANGUAGES, translate, normalizeLang } from './core/i18n.js';
-import { compatibility } from './core/platforms.js';
+import { compatibility, hasPlatform } from './core/platforms.js';
 import { createBuildPanel } from './build-panel.js';
+import { attachRegistryAdmin } from './registry-admin.js';
+import { attachHelp } from './help.js';
 import { completeDockerfile, COMMON_IMAGES, S2I_IMAGES, LABEL_KEYS } from './core/complete-dockerfile.js';
 import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons, closeChoices } from './editing.js';
 import { attachAutocomplete } from './autocomplete.js';
@@ -122,6 +124,9 @@ async function checkImages() {
   if (!targets.size) { toast(t('ui.nothingToCheck')); return; }
   $('check').disabled = true;
   for (const key of targets.keys()) state.imageResults[key] = { status: 'checking' };
+  let done = 0;
+  const progress = () => $('check').replaceChildren(h('span', { class: 'spinner' }), t('ui.checkingCount', { done, total: targets.size }));
+  progress();
   refresh();
   await Promise.all([...targets].map(async ([key, stage]) => {
     try {
@@ -133,9 +138,22 @@ async function checkImages() {
       console.error('[CHECK] failed:', stage.baseRef, e);
       state.imageResults[key] = { status: 'error', key: 'ui.serverDown' };
     }
+    // Show each answer as it arrives; slow registries do not hold the others back.
+    done += 1;
+    progress();
+    refresh();
   }));
   $('check').disabled = false;
+  $('check').textContent = t('ui.check');
   refresh();
+}
+
+/** Platforms this image is published for that the platform list offers. */
+function switchButtons(published) {
+  const offered = [...$('platform').options].map((o) => o.value).filter((p) => hasPlatform(published, p));
+  return offered.slice(0, 3).map((platform) => h('button', {
+    onclick: () => { $('platform').value = platform; checkImages(); },
+  }, t('ui.switchPlatform', { platform })));
 }
 
 // ---------- analysis ----------
@@ -278,9 +296,15 @@ function imageStatus(stage) {
   if (stage.baseRef === 'scratch') return h('div', { class: 'image-status muted' }, t('ui.scratch'));
   const r = state.imageResults[imageKey(stage)];
   if (!r) return h('div', { class: 'image-status muted' }, t('ui.notChecked', { ref: stage.baseRef }));
-  if (r.status === 'checking') return h('div', { class: 'image-status muted' }, t('ui.checking'));
+  if (r.status === 'checking') return h('div', { class: 'image-status muted', role: 'status' }, h('span', { class: 'spinner' }), t('ui.checking'));
   if (r.status === 'exists') {
-    if (r.platformMissing) return h('div', { class: 'image-status text-error' }, `✗ ${t('diag.platformMissing', { ref: stage.baseRef, platform: platformOf(stage) })} (${r.platforms?.join(', ')})`);
+    if (r.platformMissing) {
+      // The image is there, only not for the chosen platform. A platform fixed on the FROM line has to be edited instead.
+      return h('div', { class: 'image-status' },
+        h('div', { class: 'text-error' }, `✗ ${t('diag.platformMissing', { ref: stage.baseRef, platform: platformOf(stage) })}`),
+        h('div', { class: 'muted' }, t('ui.published', { list: r.platforms?.join(', ') ?? '?' })),
+        stage.rawPlatform ? null : h('div', { class: 'row' }, switchButtons(r.platforms ?? [])));
+    }
     const size = r.compressedSize ? ` · ${t('ui.compressed', { size: (r.compressedSize / 1048576).toFixed(1) })}` : '';
     return h('div', { class: 'image-status text-ok', title: r.digest ?? '' },
       `✓ ${t('ui.exists', { ref: stage.baseRef })}${size}${r.configError ? ` (${r.configError})` : ''}`);
@@ -542,6 +566,7 @@ function renderCompat() {
   const lookup = (ref) => Object.entries(state.imageResults).find(([key, r]) => key.startsWith(`${ref}|`) && r.status !== 'checking')?.[1];
   const compat = compatibility(sim, lookup);
   const cell = (v) => h('td', { class: v === true ? 'text-ok' : v === false ? 'text-error' : 'muted' }, v === true ? '✓' : v === false ? '✗' : '?');
+  const checking = (ref) => Object.entries(state.imageResults).some(([key, r]) => key.startsWith(`${ref}|`) && r.status === 'checking');
   const head = h('tr', {}, h('th', {}), compat.platforms.map((p) => h('th', {}, p.replace('/', '\n'))));
   $('compat').replaceChildren(
     h('div', { class: 'card' }, h('h2', {}, t('ui.compatTitle')),
@@ -549,10 +574,10 @@ function renderCompat() {
         compat.rows.map((row) => h('tr', {},
           h('th', {}, h('div', {}, row.name ?? `#${row.index}`), h('div', { class: 'muted mono' }, row.ref),
             row.pinned ? h('div', { class: 'badge' }, t('ui.pinned', { platform: row.pinned })) : null),
-          row.cells.map(cell))),
+          checking(row.ref) ? row.cells.map(() => h('td', {}, h('span', { class: 'spinner' }))) : row.cells.map(cell))),
         h('tr', { class: 'total' }, h('th', {}, t('ui.compatAll')), compat.summary.map(cell)))),
       h('div', { class: 'muted' }, t('ui.compatLegend')),
-      h('button', { class: 'primary', onclick: checkImages }, t('ui.check'))),
+      h('button', { class: 'primary', onclick: checkImages, disabled: $('check').disabled }, t('ui.check'))),
     h('div', { class: 'muted' }, t('ui.compatNote')));
 }
 
@@ -639,6 +664,13 @@ const suggestions = attachAutocomplete({ textarea: source, complete: completeDoc
 $('suggest').addEventListener('click', suggestions.open);
 attachKeys(source, { unit: '    ' });
 attachShortcutHelp($('keys'), t);
+attachHelp($('help'), () => lang, t);
+// A changed registry list makes earlier answers stale, so the shown images are asked again.
+attachRegistryAdmin($('registries'), t, () => {
+  const checked = Object.keys(state.imageResults).length > 0;
+  state.imageResults = {};
+  if (checked) checkImages(); else refresh();
+});
 
 // ---------- events and start ----------
 $('open').addEventListener('click', () => $('file').click());

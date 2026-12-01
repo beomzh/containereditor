@@ -27,7 +27,7 @@ const OPTIONS = {
   engine: { type: 'string' }, 'dry-run': { type: 'boolean' },
   dockerfile: { type: 'string' }, doc: { type: 'string' },
   port: { type: 'string' }, 'allow-build': { type: 'boolean' }, workspace: { type: 'string' },
-  'allow-host': { type: 'string', multiple: true }, 'allow-remote-build': { type: 'boolean' }, 'allow-any-ip': { type: 'boolean' },
+  'allow-host': { type: 'string', multiple: true }, 'allow-remote-build': { type: 'boolean' }, 'allow-any-ip': { type: 'boolean' }, 'allow-registry-admin': { type: 'boolean' },
 };
 const PAIRED = ['ARG', 'ENV', 'LABEL'];
 
@@ -61,7 +61,7 @@ export async function main(argv, io = {}) {
     out(JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version);
     return 0;
   }
-  if (!command || values.help) { out(usage()); return command || values.help ? 0 : 2; }
+  if (!command || command === 'help' || values.help) { out(usage()); return command || values.help ? 0 : 2; }
 
   const need = (value, what) => {
     if (value === undefined || value === '') throw new LocalizedError('cli.missingArg', { what });
@@ -306,6 +306,11 @@ export async function main(argv, io = {}) {
     },
 
     async serve() {
+      // "serve set ENV X=Y" would otherwise start without the setting and say nothing.
+      if (rest.length) {
+        const setting = rest.find((a) => /^[A-Z][A-Z0-9_]*=/.test(a)) ?? 'NAME=VALUE';
+        throw new LocalizedError('cli.serveArgs', { args: rest.join(' ').slice(0, 120), setting });
+      }
       const port = Number(values.port ?? env.PORT ?? 4173);
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new LocalizedError('build.badValue', { field: '--port', value: values.port });
       const workspace = resolve(cwd, values.workspace ?? '.');
@@ -319,8 +324,9 @@ export async function main(argv, io = {}) {
       }
       // A fixed token keeps bookmarks working across restarts.
       const access = remote ? accessToken(env.CONTAINEREDITOR_ACCESS_TOKEN) : null;
+      const allowRegistryAdmin = Boolean(values['allow-registry-admin']);
       try {
-        const { server, url, remoteUrls } = await serve({ port, allowBuild: values['allow-build'], workspace, allowHosts, allowAnyIp, access, allowRemoteBuild });
+        const { server, url, remoteUrls, adminToken } = await serve({ port, allowBuild: values['allow-build'], workspace, allowHosts, allowAnyIp, access, allowRemoteBuild, allowRegistryAdmin, adminToken: env.CONTAINEREDITOR_ADMIN_TOKEN });
         // As PID 1 in a container, stop requests are ignored unless handled.
         for (const signal of ['SIGINT', 'SIGTERM']) {
           process.once(signal, () => { server.close(); server.closeAllConnections(); process.exit(0); });
@@ -339,6 +345,11 @@ export async function main(argv, io = {}) {
         }
         if (remoteUrls.some((u) => u.includes('SERVER-IP'))) err(t('remote.replaceIp'));
         if (remote) err(t('remote.warning'));
+        if (allowRegistryAdmin) {
+          // A token the operator chose is not repeated in the log.
+          err(env.CONTAINEREDITOR_ADMIN_TOKEN ? t('admin.tokenFromEnv') : t('admin.token', { token: adminToken }));
+          if (remote) err(t('admin.plainHttp'));
+        }
         if (values['allow-build']) {
           err(t('cli.servingBuild', { path: workspace }));
           if (remote) err(t(allowRemoteBuild ? 'remote.buildOn' : 'remote.buildOff'));

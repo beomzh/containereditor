@@ -1,0 +1,31 @@
+# Container Editor with Docker Compose. Run from the repository root:
+#   cp deploy/compose/env.example deploy/compose/.env     # then edit .env (optional)
+#   docker compose -f deploy/compose/docker-compose.yaml up -d --build
+#   docker compose -f deploy/compose/docker-compose.yaml logs     # address and tokens
+services:
+  containereditor:
+    build:
+      context: ../..
+    image: containereditor:local
+    init: true
+    restart: unless-stopped
+    ports:
+      # Only this machine unless EDITOR_BIND says otherwise.
+      - "${EDITOR_BIND:-127.0.0.1}:${EDITOR_PORT:-4173}:4173"
+    command: serve ${EDITOR_SERVE_ARGS:-}
+    environment:
+      CONTAINEREDITOR_LANG: ${CONTAINEREDITOR_LANG:-}
+      CONTAINEREDITOR_REGISTRIES: ${CONTAINEREDITOR_REGISTRIES:-}
+      CONTAINEREDITOR_AUTH_FILE: ${CONTAINEREDITOR_AUTH_FILE:-}
+      CONTAINEREDITOR_REGISTRY_FILE: /data/registries.json
+      CONTAINEREDITOR_ACCESS_TOKEN: ${CONTAINEREDITOR_ACCESS_TOKEN:-}
+      CONTAINEREDITOR_ADMIN_TOKEN: ${CONTAINEREDITOR_ADMIN_TOKEN:-}
+      NODE_EXTRA_CA_CERTS: ${NODE_EXTRA_CA_CERTS:-}
+    volumes:
+      # Registries added in the web editor. Holds logins: protect it like a password.
+      - registry-data:/data
+      # auth.json and ca.pem, if you use them.
+      - ./config:/config:ro
+
+volumes:
+  registry-data:

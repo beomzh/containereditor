@@ -12,6 +12,8 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY bin ./bin
 COPY server ./server
 COPY public ./public
+# Writable place for a volume that keeps registries added while running (CONTAINEREDITOR_REGISTRY_FILE).
+RUN mkdir /data && chown node:node /data
 # CONTAINEREDITOR_CONTAINER makes the server listen inside the container; publish it on 127.0.0.1 only.
 # HOME must be writable for any --user, because the Docker client keeps state there.
 ENV CONTAINEREDITOR_CONTAINER=1 HOME=/tmp

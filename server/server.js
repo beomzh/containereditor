@@ -7,7 +7,9 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createChecker } from './registry.js';
+import { createChecker, allowedRegistry } from './registry.js';
+import { createStore, registryName, basicCredential } from './registry-store.js';
+import { loadAuth } from './auth.js';
 import { detectEngine, planBuild, runBuild, commandLines } from './builder.js';
 import { LocalizedError } from '../public/core/i18n.js';
 import { logger, setVerbose } from './log.js';
@@ -59,13 +61,17 @@ export function createApp({
   allowBuild = false,
   workspace = process.cwd(),
   token = randomBytes(24).toString('hex'),
-  checkImage = createChecker(),
+  auth = loadAuth(),
+  store = createStore({ file: process.env.CONTAINEREDITOR_REGISTRY_FILE || null }),
+  checkImage = createChecker(fetch, { auth, store }),
   detect = detectEngine,
   build = runBuild,
   allowHosts = [],
   allowAnyIp = false,
   access = null,
   allowRemoteBuild = false,
+  allowRegistryAdmin = false,
+  adminToken = randomBytes(24).toString('hex'),
 } = {}) {
   const root = resolve(workspace);
   let building = false;
@@ -74,20 +80,66 @@ export function createApp({
   const buildBlocked = (req) => gate.remote && !allowRemoteBuild
     && !(isLoopback(req.socket.remoteAddress) && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? ''));
 
-  const authorized = (req) => {
-    const given = Buffer.from(String(req.headers['x-build-token'] ?? ''));
-    const expected = Buffer.from(token);
+  const sameToken = (value, wanted) => {
+    const given = Buffer.from(String(value ?? ''));
+    const expected = Buffer.from(wanted);
     return given.length === expected.length && timingSafeEqual(given, expected);
   };
+  const authorized = (req) => sameToken(req.headers['x-build-token'], token);
+  const sameOrigin = (req) => {
+    const origin = req.headers.origin;
+    // https covers a TLS reverse proxy in front of this server.
+    return !origin || origin === `http://${req.headers.host}` || origin === `https://${req.headers.host}`;
+  };
+
+  // What the admin screen shows. Passwords never leave the server.
+  const registries = () => ({
+    persisted: store.persisted,
+    added: store.list(),
+    fixed: [...new Set([
+      ...(process.env.CONTAINEREDITOR_REGISTRIES ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
+      ...auth.hosts,
+    ])].map((host) => ({ host, login: auth.hosts.includes(host) })),
+  });
+
+  // Adding and removing registries while running. Off unless asked for, and guarded by its own token.
+  async function handleRegistries(req, res, path) {
+    if (!allowRegistryAdmin) return fail(res, 403, new LocalizedError('admin.disabled'));
+    if (!sameToken(req.headers['x-admin-token'], adminToken)) {
+      log('warn', `registry admin refused: wrong token from ${req.socket.remoteAddress}`);
+      return fail(res, 401, new LocalizedError('admin.badToken'));
+    }
+    if (!sameOrigin(req)) return json(res, 403, { message: 'cross-origin' });
+    if (!String(req.headers['content-type']).startsWith('application/json')) return json(res, 415, { message: 'JSON only' });
+    try {
+      const body = await readJson(req);
+      if (path === '/api/registries') return json(res, 200, registries());
+      const host = registryName(body.host);
+      if (path === '/api/registries/remove') {
+        if (!store.remove(host)) return fail(res, 404, new LocalizedError('admin.unknown', { host }));
+        checkImage.forget?.();
+        log('info', `registry removed: host=${host} by=${req.socket.remoteAddress}`);
+        return json(res, 200, registries());
+      }
+      const credential = basicCredential(body.username, body.password);
+      const result = await checkImage.verify(host, credential);
+      if (!result.ok) return json(res, 422, { key: result.key, params: result.params });
+      store.add(host, credential);
+      checkImage.forget?.();
+      log('info', `registry added: host=${host} login=${result.login} by=${req.socket.remoteAddress}`);
+      return json(res, 200, { ...registries(), result: { host, login: result.login, public: allowedRegistry(host) } });
+    } catch (e) {
+      if (!e.key) throw e;
+      return fail(res, 400, e);
+    }
+  }
 
   async function handleBuild(req, res, path) {
     if (!allowBuild) return fail(res, 403, new LocalizedError('build.disabled'));
     if (buildBlocked(req)) return fail(res, 403, new LocalizedError('build.remote'));
     // A custom header forces a CORS preflight, which is never answered, so other sites cannot call this.
     if (!authorized(req)) return fail(res, 401, new LocalizedError('build.badToken'));
-    const origin = req.headers.origin;
-    // https covers a TLS reverse proxy in front of this server.
-    if (origin && origin !== `http://${req.headers.host}` && origin !== `https://${req.headers.host}`) return json(res, 403, { message: 'cross-origin' });
+    if (!sameOrigin(req)) return json(res, 403, { message: 'cross-origin' });
 
     if (path === '/api/engine') {
       try {
@@ -148,11 +200,14 @@ export function createApp({
       if (req.method === 'POST' && ['/api/engine', '/api/plan', '/api/build'].includes(url.pathname)) {
         return await handleBuild(req, res, url.pathname);
       }
+      if (req.method === 'POST' && ['/api/registries', '/api/registries/add', '/api/registries/remove'].includes(url.pathname)) {
+        return await handleRegistries(req, res, url.pathname);
+      }
       if (req.method !== 'GET') return json(res, 405, { message: 'method not allowed' });
 
       if (url.pathname === '/api/info') {
         const blocked = allowBuild && buildBlocked(req);
-        return json(res, 200, { buildEnabled: allowBuild && !blocked, ...(blocked ? { remoteBuildBlocked: true } : {}) });
+        return json(res, 200, { buildEnabled: allowBuild && !blocked, ...(blocked ? { remoteBuildBlocked: true } : {}), ...(allowRegistryAdmin ? { registryAdmin: true } : {}) });
       }
       if (url.pathname === '/api/tags') {
         const repository = url.searchParams.get('repository') ?? '';
@@ -201,7 +256,12 @@ export function serve({ port = 4173, container = process.env.CONTAINEREDITOR_CON
   if (container && !remote) log('warn', 'listening on all container interfaces; publish the port as -p 127.0.0.1:4173:4173');
   if (remote) log('warn', `remote access is on for ${[...allowHosts, ...(anyIp ? ['any IPv4 address'] : [])].join(', ')}; traffic is not encrypted (HTTP)`);
   const token = randomBytes(24).toString('hex');
-  const server = createApp({ ...options, allowHosts, access, token });
+  // A token from the environment survives restarts; otherwise a new one is printed each start.
+  const adminToken = options.allowRegistryAdmin ? accessToken(options.adminToken, 'CONTAINEREDITOR_ADMIN_TOKEN') : null;
+  const extra = process.env.CONTAINEREDITOR_REGISTRIES;
+  if (extra) log('info', `extra registries from CONTAINEREDITOR_REGISTRIES: ${extra}`);
+  if (options.allowRegistryAdmin) log('warn', 'registry admin is on: the admin token can add registries and logins while running');
+  const server = createApp({ ...options, allowHosts, access, token, ...(adminToken ? { adminToken } : {}) });
   return new Promise((done, failed) => {
     server.once('error', failed);
     server.listen(port, host, () => {
@@ -217,7 +277,7 @@ export function serve({ port = 4173, container = process.env.CONTAINEREDITOR_CON
       const remoteUrls = [...allowHosts, ...ips].map(address);
       // The placeholder cannot go through URL, which would lowercase it.
       if (anyIp && container) remoteUrls.push(address('server-ip.invalid').replace('server-ip.invalid', 'SERVER-IP'));
-      done({ server, url: address('localhost'), remoteUrls });
+      done({ server, url: address('localhost'), remoteUrls, adminToken });
     });
   });
 }

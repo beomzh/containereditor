@@ -41,6 +41,19 @@ docker run --rm --init -p 127.0.0.1:4173:4173 containereditor
 | `port is already allocated` / `address already in use` | 换端口：`-p 127.0.0.1:8080:4173`，然后访问 http://localhost:8080 |
 | 页面打不开 | 确认第 2 步的终端仍在运行 |
 
+## 使用方法
+
+1. 在顶部选择 **Dockerfile** 或 **Kubernetes**。
+2. 在**新建**中选择模板，或**打开**、拖入你的文件。
+3. 在左侧表单中修改（点击标题展开），或直接在编辑器中输入，两者实时同步。
+4. 查看编辑器下方的检查结果，点击条目跳转到对应行。
+5. 点**检查镜像**确认镜像和标签是否存在。仍在查询的条目会显示转圈图标。
+6. 点**保存**下载文件。
+
+**"没有 linux/amd64 的镜像"** 表示镜像存在，但只提供其他平台。`mcr.microsoft.com/windows/nanoserver` 之类的 Windows 镜像需要 `windows/amd64`：使用提示下方的**切换平台**按钮，或顶部的**平台**列表。
+
+编辑器的**帮助**按钮也有相同说明，`containereditor help --lang zh` 列出全部命令、选项和环境变量。
+
 ## 可选：处理本地目录中的文件
 
 检查当前目录的 `Dockerfile`：
@@ -103,6 +116,66 @@ podman logs containereditor
 
 使用 Podman 时无法在此容器内构建镜像。如需构建，请用 npm 安装后执行 `containereditor build --engine podman`。
 
+## 使用 Compose 运行
+
+Docker 和 Podman 的 compose 文件在 `deploy/compose/`。请克隆仓库后运行：
+
+```bash
+git clone https://github.com/beomzh/containereditor.git && cd containereditor/deploy/compose
+```
+
+```bash
+cp env.example .env
+```
+
+Docker:
+
+```bash
+docker compose -f docker-compose.yaml up -d --build
+```
+
+Podman (`podman-compose` / `podman compose`):
+
+```bash
+podman compose -f podman-compose.yaml up -d --build
+```
+
+打开 http://localhost:4173。访问地址和令牌在日志中（Podman 请用 `podman` 和对应文件）：
+
+```bash
+docker compose -f docker-compose.yaml logs
+```
+
+设置写在 `.env` 中（文件内逐行说明）：语言、镜像仓库、从其他电脑访问、令牌。登录文件或私有 CA 放在 `config/`。编辑器以用户 1000 运行，需让它能读取：
+
+```bash
+sudo chown 1000 config/auth.json            # Docker on Linux, rootful Podman
+podman unshare chown 1000 config/auth.json  # rootless Podman
+```
+
+停止时把 `up -d --build` 换成 `down`。网页中添加的仓库保存在 `registry-data` 卷中，直到执行 `down -v`。
+
+## 环境变量
+
+设置通过环境变量完成。写在命令之前；容器用 `-e` 并放在**镜像名之前**：
+
+```bash
+CONTAINEREDITOR_REGISTRIES=registry.local:5000 containereditor serve
+podman run --rm --init -p 127.0.0.1:4173:4173 -e CONTAINEREDITOR_REGISTRIES=registry.local:5000 containereditor
+```
+
+镜像名之后的内容会作为编辑器参数，而不是环境变量。像 `containereditor serve set ENV X=Y` 这样会被拒绝并给出提示。
+
+| 变量 | 含义 |
+|---|---|
+| `CONTAINEREDITOR_REGISTRIES` | 额外访问的仓库主机，逗号分隔（`host` 或 `host:port`） |
+| `CONTAINEREDITOR_AUTH_FILE` | `podman login --authfile` 生成的登录文件 |
+| `CONTAINEREDITOR_REGISTRY_FILE` | 保存网页中添加的仓库的文件 |
+| `CONTAINEREDITOR_ADMIN_TOKEN` | 固定仓库管理员令牌（16 位以上） |
+| `CONTAINEREDITOR_ACCESS_TOKEN` | 固定远程访问令牌（16 位以上） |
+| `NODE_EXTRA_CA_CERTS` | 私有 CA 的 PEM 文件 |
+| `CONTAINEREDITOR_LANG` | 默认语言：`en`、`ko`、`zh`、`ja` |
+
 ## 不用 Docker（npm）
 
 需要 Node.js 22 或更高版本。
@@ -154,6 +227,43 @@ containereditor serve --allow-host 192.168.0.10 --lang zh
 - **通信为未加密的 HTTP。** 仅在可信网络中使用，或在前面加 HTTPS 反向代理。
 
 ## 私有镜像仓库
+
+### 运行中添加或删除镜像仓库
+
+以 `--allow-registry-admin` 启动后无需重启：
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 \
+  -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
+  containereditor serve --allow-any-ip --allow-registry-admin --lang zh
+```
+
+```bash
+podman logs containereditor
+```
+
+1. 在网页编辑器中点**镜像仓库**。
+2. 输入日志中的**仓库管理员令牌**。
+3. 填写主机（如 `registry.example.com:5000`），私有镜像再填用户名和密码，然后点**验证并添加**。服务器先连接并登录，只保存成功的项目。
+4. 在同一窗口用**删除**移除。
+
+- 持有管理员令牌的人可以让服务器访问任意主机并保存登录信息，请像密码一样保管。
+- 明文 HTTP 下，在其他电脑输入的密码未加密。建议用 SSH 隧道或 HTTPS，并使用只读账号。
+- 仓库文件中的密码只是 base64 编码而非加密（仅所有者可读）。
+- 未设置 `CONTAINEREDITOR_ADMIN_TOKEN` 时，每次启动都会打印新的管理员令牌。
+
+### 使用私有证书的仓库
+
+若提示不信任证书，需要在启动时指定 CA 证书（PEM），运行中无法添加。已能从该仓库拉取的主机上通常在 `/etc/containers/certs.d/<host:port>/`。复制为 `ca.pem`：
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 \
+  -v "$PWD/ca.pem:/run/ca.pem:ro,Z" -e NODE_EXTRA_CA_CERTS=/run/ca.pem \
+  -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
+  containereditor serve --allow-any-ip --allow-registry-admin --lang zh
+```
+
+### 启动时指定
 
 公开镜像无需登录即可拉取，只有私有仓库需要登录（在此检查和集群拉取时都需要）。
 
@@ -432,7 +542,8 @@ kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
 
 点击网页编辑器顶部的 **Kubernetes**。填写左侧表单，中间的 YAML 随之改变，注释会保留。
 
-- 支持类型：Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace
+- 支持类型：Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace, HorizontalPodAutoscaler, NetworkPolicy, PodDisruptionBudget, ResourceQuota, LimitRange
+- **扩缩容、网络与限制：** 添加 HPA、PDB、NetworkPolicy 时会自动关联文件中的工作负载。网络规则通过选择方向、对端（Pod、命名空间、IP 段、DNS）和端口添加。会提示缺少 CPU 请求、阻塞节点 drain 的 PDB、未放行 DNS 的出站限制，以及顺序错误的 LimitRange 值。
 - **GPU：** 在容器设置中选择 `nvidia.com/gpu`、`amd.com/gpu` 或 Intel，会写入 `limits`。节点选择（nodeSelector）和容忍度有单独的区域。
 - **权限（RBAC）：** 在 ServiceAccount 的 **为该账号授权** 中勾选资源和动作，会同时创建 Role（或 ClusterRole）及其绑定。选择 **管理员、开发者或查看者** 时，只添加指向内置 `admin`、`edit`、`view` ClusterRole 的绑定。在 Role 中用复选框修改动作，`apiGroups` 随所选资源调整。资源按组（应用与 Pod、网络、配置与机密、存储、账号）勾选，也可一次全选。`*`、`cluster-admin` 和 Secret 访问会给出提示。
 - 检查常见错误：匹配不到任何对象的 selector、缺少资源限制、未指定标签的镜像、引用不存在的对象
@@ -462,7 +573,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 | `add` / `set` / `remove` / `from` | 编辑指令，例如 `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | 阶段操作 |
 | `build [文件]` | 用 Docker/Podman 构建（`--dry-run` 仅显示命令） |
-| `serve` | 启动网页编辑器 |
+| `serve` | 启动网页编辑器（`--allow-registry-admin`：运行中管理仓库） |
 
 省略文件时依次查找 `Dockerfile`、`Containerfile`。全部选项见 `containereditor --help --lang zh`。退出码：`0` 正常，`1` 发现问题，`2` 用法错误，`3` 构建失败。
 
@@ -493,7 +604,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 
 - 预览不执行构建，看不到 `RUN` 创建的文件和用户。
 - 检查规则为本项目自定义，无法发现 Docker/Podman 的所有错误。
-- 无法检查需要登录的私有镜像。
+- 私有镜像需要登录后才能检查（见私有镜像仓库）。
 - 只连接常见的公共仓库。自建仓库：`CONTAINEREDITOR_REGISTRIES=harbor.example.com containereditor check`
 - Docker Hub 限制匿名请求次数。
 - 通过表单或 `set` 修改 `ARG`/`ENV` 时，该指令内的注释和引号形式可能改变。

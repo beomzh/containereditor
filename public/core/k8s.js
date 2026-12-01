@@ -9,7 +9,7 @@ import { RBAC_GROUP, VERBS, SPECIAL_VERBS, DEFAULT_CLUSTER_ROLES, resourcesFor, 
 
 export { ANNOTATION_KEYS };
 
-export const KINDS = ['Deployment', 'StatefulSet', 'DaemonSet', 'Job', 'CronJob', 'Service', 'ConfigMap', 'Secret', 'Ingress', 'Route', 'PersistentVolumeClaim', 'PersistentVolume', 'ServiceAccount', 'Role', 'ClusterRole', 'RoleBinding', 'ClusterRoleBinding', 'Namespace'];
+export const KINDS = ['Deployment', 'StatefulSet', 'DaemonSet', 'Job', 'CronJob', 'Service', 'ConfigMap', 'Secret', 'Ingress', 'Route', 'PersistentVolumeClaim', 'PersistentVolume', 'ServiceAccount', 'Role', 'ClusterRole', 'RoleBinding', 'ClusterRoleBinding', 'Namespace', 'HorizontalPodAutoscaler', 'NetworkPolicy', 'PodDisruptionBudget', 'ResourceQuota', 'LimitRange'];
 
 const RBAC_KINDS = ['Role', 'ClusterRole', 'RoleBinding', 'ClusterRoleBinding'];
 const BINDING_KINDS = ['RoleBinding', 'ClusterRoleBinding'];
@@ -18,9 +18,17 @@ export const GPU_RESOURCES = ['nvidia.com/gpu', 'amd.com/gpu', 'gpu.intel.com/i9
 const GPU_KEY = /\/gpu$|^gpu\.intel\.com\/|^nvidia\.com\/mig-/;
 // Built-in ClusterRoles every cluster has: administrator, developer, viewer.
 const ACCESS_LEVELS = ['admin', 'edit', 'view'];
+const SCALE_TARGETS = ['Deployment', 'StatefulSet'];
+const POLICY_TYPES = ['Ingress', 'Egress'];
+const LIMIT_TYPES = ['Container', 'Pod', 'PersistentVolumeClaim'];
+const NET_PEERS = ['pods', 'namespace', 'cidr', 'dns', 'any'];
+const QUOTA_NAMES = ['requests.cpu', 'requests.memory', 'limits.cpu', 'limits.memory', 'pods', 'services', 'secrets', 'configmaps', 'persistentvolumeclaims', 'requests.storage', 'services.loadbalancers', 'services.nodeports'];
+// Kinds that point at a workload and are connected to the one in the file when added.
+const WORKLOAD_FOLLOWERS = ['HorizontalPodAutoscaler', 'NetworkPolicy', 'PodDisruptionBudget'];
 const EFFECTS = ['NoSchedule', 'PreferNoSchedule', 'NoExecute'];
 
 const API_VERSIONS = {
+  HorizontalPodAutoscaler: 'autoscaling/v2', NetworkPolicy: 'networking.k8s.io/v1', PodDisruptionBudget: 'policy/v1', ResourceQuota: 'v1', LimitRange: 'v1',
   Role: `${RBAC_GROUP}/v1`, ClusterRole: `${RBAC_GROUP}/v1`, RoleBinding: `${RBAC_GROUP}/v1`, ClusterRoleBinding: `${RBAC_GROUP}/v1`, DaemonSet: 'apps/v1',
   Deployment: 'apps/v1', StatefulSet: 'apps/v1', Job: 'batch/v1', CronJob: 'batch/v1', Service: 'v1',
   ConfigMap: 'v1', Secret: 'v1', Ingress: 'networking.k8s.io/v1', Route: 'route.openshift.io/v1', PersistentVolumeClaim: 'v1', PersistentVolume: 'v1', ServiceAccount: 'v1', Namespace: 'v1',
@@ -94,12 +102,13 @@ const URL_CREDENTIALS = /:\/\/[^/\s:@]{1,200}:[^/\s@]{1,200}@/;
 const AMBIGUOUS = /^(?:|~|null|true|false|yes|no|on|off|y|n|[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])*(?:\.[0-9_]*)?(?:[eE][-+]?\d+)?|[-+]?\.[0-9]+|0x[0-9a-f_]+|0o?[0-7_]+|0b[01_]+|[-+]?\.inf|\.nan|\d{4}-\d\d?-\d\d?(?:[Tt ].*)?)$/i;
 
 const NUMBER_KEYS = new Set([
+  'minReplicas', 'maxReplicas', 'averageUtilization', 'minAvailable', 'maxUnavailable',
   'replicas', 'containerPort', 'port', 'number', 'targetPort', 'nodePort', 'hostPort', 'backoffLimit', 'runAsUser', 'runAsGroup', 'fsGroup',
   'completions', 'parallelism', 'minReadySeconds', 'tolerationSeconds', 'successfulJobsHistoryLimit', 'failedJobsHistoryLimit', 'activeDeadlineSeconds',
   'ttlSecondsAfterFinished', 'terminationGracePeriodSeconds', 'revisionHistoryLimit', 'startingDeadlineSeconds', 'lun',
 ]);
 const BOOLEAN_KEYS = new Set(['runAsNonRoot', 'privileged', 'allowPrivilegeEscalation', 'readOnlyRootFilesystem', 'automountServiceAccountToken', 'suspend', 'hostNetwork', 'readOnly']);
-const STRING_MAPS = new Set(['data', 'stringData', 'binaryData', 'annotations', 'labels', 'matchLabels', 'selector', 'nodeSelector']);
+const STRING_MAPS = new Set(['data', 'stringData', 'binaryData', 'annotations', 'labels', 'matchLabels', 'selector', 'nodeSelector', 'hard']);
 // Fields where an empty value means "remove the key".
 const OPTIONAL_KEYS = new Set([
   ...NUMBER_KEYS, ...BOOLEAN_KEYS, 'namespace', 'cpu', 'memory', 'storage', 'imagePullPolicy', 'storageClassName', 'ingressClassName',
@@ -109,7 +118,7 @@ const OPTIONAL_KEYS = new Set([
 // Empty parents that are dropped together with their last child.
 const PRUNABLE = new Set([
   'env', 'ports', 'resources', 'requests', 'limits', 'securityContext', 'annotations', 'labels', 'data', 'stringData',
-  'command', 'args', 'tls', 'port', 'selector', 'rules', 'paths', 'tolerations', 'nodeSelector', 'subjects',
+  'command', 'args', 'tls', 'port', 'selector', 'rules', 'paths', 'tolerations', 'nodeSelector', 'subjects', 'metrics',
 ]);
 
 // ---------- small helpers ----------
@@ -331,6 +340,57 @@ ${containerTemplate(8, short, 'busybox:1.36', ['  command: ["sh", "-c", "while t
     case 'Route': return `${head}spec:\n  to:\n    kind: Service\n    name: ${n}\n  port:\n    targetPort: 8080\n  tls:\n    termination: edge\n    insecureEdgeTerminationPolicy: Redirect\n`;
     case 'ServiceAccount': return `${head}automountServiceAccountToken: false\n`;
     case 'Namespace': return `apiVersion: v1\nkind: Namespace\nmetadata:\n  name: ${n}\n  labels:\n    pod-security.kubernetes.io/enforce: baseline\n`;
+    case 'HorizontalPodAutoscaler': return `${head}spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ${n}
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+`;
+    case 'NetworkPolicy': return `${head}spec:
+  podSelector:
+    matchLabels:
+      ${label}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8080
+`;
+    case 'PodDisruptionBudget': return `${head}spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      ${label}
+`;
+    case 'ResourceQuota': return `${head}spec:
+  hard:
+    requests.cpu: "2"
+    requests.memory: 4Gi
+    limits.memory: 8Gi
+    pods: "20"
+`;
+    case 'LimitRange': return `${head}spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 100m
+        memory: 128Mi
+      default:
+        memory: 256Mi
+      max:
+        memory: 1Gi
+`;
     case 'PersistentVolume': return `${head}spec:
   capacity:
     storage: 1Gi
@@ -678,6 +738,11 @@ export function createK8s(YAML) {
     else if (kind === 'Namespace') checkNamespace(ctx);
     else if (kind === 'Role' || kind === 'ClusterRole') checkRole(ctx);
     else if (BINDING_KINDS.includes(kind)) checkBinding(ctx);
+    else if (kind === 'HorizontalPodAutoscaler') checkAutoscaler(ctx);
+    else if (kind === 'NetworkPolicy') checkNetworkPolicy(ctx);
+    else if (kind === 'PodDisruptionBudget') checkDisruptionBudget(ctx);
+    else if (kind === 'ResourceQuota') checkQuota(ctx);
+    else if (kind === 'LimitRange') checkLimitRange(ctx);
     else checkClaim(ctx);
     checkCounts(ctx);
     return undefined;
@@ -1198,6 +1263,147 @@ export function createK8s(YAML) {
     }
   }
 
+  // ----- scaling, network and namespace limits -----
+
+  function checkAutoscaler(ctx) {
+    const { js, at } = ctx;
+    const error = (path, code, key, params) => at('error', path, code, key, params);
+    const spec = map(js.spec);
+    const target = map(spec.scaleTargetRef);
+    const kind = str(target.kind);
+    const name = str(target.name);
+    for (const field of ['kind', 'name']) {
+      if (!str(target[field])) error(['spec', 'scaleTargetRef', field], 'scale-target', 'k8s.diag.required', { field: `spec.scaleTargetRef.${field}` });
+    }
+    if (kind === 'DaemonSet') error(['spec', 'scaleTargetRef', 'kind'], 'scale-target', 'k8s.diag.scaleDaemon');
+    const max = spec.maxReplicas;
+    const min = spec.minReplicas ?? 1;
+    if (!(Number.isInteger(max) && max >= 1)) error(['spec', 'maxReplicas'], 'replica-range', 'k8s.diag.type', { field: 'spec.maxReplicas', expected: 'integer >= 1' });
+    if (!(Number.isInteger(min) && min >= 1)) error(['spec', 'minReplicas'], 'replica-range', 'k8s.diag.type', { field: 'spec.minReplicas', expected: 'integer >= 1' });
+    else if (Number.isInteger(max) && min > max) error(['spec', 'minReplicas'], 'replica-range', 'k8s.diag.minOverMax', { min, max });
+
+    const found = SCALE_TARGETS.includes(kind) && name ? reference(ctx, kind, name, ['spec', 'scaleTargetRef', 'name']) : null;
+    if (found && get(found.js, ['spec', 'replicas']) !== undefined) at('info', ['spec', 'scaleTargetRef', 'name'], 'scale-replicas', 'k8s.diag.scaleReplicas', { kind, name: clip(name) });
+    arr(spec.metrics).forEach((raw, i) => {
+      const resource = map(map(raw).resource);
+      const metric = str(resource.name);
+      const goal = map(resource.target);
+      if (map(raw).type !== 'Resource' || goal.type !== 'Utilization') return;
+      const path = ['spec', 'metrics', i, 'resource', 'target', 'averageUtilization'];
+      if (!(Number.isInteger(goal.averageUtilization) && goal.averageUtilization >= 1)) error(path, 'utilization', 'k8s.diag.type', { field: 'averageUtilization', expected: 'integer >= 1' });
+      // A percentage is measured against the request, so every container needs one.
+      const pod = found ? podInfo(found.js) : null;
+      const missing = pod && containersOf(pod).filter((c) => !c.init).some((c) => {
+        const resources = map(c.c.resources);
+        return map(resources.requests)[metric] === undefined && map(resources.limits)[metric] === undefined;
+      });
+      if (missing) at('warning', ['spec', 'metrics', i, 'resource', 'name'], 'scale-request', 'k8s.diag.scaleRequest', { name: clip(name), resource: clip(metric) });
+    });
+    if (!arr(spec.metrics).length && spec.metrics !== undefined) error(['spec', 'metrics'], 'metrics', 'k8s.diag.required', { field: 'spec.metrics' });
+  }
+
+  // Pods chosen by a label selector; reports a selector that matches nothing in the file.
+  function selectedPods(ctx, selector, path) {
+    const labels = map(map(selector).matchLabels);
+    if (!entries(labels).length) return arr(map(selector).matchExpressions).length ? [] : ctx.idx.workloads.filter((w) => ctx.idx.sameNamespace(w.namespace, ctx.namespace));
+    const selected = ctx.idx.select(labels, ctx.namespace);
+    if (!selected.length) {
+      const params = { selector: clip(selectorText(labels)) };
+      if (ctx.idx.workloads.length) ctx.at('warning', path, 'selector-no-match', 'k8s.diag.podSelectorNoMatch', params);
+      else ctx.at('info', path, 'selector-external', 'k8s.diag.selectorExternal', params);
+    }
+    return selected;
+  }
+
+  function checkNetworkPolicy(ctx) {
+    const { js, at } = ctx;
+    const error = (path, code, key, params) => at('error', path, code, key, params);
+    const spec = map(js.spec);
+    if (!isMap(spec.podSelector)) error(['spec', 'podSelector'], 'pod-selector', 'k8s.diag.required', { field: 'spec.podSelector' });
+    else selectedPods(ctx, spec.podSelector, ['spec', 'podSelector']);
+    if (isMap(spec.podSelector) && !Object.keys(spec.podSelector).length) at('info', ['spec', 'podSelector'], 'all-pods', 'k8s.diag.netAllPods');
+    const types = arr(spec.policyTypes);
+    if (types.some((x) => !POLICY_TYPES.includes(x))) error(['spec', 'policyTypes'], 'policy-types', 'k8s.diag.policyTypes');
+    for (const [list, side, type] of [['ingress', 'from', 'Ingress'], ['egress', 'to', 'Egress']]) {
+      if (spec[list] !== undefined && types.length && !types.includes(type)) at('warning', ['spec', list], 'policy-types', 'k8s.diag.netIgnored', { list, type });
+      arr(spec[list]).forEach((rule, r) => {
+        arr(map(rule).ports).forEach((p, n) => {
+          const port = map(p).port;
+          if (typeof port === 'number' && !isPort(port)) error(['spec', list, r, 'ports', n, 'port'], 'port-range', 'k8s.diag.port', { field: 'port', value: clip(port) });
+        });
+        arr(map(rule)[side]).forEach((peer, n) => {
+          const block = map(map(peer).ipBlock);
+          if (isMap(map(peer).ipBlock) && !/^[0-9a-fA-F:.]+\/\d{1,3}$/.test(str(block.cidr) ?? '')) {
+            error(['spec', list, r, side, n, 'ipBlock', 'cidr'], 'cidr', 'k8s.diag.cidr', { value: clip(block.cidr ?? '') });
+          }
+        });
+      });
+    }
+    // Restricting outbound traffic also blocks name lookups unless port 53 is allowed.
+    if (types.includes('Egress') || spec.egress !== undefined) {
+      const dns = arr(spec.egress).some((rule) => !arr(map(rule).ports).length || arr(map(rule).ports).some((p) => map(p).port === 53 || map(p).port === 'dns'));
+      if (!dns) at('warning', ['spec', spec.egress === undefined ? 'policyTypes' : 'egress'], 'egress-dns', 'k8s.diag.netNoDns');
+    }
+  }
+
+  function checkDisruptionBudget(ctx) {
+    const { js, at } = ctx;
+    const error = (path, code, key, params) => at('error', path, code, key, params);
+    const spec = map(js.spec);
+    const given = ['minAvailable', 'maxUnavailable'].filter((k) => spec[k] !== undefined && spec[k] !== null);
+    if (given.length === 2) error(['spec', 'maxUnavailable'], 'budget', 'k8s.diag.budgetBoth');
+    if (!given.length) at('warning', ['spec'], 'budget', 'k8s.diag.budgetNone');
+    for (const key of given) {
+      const value = spec[key];
+      if (!(Number.isInteger(value) && value >= 0) && !/^(100|\d{1,2})%$/.test(str(value) ?? '')) {
+        error(['spec', key], 'budget', 'k8s.diag.budgetValue', { field: key, value: clip(value) });
+      }
+    }
+    if (!isMap(spec.selector)) return error(['spec', 'selector'], 'pod-selector', 'k8s.diag.required', { field: 'spec.selector' });
+    for (const w of selectedPods(ctx, spec.selector, ['spec', 'selector'])) {
+      if (!SCALE_TARGETS.includes(w.kind)) continue;
+      const found = ctx.idx.find(w.kind, w.name, w.namespace);
+      const replicas = get(found?.js, ['spec', 'replicas']) ?? 1;
+      if (spec.maxUnavailable === 0 || spec.minAvailable === '100%' || (Number.isInteger(spec.minAvailable) && spec.minAvailable >= replicas)) {
+        at('warning', ['spec', given[0]], 'budget-blocks', 'k8s.diag.budgetBlocks', { name: clip(w.name), replicas });
+      }
+    }
+    return undefined;
+  }
+
+  const checkQuantities = (ctx, values, path) => {
+    for (const [key, value] of entries(values)) {
+      if ((quantity(value) ?? -1) < 0) ctx.at('error', [...path, key], 'quantity', 'k8s.diag.quantity', { field: key, value: clip(value) });
+    }
+  };
+
+  function checkQuota(ctx) {
+    const hard = map(map(ctx.js.spec).hard);
+    if (!entries(hard).length) ctx.at('error', ['spec', 'hard'], 'quota-empty', 'k8s.diag.required', { field: 'spec.hard' });
+    checkQuantities(ctx, hard, ['spec', 'hard']);
+    if (Object.keys(hard).some((k) => /^(requests\.|limits\.)?(cpu|memory)$/.test(k))) ctx.at('info', ['spec', 'hard'], 'quota-requests', 'k8s.diag.quotaNeedsRequests');
+  }
+
+  function checkLimitRange(ctx) {
+    const { js, at } = ctx;
+    const limits = arr(map(js.spec).limits).map(map);
+    if (!limits.length) at('error', ['spec', 'limits'], 'limits-empty', 'k8s.diag.required', { field: 'spec.limits' });
+    limits.forEach((limit, i) => {
+      const where = ['spec', 'limits', i];
+      if (!LIMIT_TYPES.includes(limit.type)) at('error', [...where, 'type'], 'limit-type', 'k8s.diag.limitType', { value: clip(limit.type ?? '') });
+      for (const field of ['min', 'max', 'default', 'defaultRequest']) checkQuantities(ctx, limit[field], [...where, field]);
+      // Each of these must not be larger than the ones after it.
+      const order = ['min', 'defaultRequest', 'default', 'max'];
+      for (const resource of ['cpu', 'memory', 'storage']) {
+        const set = order.map((field) => ({ field, value: map(limit[field])[resource] })).filter((x) => quantity(x.value) !== null);
+        set.slice(1).forEach((high, n) => {
+          const low = set[n];
+          if (quantity(low.value) > quantity(high.value)) at('error', [...where, high.field, resource], 'limit-order', 'k8s.diag.limitOrder', { low: low.field, high: high.field, resource });
+        });
+      }
+    });
+  }
+
   // ----- RBAC -----
 
   function checkRole(ctx) {
@@ -1388,6 +1594,29 @@ export function createK8s(YAML) {
       ]));
     } else if (kind === 'Namespace') {
       group('spec', 'k8s.group.spec', [select(['metadata', 'labels', 'pod-security.kubernetes.io/enforce'], 'k8s.field.podSecurity', ['', ...POD_SECURITY])]);
+    } else if (kind === 'HorizontalPodAutoscaler') {
+      autoscalerForm();
+    } else if (kind === 'NetworkPolicy') {
+      networkForm();
+    } else if (kind === 'PodDisruptionBudget') {
+      group('spec', 'k8s.group.spec', [
+        field(['spec', 'minAvailable'], 'k8s.field.minAvailable', 'string'),
+        field(['spec', 'maxUnavailable'], 'k8s.field.maxUnavailable', 'string'),
+      ]);
+      group('selector', 'k8s.group.podSelector', mapFields(['spec', 'selector', 'matchLabels']),
+        adder('selector', ['spec', 'selector', 'matchLabels'], 'k8s.group.addSelector', [['key', 'key'], ['value', 'value']]));
+    } else if (kind === 'ResourceQuota') {
+      group('spec', 'k8s.group.quota', mapFields(['spec', 'hard']),
+        adder('keyValue', ['spec', 'hard'], 'k8s.group.addQuota', [['key', 'key'], ['value', 'value']]));
+    } else if (kind === 'LimitRange') {
+      arr(get(js, ['spec', 'limits'])).forEach((raw, i) => {
+        const base = ['spec', 'limits', i];
+        const of = (name, resource) => field([...base, name, resource], `k8s.field.${name}${resource === 'cpu' ? 'Cpu' : 'Memory'}`, 'string');
+        group(`limit-${i}`, 'k8s.group.limit', [
+          select([...base, 'type'], 'k8s.field.type', LIMIT_TYPES),
+          ...['defaultRequest', 'default', 'min', 'max'].flatMap((name) => [of(name, 'cpu'), of(name, 'memory')]),
+        ], undefined, str(map(raw).type) ?? `#${i}`);
+      });
     } else if (kind === 'PersistentVolume') {
       const source = VOLUME_SOURCES.find((name) => get(js, ['spec', name]) !== undefined) ?? '';
       const chooser = { path: ['spec', 'volumeSource'], labelKey: 'k8s.field.volumeSource', label: 'volumeSource', type: 'select', value: source };
@@ -1418,6 +1647,55 @@ export function createK8s(YAML) {
       ]);
     }
     return { kind, groups };
+
+    function autoscalerForm() {
+      group('spec', 'k8s.group.spec', [
+        select(['spec', 'scaleTargetRef', 'kind'], 'k8s.field.scaleKind', SCALE_TARGETS),
+        field(['spec', 'scaleTargetRef', 'name'], 'k8s.field.scaleName', 'string'),
+        field(['spec', 'minReplicas'], 'k8s.field.minReplicas', 'number'),
+        field(['spec', 'maxReplicas'], 'k8s.field.maxReplicas', 'number'),
+      ]);
+      const metrics = arr(get(js, ['spec', 'metrics'])).flatMap((raw, i) => {
+        if (map(raw).type !== 'Resource') return [];
+        const base = ['spec', 'metrics', i, 'resource'];
+        return [
+          field([...base, 'name'], 'k8s.field.metric', 'string', '', { removable: true }),
+          field([...base, 'target', 'averageUtilization'], 'k8s.field.utilization', 'number'),
+        ];
+      });
+      group('metrics', 'k8s.group.metrics', metrics, adder('metric', ['spec', 'metrics'], 'k8s.group.addMetric', [
+        ['resource', 'metric', 'select', choose(['cpu', 'memory'])], ['utilization', 'utilization', 'number'],
+      ]));
+    }
+
+    function networkForm() {
+      group('selector', 'k8s.group.podSelector', mapFields(['spec', 'podSelector', 'matchLabels']),
+        adder('selector', ['spec', 'podSelector', 'matchLabels'], 'k8s.group.addSelector', [['key', 'key'], ['value', 'value']]));
+      group('spec', 'k8s.group.spec', [checks(['spec', 'policyTypes'], 'k8s.field.policyTypes', POLICY_TYPES)]);
+      const peerText = (peer) => {
+        const p = map(peer);
+        if (isMap(p.ipBlock)) return str(p.ipBlock.cidr) ?? 'ipBlock';
+        return ['namespaceSelector', 'podSelector'].filter((k) => isMap(p[k]))
+          .map((k) => `${k === 'podSelector' ? 'pods' : 'namespaces'}(${selectorText(map(p[k]).matchLabels) || '*'})`).join(' ');
+      };
+      for (const [list, side, labelKey] of [['ingress', 'from', 'k8s.group.ingressRule'], ['egress', 'to', 'k8s.group.egressRule']]) {
+        arr(get(js, ['spec', list])).forEach((raw, i) => {
+          const rule = map(raw);
+          const ports = arr(rule.ports).flatMap((_, n) => [
+            field(['spec', list, i, 'ports', n, 'port'], 'k8s.field.port', 'string', '', { removable: true }),
+            select(['spec', list, i, 'ports', n, 'protocol'], 'k8s.field.protocol', ['', 'TCP', 'UDP', 'SCTP']),
+          ]);
+          const title = clip(arr(rule[side]).map(peerText).join(', ') || '*', 60);
+          group(`${list}-${i}`, labelKey, ports, undefined, title);
+          groups.at(-1).remove = ['spec', list, i];
+        });
+      }
+      group('netRules', 'k8s.group.netRules', [], adder('netRule', ['spec'], 'k8s.group.addNetRule', [
+        ['direction', 'direction', 'select', { options: ['ingress', 'egress'].map((value) => ({ value, labelKey: `k8s.field.dir_${value}` })) }],
+        ['peer', 'peer', 'select', { options: NET_PEERS.map((value) => ({ value, labelKey: `k8s.field.peer_${value}` })) }],
+        ['value', 'peerValue'], ['port', 'port', 'number'],
+      ]));
+    }
 
     function roleForm() {
       group('permissions', 'k8s.group.permissions', [], adder('permission', ['rules'], 'k8s.group.addPermission', [
@@ -1727,7 +2005,7 @@ export function createK8s(YAML) {
     const last = path.at(-1);
     const inStringMap = path.slice(0, -1).some((k) => STRING_MAPS.has(k));
     const envValue = last === 'value' && path.at(-3) === 'env';
-    if (Array.isArray(value) && path[0] === 'rules' && ['verbs', 'resources', 'apiGroups'].includes(last)) return { value: value.map(String), remove: false };
+    if (Array.isArray(value) && ((path[0] === 'rules' && ['verbs', 'resources', 'apiGroups'].includes(last)) || last === 'policyTypes')) return { value: value.map(String), remove: false };
     if (last === 'value' && path.at(-3) === 'tolerations') return { value: String(value ?? ''), remove: value === '' || value === null, skipIfMissing: true };
     const commandItem = typeof last === 'number' && ['command', 'args'].includes(path.at(-2));
     if (inStringMap || envValue || commandItem) {
@@ -1744,7 +2022,7 @@ export function createK8s(YAML) {
     if (NUMBER_KEYS.has(last) && !(last === 'port' && path.at(-2) === 'spec')) {
       const text = String(value).trim();
       if (/^-?\d{1,15}$/.test(text)) return { value: Number(text), remove: false };
-      if (last !== 'targetPort') fail('k8s.err.number', { value: clip(value) });
+      if (!['targetPort', 'minAvailable', 'maxUnavailable'].includes(last)) fail('k8s.err.number', { value: clip(value) });
       return { value: text, remove: false };
     }
     // Plain numbers stay unquoted for quantities such as "cpu: 2".
@@ -2025,6 +2303,7 @@ export function createK8s(YAML) {
       if (list === 'ports' && rest.length === 1 && (rest[0] === 'containerPort' || rest[0] === 'port')) return path.slice(0, i + 2);
       if (list === 'paths' && rest.length === 1 && rest[0] === 'path') return path.slice(0, i + 2);
       if (list === 'tolerations' && rest.length === 1 && rest[0] === 'key') return path.slice(0, i + 2);
+      if (list === 'metrics' && rest.join('.') === 'resource.name') return path.slice(0, i + 2);
       if (list === 'subjects' && rest.length === 1 && rest[0] === 'name') return path.slice(0, i + 2);
       if (list === 'rules' && i === 0 && rest.length === 1 && rest[0] === 'verbs') return path.slice(0, i + 2);
       if ((list === 'containers' || list === 'initContainers') && rest.length === 1 && rest[0] === 'name') return path.slice(0, i + 2);
@@ -2223,6 +2502,50 @@ export function createK8s(YAML) {
         append(path, entry);
         break;
       }
+      case 'metric': {
+        const resource = value('resource') || 'cpu';
+        const raw = required('utilization');
+        if (!/^\d{1,4}$/.test(raw) || Number(raw) < 1) fail('k8s.err.number', { value: clip(raw) });
+        if (list(path).some((m) => map(m.resource).name === resource)) fail('k8s.err.duplicate', { name: resource });
+        append(path, { type: 'Resource', resource: { name: resource, target: { type: 'Utilization', averageUtilization: Number(raw) } } });
+        break;
+      }
+      case 'netRule': {
+        const direction = value('direction') === 'egress' ? 'egress' : 'ingress';
+        const peer = value('peer') || 'pods';
+        const side = direction === 'egress' ? 'to' : 'from';
+        const given = value('value');
+        let source = null;
+        let ports = value('port') ? [{ protocol: 'TCP', port: port('port') }] : [];
+        if (peer === 'pods') {
+          const at = given.indexOf('=');
+          if (given && (at < 1 || !LABEL_VALUE.test(given.slice(at + 1)))) fail('k8s.err.peerLabel', { value: clip(given) });
+          source = { podSelector: given ? { matchLabels: { [given.slice(0, at)]: given.slice(at + 1) } } : {} };
+        } else if (peer === 'namespace') {
+          source = { namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': required('value') } } };
+        } else if (peer === 'cidr') {
+          if (!/^[0-9a-fA-F:.]+\/\d{1,3}$/.test(required('value'))) fail('k8s.err.cidr', { value: clip(given) });
+          source = { ipBlock: { cidr: given } };
+        } else if (peer === 'dns') {
+          if (direction !== 'egress') fail('k8s.err.dnsDirection');
+          source = { namespaceSelector: {} };
+          ports = [{ protocol: 'UDP', port: 53 }, { protocol: 'TCP', port: 53 }];
+        }
+        const rule = { ...(source ? { [side]: [source] } : {}), ...(ports.length ? { ports } : {}) };
+        const written = JSON.stringify(rule);
+        if (arr(get(doc.js, ['spec', direction])).some((item) => JSON.stringify(item) === written)) fail('k8s.err.duplicate', { name: direction });
+        // Without policyTypes the lists decide; with it, the direction has to be named.
+        const types = get(doc.js, ['spec', 'policyTypes']);
+        const type = direction === 'egress' ? 'Egress' : 'Ingress';
+        if (Array.isArray(types) && !types.includes(type)) {
+          append(['spec', 'policyTypes'], type);
+          const items = current(['spec', 'policyTypes']).items;
+          items.at(-1).type = items[0].type; // quoted like its neighbours
+        }
+        append(['spec', direction], rule);
+        current(['spec', direction]).flow = false;
+        break;
+      }
       case 'ingressRule': {
         const rule = { http: { paths: [backend()] } };
         append(path, value('host') ? { host: value('host'), ...rule } : rule);
@@ -2251,7 +2574,36 @@ export function createK8s(YAML) {
     if (!base) return finish(state, added);
     const separator = !state.docs.length || /(^|\n)---[ \t]*$/.test(base) ? '\n' : '\n---\n';
     const out = finish(state, base + separator + added);
-    return BINDING_KINDS.includes(kind) ? connectBinding(out, state, kind) : out;
+    if (BINDING_KINDS.includes(kind)) return connectBinding(out, state, kind);
+    return WORKLOAD_FOLLOWERS.includes(kind) ? connectWorkload(out, state, kind) : out;
+  }
+
+  /** A new autoscaler, disruption budget or network policy applies to the workload the file already has. */
+  function connectWorkload(text, before, kind) {
+    const wanted = kind === 'NetworkPolicy' ? ['Deployment', 'StatefulSet', 'DaemonSet'] : SCALE_TARGETS;
+    const found = before.docs.find((d) => isMap(d.js) && wanted.includes(knownKind(d.js)) && str(map(d.js.metadata).name));
+    if (!found) return text;
+    const index = load(text).docs.length - 1;
+    let out = text;
+    const set = (path, value) => { out = plainSet(out, index, path, value); };
+    const namespace = str(map(found.js.metadata).namespace);
+    if (namespace) set(['metadata', 'namespace'], namespace);
+    if (kind === 'HorizontalPodAutoscaler') {
+      set(['spec', 'scaleTargetRef', 'kind'], found.js.kind);
+      set(['spec', 'scaleTargetRef', 'name'], str(found.js.metadata.name));
+      return out;
+    }
+    const pod = podInfo(found.js);
+    const labels = entries(map(map(found.js.spec).selector).matchLabels);
+    const chosen = labels.find(([key]) => key === 'app.kubernetes.io/name') ?? labels[0];
+    if (chosen) {
+      const base = kind === 'NetworkPolicy' ? ['spec', 'podSelector', 'matchLabels'] : ['spec', 'selector', 'matchLabels'];
+      set([...base, chosen[0]], str(chosen[1]));
+      if (chosen[0] !== 'app.kubernetes.io/name') out = removeAt(out, index, [...base, 'app.kubernetes.io/name'], true);
+    }
+    const port = containersOf(pod).flatMap((c) => arr(c.c.ports)).map((p) => map(p).containerPort).find(isPort);
+    if (kind === 'NetworkPolicy' && port) set(['spec', 'ingress', 0, 'ports', 0, 'port'], port);
+    return out;
   }
 
   /** A new binding points at the ServiceAccount and role the file already has. */
@@ -2320,6 +2672,24 @@ export function createK8s(YAML) {
       const pod = podInfo(js);
 
       if (kind === 'Namespace') push(`pod-security: ${clip(map(map(doc.js.metadata).labels)['pod-security.kubernetes.io/enforce'] ?? '-')}`);
+      if (kind === 'HorizontalPodAutoscaler') {
+        const target = map(spec.scaleTargetRef);
+        push(`replicas: ${clip(spec.minReplicas ?? 1)}–${clip(spec.maxReplicas ?? '?')}`);
+        if (str(target.name)) link(doc.index, idx.find(str(target.kind), str(target.name), id.namespace)?.doc ?? null, 'uses', `${clip(target.kind)}/${clip(target.name)}`);
+      }
+      if (kind === 'NetworkPolicy' || kind === 'PodDisruptionBudget') {
+        const labels = map(map(kind === 'NetworkPolicy' ? spec.podSelector : spec.selector).matchLabels);
+        if (kind === 'PodDisruptionBudget') push(spec.maxUnavailable !== undefined ? `maxUnavailable: ${clip(spec.maxUnavailable)}` : `minAvailable: ${clip(spec.minAvailable ?? '-')}`);
+        else push(`ingress rules: ${arr(spec.ingress).length} · egress rules: ${arr(spec.egress).length}`);
+        if (entries(labels).length) {
+          const label = clip(selectorText(labels));
+          const matched = idx.select(labels, id.namespace);
+          if (!matched.length) link(doc.index, null, 'applies', label);
+          for (const w of matched) link(doc.index, w.doc, 'applies', label);
+        }
+      }
+      if (kind === 'ResourceQuota') for (const [key, value] of entries(spec.hard)) push(`${clip(key)}: ${clip(value)}`);
+      if (kind === 'LimitRange') for (const limit of arr(spec.limits).map(map)) push(`${clip(limit.type)}: default ${clip(selectorText(limit.default)) || '-'}`);
       if (kind === 'ServiceAccount') push(`automountServiceAccountToken: ${clip(doc.js.automountServiceAccountToken ?? true)}`);
       if (kind === 'Role' || kind === 'ClusterRole') {
         for (const rule of arr(js.rules).map(map)) push(clip(`${arr(rule.verbs).map(str).join(',')}: ${arr(rule.resources ?? rule.nonResourceURLs).map(str).join(', ')}`, 120));
@@ -2422,6 +2792,8 @@ export function createK8s(YAML) {
     const places = [['metadata', 'labels']];
     const kind = knownKind(js);
     if (kind === 'Service') places.push(['spec', 'selector']);
+    if (kind === 'PodDisruptionBudget') places.push(['spec', 'selector', 'matchLabels']);
+    if (kind === 'NetworkPolicy') places.push(['spec', 'podSelector', 'matchLabels']);
     if (['Deployment', 'StatefulSet', 'DaemonSet', 'Job'].includes(kind)) places.push(['spec', 'selector', 'matchLabels'], ['spec', 'template', 'metadata', 'labels']);
     if (kind === 'CronJob') places.push(['spec', 'jobTemplate', 'metadata', 'labels'], ['spec', 'jobTemplate', 'spec', 'template', 'metadata', 'labels']);
     arr(get(js, ['spec', 'volumeClaimTemplates'])).forEach((_, n) => places.push(['spec', 'volumeClaimTemplates', n, 'metadata', 'labels']));
@@ -2516,6 +2888,7 @@ export function createK8s(YAML) {
     if (pod) add('ServiceAccount', pod.spec.serviceAccountName, [...pod.path, 'serviceAccountName']);
     if (kind === 'ServiceAccount') arr(js.imagePullSecrets).forEach((s, n) => add('Secret', map(s).name, ['imagePullSecrets', n, 'name']));
     if (kind === 'StatefulSet') add('Service', spec.serviceName, ['spec', 'serviceName']);
+    if (kind === 'HorizontalPodAutoscaler') add(str(map(spec.scaleTargetRef).kind), map(spec.scaleTargetRef).name, ['spec', 'scaleTargetRef', 'name']);
     if (BINDING_KINDS.includes(kind)) {
       add(str(map(js.roleRef).kind), map(js.roleRef).name, ['roleRef', 'name']);
       arr(js.subjects).forEach((subject, n) => { if (map(subject).kind === 'ServiceAccount') add('ServiceAccount', map(subject).name, ['subjects', n, 'name']); });

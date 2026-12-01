@@ -4,6 +4,25 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+Compared with 0.7.0: registries can be added while running, five more Kubernetes kinds, Compose files, and clearer image checks. Impact: optional
+
+### Security
+- **Registry admin** (`serve --allow-registry-admin`, off by default): add and remove registries and logins in the web editor with a separate admin token. Anyone with that token can make the server contact any host; over plain HTTP the typed password is not encrypted.
+
+### Added
+- **Registries window:** the server connects and logs in before saving; `CONTAINEREDITOR_REGISTRY_FILE` keeps entries across restarts (base64, mode 600).
+- **Kubernetes:** HorizontalPodAutoscaler, NetworkPolicy, PodDisruptionBudget, ResourceQuota, LimitRange, with forms, checks and suggestions.
+- **Compose files** for Docker and Podman in `deploy/compose/`.
+- **Help** window in the web editor, `containereditor help` with environment variables and examples, and usage guides in the READMEs.
+
+### Changed
+- **Image checks** show a spinner and progress, and fill in results as they arrive.
+- An image that exists only for other platforms lists them and offers to switch.
+- An untrusted registry certificate is reported as such, with how to give the CA.
+
+### Fixed
+- `serve` refuses unknown arguments (such as `set ENV X=Y`) instead of silently ignoring them.
+
 ## [0.7.0] - 2026-12-01
 
 Compared with 0.6.0: private image checks with a login, Kubernetes manifests with a connection guide, and a token script. Impact: optional

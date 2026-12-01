@@ -41,6 +41,19 @@ docker run --rm --init -p 127.0.0.1:4173:4173 containereditor
 | `port is already allocated` / `address already in use` | 別のポートを使います: `-p 127.0.0.1:8080:4173` とし http://localhost:8080 を開く |
 | ページが開かない | 手順 2 のターミナルが実行中か確認 |
 
+## 使い方
+
+1. 上部で **Dockerfile** か **Kubernetes** を選びます。
+2. **新規作成**でテンプレートを選ぶか、**開く**やドロップでファイルを読み込みます。
+3. 左のフォームで値を変える (見出しを押すと開きます) か、中央に直接入力します。すぐに同期します。
+4. エディター下の指摘を読みます。項目を押すと該当行へ移動します。
+5. **イメージ確認**でイメージとタグの有無を調べます。問い合わせ中の項目には回転アイコンが出ます。
+6. **保存**でダウンロードします。
+
+**「linux/amd64 用のイメージがありません」** は、イメージはあるが他のプラットフォーム用のみという意味です。`mcr.microsoft.com/windows/nanoserver` などの Windows イメージは `windows/amd64` が必要です。メッセージ下の**プラットフォーム変更**ボタンか上部の一覧を使ってください。
+
+エディターの**ヘルプ**ボタンにも同じ説明があり、`containereditor help --lang ja` は全コマンド・オプション・環境変数を表示します。
+
 ## 任意: 手元のフォルダーのファイルを扱う
 
 現在のフォルダーの `Dockerfile` を検査:
@@ -103,6 +116,66 @@ podman logs containereditor
 
 Podman ではこのコンテナー内でイメージをビルドできません。ビルドするには npm でインストールし `containereditor build --engine podman` を使ってください。
 
+## Compose で動かす
+
+Docker 用と Podman 用の compose ファイルは `deploy/compose/` にあります。リポジトリを取得して実行します:
+
+```bash
+git clone https://github.com/beomzh/containereditor.git && cd containereditor/deploy/compose
+```
+
+```bash
+cp env.example .env
+```
+
+Docker:
+
+```bash
+docker compose -f docker-compose.yaml up -d --build
+```
+
+Podman (`podman-compose` / `podman compose`):
+
+```bash
+podman compose -f podman-compose.yaml up -d --build
+```
+
+http://localhost:4173 を開きます。アドレスとトークンはログにあります (Podman は `podman` と Podman 用ファイル):
+
+```bash
+docker compose -f docker-compose.yaml logs
+```
+
+設定は `.env` に書きます (各行に説明があります): 言語、レジストリ、他のコンピューターからのアクセス、トークン。ログインファイルやプライベート CA は `config/` に置きます。エディターはユーザー 1000 で動くため、読めるようにしてください:
+
+```bash
+sudo chown 1000 config/auth.json            # Docker on Linux, rootful Podman
+podman unshare chown 1000 config/auth.json  # rootless Podman
+```
+
+停止は `up -d --build` の代わりに `down` です。Web で追加したレジストリは `down -v` するまで `registry-data` ボリュームに残ります。
+
+## 環境変数
+
+設定は環境変数で行います。コマンドの前に置くか、コンテナーでは**イメージ名の前に** `-e` で指定します:
+
+```bash
+CONTAINEREDITOR_REGISTRIES=registry.local:5000 containereditor serve
+podman run --rm --init -p 127.0.0.1:4173:4173 -e CONTAINEREDITOR_REGISTRIES=registry.local:5000 containereditor
+```
+
+イメージ名の後ろは環境変数ではなくエディターの引数になります。`containereditor serve set ENV X=Y` のような指定は案内を表示して拒否します。
+
+| 変数 | 意味 |
+|---|---|
+| `CONTAINEREDITOR_REGISTRIES` | 追加で接続するレジストリホスト、カンマ区切り (`host` または `host:port`) |
+| `CONTAINEREDITOR_AUTH_FILE` | `podman login --authfile` で作るログインファイル |
+| `CONTAINEREDITOR_REGISTRY_FILE` | Web で追加したレジストリを保存するファイル |
+| `CONTAINEREDITOR_ADMIN_TOKEN` | レジストリ管理者トークンを固定 (16 文字以上) |
+| `CONTAINEREDITOR_ACCESS_TOKEN` | リモートアクセストークンを固定 (16 文字以上) |
+| `NODE_EXTRA_CA_CERTS` | プライベート CA の PEM ファイル |
+| `CONTAINEREDITOR_LANG` | 既定の言語: `en`、`ko`、`zh`、`ja` |
+
 ## Docker を使わない場合 (npm)
 
 Node.js 22 以上が必要です。
@@ -154,6 +227,43 @@ containereditor serve --allow-host 192.168.0.10 --lang ja
 - **通信は暗号化されない HTTP です。** 信頼できるネットワークでのみ使うか、前段に HTTPS リバースプロキシを置いてください。
 
 ## プライベートレジストリ
+
+### 実行中にレジストリを追加・削除する
+
+`--allow-registry-admin` で起動しておけば再起動は不要です:
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 \
+  -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
+  containereditor serve --allow-any-ip --allow-registry-admin --lang ja
+```
+
+```bash
+podman logs containereditor
+```
+
+1. Web エディターで**レジストリ**を押します。
+2. ログの**レジストリ管理者トークン**を入力します。
+3. ホスト (例: `registry.example.com:5000`) を入力し、非公開イメージならユーザー名とパスワードも入れて**検証して追加**を押します。サーバーが接続とログインを確認し、成功したものだけ保存します。
+4. 削除は同じ画面の**削除**です。
+
+- 管理者トークンを持つ人は、サーバーを任意のホストに接続させ、ログインを保存できます。パスワードと同様に扱ってください。
+- 平文 HTTP では、他のコンピューターで入力したパスワードは暗号化されません。SSH トンネルや HTTPS、読み取り専用アカウントを推奨します。
+- レジストリファイルのパスワードは base64 エンコードで、暗号化ではありません (所有者のみ読み取り可)。
+- `CONTAINEREDITOR_ADMIN_TOKEN` がなければ、起動のたびに新しい管理者トークンが表示されます。
+
+### プライベート証明書を使うレジストリ
+
+「証明書を信頼できません」と出る場合は、起動時に CA 証明書 (PEM) を指定します。実行中には追加できません。そのレジストリから pull できているホストでは通常 `/etc/containers/certs.d/<host:port>/` にあります。`ca.pem` にコピーしてください:
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 \
+  -v "$PWD/ca.pem:/run/ca.pem:ro,Z" -e NODE_EXTRA_CA_CERTS=/run/ca.pem \
+  -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
+  containereditor serve --allow-any-ip --allow-registry-admin --lang ja
+```
+
+### 起動時の指定
 
 公開イメージはログインなしで pull できます。ログインが必要なのは非公開リポジトリだけです (ここでの確認とクラスターの pull の両方)。
 
@@ -432,7 +542,8 @@ kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
 
 Web エディター上部の **Kubernetes** を開きます。左のフォームを入力すると中央の YAML が変わり、コメントは保持されます。
 
-- 対応する種類: Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace
+- 対応する種類: Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace, HorizontalPodAutoscaler, NetworkPolicy, PodDisruptionBudget, ResourceQuota, LimitRange
+- **スケール・通信・制限:** HPA、PDB、NetworkPolicy を追加すると、ファイル内のワークロードに合わせて関連付けます。通信ルールは方向、相手 (Pod、名前空間、IP 範囲、DNS)、ポートを選んで追加します。CPU requests の不足、ノードの drain を止める PDB、DNS を許可しない送信制限、順序の誤った LimitRange の値を指摘します。
 - **GPU:** コンテナーの設定で `nvidia.com/gpu`・`amd.com/gpu`・Intel を選ぶと `limits` に書き込まれます。nodeSelector と toleration は別の項目です。
 - **権限 (RBAC):** ServiceAccount の **このアカウントに権限を与える** でリソースと操作をチェックすると、Role (または ClusterRole) とバインディングが作られます。**管理者・開発者・閲覧者** を選ぶと、組み込みの `admin`・`edit`・`view` ClusterRole へのバインディングだけを追加します。Role では操作をチェックボックスで変更でき、`apiGroups` はチェックしたリソースに合わせます。リソースはグループ (アプリと Pod、ネットワーク、設定と Secret、ストレージ、アカウント) ごと、または全部まとめてチェックできます。`*`、`cluster-admin`、Secret へのアクセスは指摘します。
 - よくある間違いの検査: 何も選ばない selector、リソース制限なし、タグのないイメージ、存在しないオブジェクトの参照
@@ -462,7 +573,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 | `add` / `set` / `remove` / `from` | 命令の編集。例: `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | ステージ操作 |
 | `build [ファイル]` | Docker/Podman でビルド (`--dry-run` はコマンドのみ表示) |
-| `serve` | Web エディターを起動 |
+| `serve` | Web エディターを起動 (`--allow-registry-admin`: 実行中のレジストリ管理) |
 
 ファイルを省略すると `Dockerfile`、次に `Containerfile` を使います。全オプションは `containereditor --help --lang ja`。終了コード: `0` 正常、`1` 問題あり、`2` 使い方の誤り、`3` ビルド失敗。
 
@@ -493,7 +604,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 
 - プレビューはビルドせずに解釈するため、`RUN` で作られるファイルやユーザーは表示されません。
 - 独自の検査ルールのため、Docker/Podman のすべてのエラーは検出できません。
-- ログインが必要な非公開イメージは確認できません。
+- 非公開イメージの確認にはログインが必要です (プライベートレジストリ参照)。
 - 既知の公開レジストリにのみ接続します。独自レジストリ: `CONTAINEREDITOR_REGISTRIES=harbor.example.com containereditor check`
 - Docker Hub は匿名リクエストに上限があります。
 - フォームや `set` で `ARG`/`ENV` を変更すると、その命令内のコメントや引用符の形が変わることがあります。
