@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-01
+
+Compared with 0.6.0: private image checks with a login, Kubernetes manifests with a connection guide, and a token script. Impact: optional
+
 ### Security
 - **Opt-in registry logins** (`CONTAINEREDITOR_AUTH_FILE`): credentials stay on the server and go only to their registry. Anyone who can use the editor can then look up images that account can read.
 
@@ -136,7 +140,8 @@ First version: a local web editor for Dockerfile / Containerfile (Korean UI). Im
 - **FROM check**: image and tag lookup in the registry.
 - **Result preview**: stage flow, final process, environment, files and layers without running a build.
 
-[Unreleased]: https://github.com/beomzh/containereditor/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/beomzh/containereditor/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/beomzh/containereditor/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/beomzh/containereditor/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/beomzh/containereditor/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/beomzh/containereditor/compare/v0.3.0...v0.4.0
