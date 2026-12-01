@@ -50,6 +50,8 @@ function editDistance(a, b) {
 }
 
 const namedAtStart = (host) => (process.env.CONTAINEREDITOR_REGISTRIES ?? '').toLowerCase().split(',').map((h) => h.trim()).includes(host.toLowerCase());
+// Which message explains a failed connection.
+const failureKey = (reason) => (/ENOTFOUND|EAI_AGAIN/.test(String(reason)) ? 'reg.dns' : untrusted(reason) ? 'reg.tls' : 'reg.network');
 const untrusted = (reason) => /CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET)|ERR_TLS/.test(String(reason));
 
 export function createChecker(fetchImpl = fetch, { auth = loadAuth(), store = createStore() } = {}) {
@@ -231,7 +233,7 @@ export function createChecker(fetchImpl = fetch, { auth = loadAuth(), store = cr
     } catch (e) {
       const reason = e.cause?.code ?? e.name;
       log('error', `check failed: ref=${ref} reason=${reason} ${e.message}`);
-      return { status: 'error', key: untrusted(reason) ? 'reg.tls' : 'reg.network', params: { reason } };
+      return { status: 'error', key: failureKey(reason), params: { reason } };
     }
     const missing = value.platformMissing ? ` platformMissing=true available=${(value.platforms ?? []).join(',')}` : '';
     log('info', `ref=${ref} platform=${platform} status=${value.status}${missing}`);
@@ -258,7 +260,7 @@ export function createChecker(fetchImpl = fetch, { auth = loadAuth(), store = cr
     } catch (e) {
       const reason = e.cause?.code ?? e.name;
       log('warn', `verify failed: host=${host} reason=${reason}`);
-      return { ok: false, key: untrusted(reason) ? 'reg.tls' : 'reg.network', params: { reason } };
+      return { ok: false, key: failureKey(reason), params: { reason } };
     }
   }
 

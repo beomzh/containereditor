@@ -63,6 +63,9 @@ test('verify logs in with the offered credential only', async () => {
   assert.ok(seen.every((r) => r.url === `https://${HOST}/v2/`));
   const down = createChecker(async () => { throw Object.assign(new TypeError('x'), { cause: { code: 'SELF_SIGNED_CERT_IN_CHAIN' } }); }, { auth: NO_AUTH });
   assert.equal((await down.verify(HOST)).key, 'reg.tls');
+  const unnamed = createChecker(async () => { throw Object.assign(new TypeError('x'), { cause: { code: 'ENOTFOUND' } }); }, { auth: NO_AUTH });
+  assert.equal((await unnamed.verify(HOST)).key, 'reg.dns');
+  assert.equal((await unnamed('quay.io/team/app:1')).key, 'reg.dns');
 });
 
 async function start(t, options) {

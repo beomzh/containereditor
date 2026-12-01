@@ -19,6 +19,7 @@ Compared with 0.7.0: registries can be added while running, five more Kubernetes
 - **Image checks** show a spinner and progress, and fill in results as they arrive.
 - An image that exists only for other platforms lists them and offers to switch.
 - An untrusted registry certificate is reported as such, with how to give the CA.
+- A registry name that is not found (`ENOTFOUND`) says to check the spelling first, then name resolution.
 
 ### Fixed
 - `serve` refuses unknown arguments (such as `set ENV X=Y`) instead of silently ignoring them.
