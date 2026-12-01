@@ -156,7 +156,8 @@ jobs:
           podman-compose -f podman-compose.yaml up -d --build
           curl -fsS --retry 10 --retry-delay 1 --retry-all-errors -u admin:ci-password-123 http://localhost:4180/api/info | grep -q registryAdmin
           podman ps --format '{{.Names}} {{.Networks}}' | tee networks.txt
-          grep -qw podman networks.txt
+          cat networks.txt
+          grep -qE ' podman$' networks.txt
           podman-compose -f podman-compose.yaml down -v
       - name: Real builds with --engine podman
         run: |
