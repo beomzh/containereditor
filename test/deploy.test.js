@@ -26,6 +26,8 @@ test('the Docker and Podman compose files describe the same service', () => {
   assert.deepEqual(podman.environment, docker.environment);
   assert.deepEqual(podman.ports, docker.ports);
   assert.equal(podman.command, docker.command);
+  assert.equal(docker.command, 'serve');
+  assert.equal(docker.environment.CONTAINEREDITOR_SERVE_ARGS, '${EDITOR_SERVE_ARGS:-}');
   assert.ok(docker.ports[0].startsWith('${EDITOR_BIND:-127.0.0.1}:'), 'loopback unless asked');
   assert.ok(podman.volumes.includes('./config:/config:ro,Z'));
   assert.equal(podman.network_mode, 'bridge', 'no aardvark-dns: it clashes with a DNS server on the host');

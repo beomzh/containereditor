@@ -8,6 +8,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - A logo and a new look for the web editor, in light and dark.
 
 ### Fixed
+- Compose: several options in `EDITOR_SERVE_ARGS` no longer reach the editor as one unknown option (`CONTAINEREDITOR_SERVE_ARGS`).
 - `podman-compose` no longer fails with `aardvark-dns ... Address already in use` on hosts that run a DNS server: the Podman file uses the default network.
 
 ## [0.8.0] - 2026-12-01

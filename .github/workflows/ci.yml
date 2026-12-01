@@ -86,9 +86,9 @@ jobs:
           docker rm -f editor
       - name: Docker Compose
         run: |
-          export EDITOR_PORT=4180 EDITOR_SERVE_ARGS=--allow-registry-admin
+          export EDITOR_PORT=4180 EDITOR_SERVE_ARGS='--allow-any-ip --allow-registry-admin' CONTAINEREDITOR_PASSWORD=ci-password-123
           docker compose -f deploy/compose/docker-compose.yaml up -d --build
-          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://localhost:4180/api/info | grep -q registryAdmin
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors -u admin:ci-password-123 http://localhost:4180/api/info | grep -q registryAdmin
           docker compose -f deploy/compose/docker-compose.yaml down -v
       - name: Build through the mounted socket
         run: |
@@ -152,9 +152,9 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq podman-compose
           cd deploy/compose
-          export EDITOR_PORT=4180 EDITOR_SERVE_ARGS=--allow-registry-admin
+          export EDITOR_PORT=4180 EDITOR_SERVE_ARGS='--allow-any-ip --allow-registry-admin' CONTAINEREDITOR_PASSWORD=ci-password-123
           podman-compose -f podman-compose.yaml up -d --build
-          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://localhost:4180/api/info | grep -q registryAdmin
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors -u admin:ci-password-123 http://localhost:4180/api/info | grep -q registryAdmin
           podman ps --format '{{.Names}} {{.Networks}}' | tee networks.txt
           grep -qw podman networks.txt
           podman-compose -f podman-compose.yaml down -v

@@ -47,6 +47,10 @@ export async function main(argv, io = {}) {
   let args;
   try {
     args = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
+    // Compose files pass the options of "serve" in one variable, because Compose implementations
+    // differ in whether "${VAR}" with several words becomes several arguments.
+    const extra = (env.CONTAINEREDITOR_SERVE_ARGS ?? '').split(/\s+/).filter(Boolean);
+    if (args.positionals[0] === 'serve' && extra.length) args = parseArgs({ args: [...argv, ...extra], options: OPTIONS, allowPositionals: true });
   } catch (e) {
     err(e.message);
     err(usage());

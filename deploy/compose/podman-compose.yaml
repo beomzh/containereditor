@@ -15,13 +15,16 @@ services:
     ports:
       # Only this machine unless EDITOR_BIND says otherwise.
       - "${EDITOR_BIND:-127.0.0.1}:${EDITOR_PORT:-4173}:4173"
-    command: serve ${EDITOR_SERVE_ARGS:-}
+    command: serve
     # Console output (podman-compose logs) is limited too.
     logging:
       driver: k8s-file
       options:
         max-size: "10mb"
     environment:
+      # Options of "serve" from EDITOR_SERVE_ARGS. Passed as a variable: some podman-compose
+      # versions hand "serve ${...}" to the editor as one word.
+      CONTAINEREDITOR_SERVE_ARGS: ${EDITOR_SERVE_ARGS:-}
       CONTAINEREDITOR_LANG: ${CONTAINEREDITOR_LANG:-}
       CONTAINEREDITOR_REGISTRIES: ${CONTAINEREDITOR_REGISTRIES:-}
       CONTAINEREDITOR_AUTH_FILE: ${CONTAINEREDITOR_AUTH_FILE:-}
