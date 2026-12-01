@@ -15,7 +15,7 @@
 | 항목 | 동작 |
 |---|---|
 | 네트워크 노출 | `127.0.0.1` 에서 열고 다른 `Host` 이름은 거부합니다. 컨테이너 이미지(`CONTAINEREDITOR_CONTAINER=1`)에서는 컨테이너의 모든 인터페이스에서 열리므로 `-p 127.0.0.1:4173:4173` 으로 공개하세요. |
-| 원격 접속 | 기본은 꺼짐. `--allow-host` 나 `--allow-any-ip` 를 주면 모든 IPv4 인터페이스에서 열고, localhost, 지정한 `Host` 이름, (`--allow-any-ip` 일 때) 숫자 IPv4 주소만 받고 그 밖의 도메인 이름은 거부하며, 비밀번호 없이는 시작하지 않습니다. 모든 요청에 HTTP Basic 인증이 필요하고(`CONTAINEREDITOR_USER`, `CONTAINEREDITOR_PASSWORD` 8자 이상), 10번 실패한 주소는 1분 기다립니다. `--allow-remote-build` 가 없으면 빌드는 로컬 요청만 됩니다. |
+| 원격 접속 | 명령줄과 `docker run` 은 기본이 꺼짐, **compose 파일은 기본이 켜짐**. `--allow-host` 나 `--allow-any-ip` 를 주면 모든 IPv4 인터페이스에서 열고, localhost, 지정한 `Host` 이름, (`--allow-any-ip` 일 때) 숫자 IPv4 주소만 받고 그 밖의 도메인 이름은 거부하며, 비밀번호 없이는 시작하지 않습니다. 모든 요청에 HTTP Basic 인증이 필요하고(`CONTAINEREDITOR_USER`, `CONTAINEREDITOR_PASSWORD` 8자 이상), 10번 실패한 주소는 1분 기다립니다. `--allow-remote-build` 가 없으면 빌드는 로컬 요청만 됩니다. |
 | 브라우저 빌드 | `--allow-build` 로 켜야 합니다. 임의 토큰(URL 조각으로 전달, 전용 헤더로 전송)이 필요하고 다른 출처를 거부하며 JSON 만 받습니다. |
 | 경로 | 브라우저 빌드의 컨텍스트와 저장 위치는 심볼릭 링크를 따라가도 `--workspace` 안이어야 합니다. 기존 파일·비어 있지 않은 폴더는 덮어쓰지 않습니다. |
 | 명령 실행 | Docker/Podman 을 셸 없이 실행합니다. Dockerfile 은 임시 파일로 쓰고 빌드 후 지웁니다. |

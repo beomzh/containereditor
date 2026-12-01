@@ -15,7 +15,7 @@
 | 方面 | 行为 |
 |---|---|
 | 网络暴露 | 监听 `127.0.0.1`，拒绝其他 `Host` 名称。在容器镜像中（`CONTAINEREDITOR_CONTAINER=1`）监听容器的所有接口，请以 `-p 127.0.0.1:4173:4173` 发布端口。 |
-| 远程访问 | 默认关闭。`--allow-host` 或 `--allow-any-ip` 会监听所有 IPv4 接口，只接受 localhost、指定的 `Host` 名称和（`--allow-any-ip` 时）IPv4 地址，拒绝其他域名，且没有密码时拒绝启动。所有请求都需要 HTTP Basic 认证（`CONTAINEREDITOR_USER`、`CONTAINEREDITOR_PASSWORD` 至少 8 位）；失败 10 次的地址需等待一分钟。未加 `--allow-remote-build` 时仅允许本机构建。 |
+| 远程访问 | 命令行和 `docker run` 默认关闭，**compose 文件默认开启**。`--allow-host` 或 `--allow-any-ip` 会监听所有 IPv4 接口，只接受 localhost、指定的 `Host` 名称和（`--allow-any-ip` 时）IPv4 地址，拒绝其他域名，且没有密码时拒绝启动。所有请求都需要 HTTP Basic 认证（`CONTAINEREDITOR_USER`、`CONTAINEREDITOR_PASSWORD` 至少 8 位）；失败 10 次的地址需等待一分钟。未加 `--allow-remote-build` 时仅允许本机构建。 |
 | 浏览器构建 | 默认关闭，需 `--allow-build`；需要随机令牌（经 URL 片段传递，以自定义请求头发送），拒绝其他来源，仅接受 JSON。 |
 | 路径 | 浏览器构建的上下文和目标位置（跟随符号链接后）必须在 `--workspace` 内；不覆盖已有文件和非空目录。 |
 | 命令执行 | 不经 shell 启动 Docker/Podman；Dockerfile 写入临时文件，构建后删除。 |

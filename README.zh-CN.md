@@ -118,6 +118,8 @@ podman logs containereditor
 
 ## 使用 Compose 运行
 
+compose 文件**默认向其他电脑开放**（端口 4173，明文 HTTP）。启动前请在 `.env` 中设置 `CONTAINEREDITOR_PASSWORD`，否则编辑器不会启动。仅本机使用时设置 `EDITOR_BIND=127.0.0.1` 和 `EDITOR_SERVE_ARGS=" "`。
+
 Docker 和 Podman 的 compose 文件在 `deploy/compose/`。请克隆仓库后运行：
 
 ```bash

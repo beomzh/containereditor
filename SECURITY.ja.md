@@ -15,7 +15,7 @@
 | 項目 | 動作 |
 |---|---|
 | ネットワーク公開 | `127.0.0.1` で待ち受け、他の `Host` 名は拒否します。コンテナーイメージ (`CONTAINEREDITOR_CONTAINER=1`) ではコンテナーの全インターフェイスで待ち受けるため、`-p 127.0.0.1:4173:4173` で公開してください。 |
-| リモートアクセス | 既定は無効。`--allow-host` か `--allow-any-ip` を指定すると全 IPv4 インターフェースで待ち受け、localhost、指定した `Host` 名、(`--allow-any-ip` の場合) IPv4 アドレスのみ受け付けて他のドメイン名は拒否し、パスワードがなければ起動しません。すべてのリクエストに HTTP Basic 認証が必要で (`CONTAINEREDITOR_USER`、`CONTAINEREDITOR_PASSWORD` 8 文字以上)、10 回失敗したアドレスは 1 分待ちます。`--allow-remote-build` がなければビルドはローカルのみです。 |
+| リモートアクセス | コマンドラインと `docker run` は既定で無効、**compose ファイルは既定で有効**です。`--allow-host` か `--allow-any-ip` を指定すると全 IPv4 インターフェースで待ち受け、localhost、指定した `Host` 名、(`--allow-any-ip` の場合) IPv4 アドレスのみ受け付けて他のドメイン名は拒否し、パスワードがなければ起動しません。すべてのリクエストに HTTP Basic 認証が必要で (`CONTAINEREDITOR_USER`、`CONTAINEREDITOR_PASSWORD` 8 文字以上)、10 回失敗したアドレスは 1 分待ちます。`--allow-remote-build` がなければビルドはローカルのみです。 |
 | ブラウザーからのビルド | `--allow-build` が必要です。ランダムなトークン (URL フラグメントで渡し、独自ヘッダーで送信) を要求し、他のオリジンを拒否し、JSON のみ受け付けます。 |
 | パス | コンテキストと出力先はシンボリックリンクを解決しても `--workspace` 内に限ります。既存ファイルや空でないフォルダーは上書きしません。 |
 | コマンド実行 | Docker/Podman はシェルを介さず起動します。Dockerfile は一時ファイルに書き、ビルド後に削除します。 |

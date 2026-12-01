@@ -27,8 +27,10 @@ test('the Docker and Podman compose files describe the same service', () => {
   assert.deepEqual(podman.ports, docker.ports);
   assert.equal(podman.command, docker.command);
   assert.equal(docker.command, 'serve');
-  assert.equal(docker.environment.CONTAINEREDITOR_SERVE_ARGS, '${EDITOR_SERVE_ARGS:-}');
-  assert.ok(docker.ports[0].startsWith('${EDITOR_BIND:-127.0.0.1}:'), 'loopback unless asked');
+  assert.equal(docker.environment.CONTAINEREDITOR_SERVE_ARGS, '${EDITOR_SERVE_ARGS:---allow-any-ip}');
+  // Open to other computers unless told otherwise, and then never without a password.
+  assert.ok(docker.ports[0].startsWith('${EDITOR_BIND:-0.0.0.0}:'));
+  assert.equal(docker.environment.CONTAINEREDITOR_PASSWORD, '${CONTAINEREDITOR_PASSWORD:-}', 'no default password');
   assert.ok(podman.volumes.includes('./config:/config:ro,Z'));
   assert.ok(podman.volumes.includes('${EDITOR_WORK_DIR:-./work}:/work:Z'));
   assert.ok(docker.volumes.includes('${EDITOR_WORK_DIR:-./work}:/work'));

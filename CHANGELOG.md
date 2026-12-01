@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Security
+- **The Compose files now open the editor to other computers by default** (`0.0.0.0`, `--allow-any-ip`). A password is still required; set `EDITOR_BIND=127.0.0.1` and `EDITOR_SERVE_ARGS=" "` for this machine only.
+
 ### Added
 - **Server files** (`serve --allow-files`): open, save and download Dockerfile and YAML/JSON files of the workspace folder; the image has a `/work` folder and the Compose files mount `work/`.
 - **Resizable side panels** that can be folded; sizes are remembered.

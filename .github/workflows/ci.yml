@@ -159,6 +159,12 @@ jobs:
           cat networks.txt
           grep -qE ' podman$' networks.txt
           podman-compose -f podman-compose.yaml down -v
+          # With only a password set, the defaults open it to other computers.
+          unset EDITOR_SERVE_ARGS
+          podman-compose -f podman-compose.yaml up -d
+          ip="$(hostname -I | awk '{print $1}')"
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors -u admin:ci-password-123 -o /dev/null "http://$ip:4180/"
+          podman-compose -f podman-compose.yaml down -v
       - name: Real builds with --engine podman
         run: |
           mkdir build && cd build

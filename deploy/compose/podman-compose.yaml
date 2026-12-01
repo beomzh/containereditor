@@ -1,5 +1,5 @@
 # Container Editor with Podman Compose (podman-compose or "podman compose"). Run from the repository root:
-#   cp deploy/compose/env.example deploy/compose/.env     # then edit .env (optional)
+#   cp deploy/compose/env.example deploy/compose/.env     # then set CONTAINEREDITOR_PASSWORD in .env
 #   podman compose -f deploy/compose/podman-compose.yaml up -d --build
 #   podman compose -f deploy/compose/podman-compose.yaml logs     # address and admin token
 services:
@@ -10,8 +10,8 @@ services:
     init: true
     restart: unless-stopped
     ports:
-      # Only this machine unless EDITOR_BIND says otherwise.
-      - "${EDITOR_BIND:-127.0.0.1}:${EDITOR_PORT:-4173}:4173"
+      # Open to other computers by default. EDITOR_BIND=127.0.0.1 keeps it on this machine.
+      - "${EDITOR_BIND:-0.0.0.0}:${EDITOR_PORT:-4173}:4173"
     command: serve
     # Console output (podman-compose logs) is limited too.
     logging:
@@ -21,12 +21,12 @@ services:
     environment:
       # Options of "serve" from EDITOR_SERVE_ARGS. Passed as a variable: some podman-compose
       # versions hand "serve ${...}" to the editor as one word.
-      CONTAINEREDITOR_SERVE_ARGS: ${EDITOR_SERVE_ARGS:-}
+      CONTAINEREDITOR_SERVE_ARGS: ${EDITOR_SERVE_ARGS:---allow-any-ip}
       CONTAINEREDITOR_LANG: ${CONTAINEREDITOR_LANG:-}
       CONTAINEREDITOR_REGISTRIES: ${CONTAINEREDITOR_REGISTRIES:-}
       CONTAINEREDITOR_AUTH_FILE: ${CONTAINEREDITOR_AUTH_FILE:-}
       CONTAINEREDITOR_REGISTRY_FILE: /data/registries.json
-      # Sign-in. Required with --allow-any-ip or --allow-host.
+      # Sign-in. A password is required: the editor does not start without one while it is open.
       CONTAINEREDITOR_USER: ${CONTAINEREDITOR_USER:-}
       CONTAINEREDITOR_PASSWORD: ${CONTAINEREDITOR_PASSWORD:-}
       CONTAINEREDITOR_ADMIN_TOKEN: ${CONTAINEREDITOR_ADMIN_TOKEN:-}
