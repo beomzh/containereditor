@@ -111,7 +111,7 @@ Building images is not available inside this container with Podman. To build, in
 Needs Node.js 22 or later.
 
 ```bash
-npm install -g github:beomzh/containereditor#v0.6.0
+npm install -g github:beomzh/containereditor#v0.7.0
 ```
 
 ```bash
@@ -210,7 +210,7 @@ Manifests are in [`deploy/kubernetes/`](deploy/kubernetes). The server runs in t
 ### 1. Put the image in a registry
 
 ```bash
-podman build -t registry.example.com/containereditor:v0.6.0 https://github.com/beomzh/containereditor.git#v0.6.0
+podman build -t registry.example.com/containereditor:v0.7.0 https://github.com/beomzh/containereditor.git#v0.7.0
 ```
 
 ```bash
@@ -218,7 +218,7 @@ podman login registry.example.com
 ```
 
 ```bash
-podman push registry.example.com/containereditor:v0.6.0
+podman push registry.example.com/containereditor:v0.7.0
 ```
 
 If the registry is private, create a pull Secret and uncomment `imagePullSecrets` in the manifest:
