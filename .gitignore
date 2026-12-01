@@ -25,3 +25,5 @@ auth.json
 # Local compose settings, logins and certificates
 deploy/compose/config/*
 !deploy/compose/config/.gitkeep
+deploy/compose/work/*
+!deploy/compose/work/.gitkeep

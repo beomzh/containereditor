@@ -40,6 +40,9 @@ services:
       - registry-data:/data
       # auth.json and ca.pem, if you use them.
       - ./config:/config:ro
+      # Your Dockerfile and YAML files. Open and save them with --allow-files; the editor runs as
+      # user 1000, so give it the folder: sudo chown -R 1000:1000 work
+      - ${EDITOR_WORK_DIR:-./work}:/work
 
 volumes:
   registry-data:

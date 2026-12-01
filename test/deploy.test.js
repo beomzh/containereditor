@@ -30,6 +30,8 @@ test('the Docker and Podman compose files describe the same service', () => {
   assert.equal(docker.environment.CONTAINEREDITOR_SERVE_ARGS, '${EDITOR_SERVE_ARGS:-}');
   assert.ok(docker.ports[0].startsWith('${EDITOR_BIND:-127.0.0.1}:'), 'loopback unless asked');
   assert.ok(podman.volumes.includes('./config:/config:ro,Z'));
+  assert.ok(podman.volumes.includes('${EDITOR_WORK_DIR:-./work}:/work:Z'));
+  assert.ok(docker.volumes.includes('${EDITOR_WORK_DIR:-./work}:/work'));
   const file = YAML.parse(readFileSync(new URL('../deploy/compose/podman-compose.yaml', import.meta.url), 'utf8'));
   // No aardvark-dns: it clashes with a DNS server on the host.
   assert.deepEqual(file.networks.default, { external: true, name: 'podman' });

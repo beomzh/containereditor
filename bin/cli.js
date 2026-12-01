@@ -27,7 +27,7 @@ const OPTIONS = {
   engine: { type: 'string' }, 'dry-run': { type: 'boolean' },
   dockerfile: { type: 'string' }, doc: { type: 'string' },
   port: { type: 'string' }, 'allow-build': { type: 'boolean' }, workspace: { type: 'string' },
-  'allow-host': { type: 'string', multiple: true }, 'allow-remote-build': { type: 'boolean' }, 'allow-any-ip': { type: 'boolean' }, 'allow-registry-admin': { type: 'boolean' },
+  'allow-host': { type: 'string', multiple: true }, 'allow-remote-build': { type: 'boolean' }, 'allow-any-ip': { type: 'boolean' }, 'allow-registry-admin': { type: 'boolean' }, 'allow-files': { type: 'boolean' },
 };
 const PAIRED = ['ARG', 'ENV', 'LABEL'];
 
@@ -332,7 +332,7 @@ export async function main(argv, io = {}) {
       if (env.CONTAINEREDITOR_ACCESS_TOKEN) err(t('remote.tokenGone'));
       const allowRegistryAdmin = Boolean(values['allow-registry-admin']);
       try {
-        const { server, url, remoteUrls, adminToken } = await serve({ port, allowBuild: values['allow-build'], workspace, allowHosts, allowAnyIp, login, allowRemoteBuild, allowRegistryAdmin, adminToken: env.CONTAINEREDITOR_ADMIN_TOKEN });
+        const { server, url, remoteUrls, adminToken } = await serve({ port, allowBuild: values['allow-build'], workspace, allowHosts, allowAnyIp, login, allowRemoteBuild, allowFiles: values['allow-files'], allowRegistryAdmin, adminToken: env.CONTAINEREDITOR_ADMIN_TOKEN });
         // As PID 1 in a container, stop requests are ignored unless handled.
         for (const signal of ['SIGINT', 'SIGTERM']) {
           process.once(signal, () => { server.close(); server.closeAllConnections(); process.exit(0); });

@@ -157,6 +157,23 @@ podman unshare chown 1000 config/auth.json  # rootless Podman
 
 중지는 `up -d --build` 대신 `down` 입니다. 웹에서 추가한 레지스트리는 `down -v` 를 하기 전까지 `registry-data` 볼륨에 남습니다.
 
+## 서버의 파일
+
+`--allow-files` 로 시작하면 **서버 파일** 버튼으로 서버의 한 폴더(`--workspace`, 컨테이너에서는 `/work`)에 있는 Dockerfile, YAML/JSON 파일을 열고 저장하고 내려받습니다. 그 위치에 폴더를 마운트하세요. 에디터는 사용자 1000 으로 실행되므로 먼저 폴더 권한을 줍니다:
+
+```bash
+mkdir -p work && sudo chown -R 1000:1000 work
+```
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
+  -v "$PWD/work:/work:Z" containereditor serve --allow-any-ip --allow-files
+```
+
+compose 는 `deploy/compose/work`(또는 `EDITOR_WORK_DIR`)를 마운트합니다. `EDITOR_SERVE_ARGS` 에 `--allow-files` 를 추가하세요. 폴더 바로 아래의 파일만 보이고, 심볼릭 링크는 따라가지 않으며, 덮어쓸 때는 먼저 묻습니다. 상단의 **열기**·**저장**은 그대로 내 컴퓨터를 씁니다.
+
+**패널:** 편집기 양옆의 막대를 끌어 좌우 패널 너비를 바꾸고, `‹` `›` 로 접고, 막대를 두 번 누르면 원래대로 돌아갑니다.
+
 ## 환경 변수
 
 설정은 환경 변수로 합니다. 명령 앞에 두거나, 컨테이너는 **이미지 이름 앞에** `-e` 로 줍니다:

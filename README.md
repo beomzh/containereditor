@@ -160,6 +160,23 @@ podman unshare chown 1000 config/auth.json  # rootless Podman
 
 Stop with `down` in place of `up -d --build`. Registries added in the web editor stay in the `registry-data` volume until `down -v`.
 
+## Files on the server
+
+Start with `--allow-files` and the **Server files** button opens, saves and downloads Dockerfile and YAML/JSON files of one folder on the server (`--workspace`; `/work` in the container). Mount your folder there. The editor runs as user 1000, so give it the folder first:
+
+```bash
+mkdir -p work && sudo chown -R 1000:1000 work
+```
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
+  -v "$PWD/work:/work:Z" containereditor serve --allow-any-ip --allow-files
+```
+
+Compose mounts `deploy/compose/work` (or `EDITOR_WORK_DIR`); add `--allow-files` to `EDITOR_SERVE_ARGS`. Only files directly in the folder are listed, symbolic links are not followed, and replacing a file asks first. The **Open** and **Save** buttons in the header still use your own computer.
+
+**Panels:** drag the bars beside the editor to resize the side panels, press `‹` `›` to fold them, and double-click a bar to reset.
+
 ## Environment variables
 
 Settings are environment variables. Put them before the command, or **before the image name** with `-e`:

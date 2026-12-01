@@ -8,6 +8,8 @@ import { compatibility, hasPlatform } from './core/platforms.js';
 import { createBuildPanel } from './build-panel.js';
 import { attachRegistryAdmin } from './registry-admin.js';
 import { attachHelp } from './help.js';
+import { attachServerFiles } from './files.js';
+import { attachPanels } from './panels.js';
 import { completeDockerfile, COMMON_IMAGES, S2I_IMAGES, LABEL_KEYS } from './core/complete-dockerfile.js';
 import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons, closeChoices } from './editing.js';
 import { attachAutocomplete } from './autocomplete.js';
@@ -648,6 +650,7 @@ function applyLanguage(next) {
   $('suggest').title = t('c.hint');
   $('keys').title = 'F1';
   buildPanel.relabel();
+  relabelPanels();
 }
 
 const buildPanel = createBuildPanel({
@@ -665,6 +668,12 @@ $('suggest').addEventListener('click', suggestions.open);
 attachKeys(source, { unit: '    ' });
 attachShortcutHelp($('keys'), t);
 attachHelp($('help'), () => lang, t);
+const relabelPanels = attachPanels(document.querySelector('main'), t);
+attachServerFiles($('serverfiles'), t, {
+  current: () => ({ name: $('filename').value || 'Dockerfile', content: source.value }),
+  load: (name, content) => openFile(new File([content], name)),
+  fits: (name) => !/\.(ya?ml|json)$/i.test(name),
+});
 // A changed registry list makes earlier answers stale, so the shown images are asked again.
 attachRegistryAdmin($('registries'), t, () => {
   const checked = Object.keys(state.imageResults).length > 0;

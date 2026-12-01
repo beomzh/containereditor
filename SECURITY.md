@@ -24,6 +24,7 @@ Only the latest minor release receives security fixes until 1.0.
 | Registry admin | Off unless started with `--allow-registry-admin`. Needs its own token (printed at start, never in a URL), rejects other origins, accepts JSON only. A registry is stored only after the server reached it and any login worked. Passwords are never logged or returned. `CONTAINEREDITOR_REGISTRY_FILE` stores them base64 encoded (not encrypted) with mode 600. The admin token holder can make the server contact any host. |
 | Dependencies | One runtime package, `yaml` (ISC, no dependencies of its own), pinned with a lock file. |
 | Logs | Written to stderr, and to `CONTAINEREDITOR_LOG_FILE` when set (mode 600, rotated by size). They contain image names and client addresses, never passwords or tokens. The start messages on the console, which include tokens, are not written to the file. |
+| Server files | Off unless `--allow-files`. Anyone who can sign in can then read and write Dockerfile, YAML and JSON files directly in the workspace folder (which may hold Secrets). Symbolic links are not followed, other names are refused, writes need a custom header and the same origin. |
 | Kubernetes YAML | Files are edited only; no cluster is contacted. Documents containing a Secret are not autosaved in the browser. |
 
 ## What it does not protect against

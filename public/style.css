@@ -41,9 +41,20 @@ header { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding:
 #filename { width: 160px; }
 .spacer { flex: 1; }
 
-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(290px, 1fr) minmax(380px, 1.5fr) minmax(290px, 1fr); }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--left-width, minmax(290px, 1fr)) 8px minmax(320px, 1.5fr) 8px var(--right-width, minmax(290px, 1fr)); grid-template-rows: minmax(0, 1fr); }
+#left, #side { grid-row: 1; min-width: 0; }
+#left { grid-column: 1; }
+#center { grid-column: 3; min-width: 0; }
+#side { grid-column: 5; }
+.splitter { grid-row: 1; position: relative; cursor: col-resize; background: var(--border); touch-action: none; }
+.splitter.left { grid-column: 2; }
+.splitter.right { grid-column: 4; }
+.splitter:hover, .splitter:focus-visible, body.resizing .splitter { background: var(--accent); }
+.splitter button { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5; width: 18px; height: 44px; padding: 0; border-radius: 9px; background: var(--panel); color: var(--accent); font-weight: 700; line-height: 1; cursor: pointer; }
+body.resizing { cursor: col-resize; user-select: none; }
+main.left-folded #left, main.right-folded #side { visibility: hidden; overflow: hidden; padding: 0; }
 #left { overflow: auto; padding: 10px; }
-#center { display: flex; flex-direction: column; min-height: 0; border-inline: 1px solid var(--border); }
+#center { display: flex; flex-direction: column; min-height: 0; }
 
 #editor { flex: 1; min-height: 200px; display: flex; background: var(--panel); overflow: hidden; }
 #gutter, #highlight, #source { margin: 0; padding: 10px 0; font: 13px/20px ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 4; letter-spacing: 0; font-variant-ligatures: none; }
@@ -104,10 +115,13 @@ pre.block { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; backgroun
 #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 8px; max-width: 90vw; }
 
 @media (max-width: 1050px) {
-  main { grid-template-columns: 1fr; overflow: auto; }
+  main { grid-template-columns: 1fr; grid-template-rows: none; overflow: auto; }
+  #left, #center, #side { grid-column: 1; grid-row: auto; }
   #left { overflow: visible; }
-  #center { min-height: 75vh; border: 0; }
-  #center { order: -1; }
+  #center { min-height: 75vh; order: -1; }
+  .splitter { display: none; }
+  main.left-folded #left, main.right-folded #side { visibility: visible; padding: revert; }
+  main.left-folded #left { padding: 10px; }
 }
 
 /* tabs, compatibility matrix and build panel */

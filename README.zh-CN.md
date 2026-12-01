@@ -157,6 +157,23 @@ podman unshare chown 1000 config/auth.json  # rootless Podman
 
 停止时把 `up -d --build` 换成 `down`。网页中添加的仓库保存在 `registry-data` 卷中，直到执行 `down -v`。
 
+## 服务器上的文件
+
+使用 `--allow-files` 启动后，**服务器文件**按钮可以打开、保存和下载服务器某个目录（`--workspace`，容器中为 `/work`）里的 Dockerfile 和 YAML/JSON 文件。请把目录挂载到该位置。编辑器以用户 1000 运行，请先授权：
+
+```bash
+mkdir -p work && sudo chown -R 1000:1000 work
+```
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
+  -v "$PWD/work:/work:Z" containereditor serve --allow-any-ip --allow-files
+```
+
+compose 挂载 `deploy/compose/work`（或 `EDITOR_WORK_DIR`），请在 `EDITOR_SERVE_ARGS` 中加入 `--allow-files`。只列出目录下的文件，不跟随符号链接，覆盖前会询问。顶部的**打开**和**保存**仍使用你自己的电脑。
+
+**面板：** 拖动编辑器两侧的分隔条调整左右面板宽度，点 `‹` `›` 折叠，双击分隔条还原。
+
 ## 环境变量
 
 设置通过环境变量完成。写在命令之前；容器用 `-e` 并放在**镜像名之前**：

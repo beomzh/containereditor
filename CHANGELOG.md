@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- **Server files** (`serve --allow-files`): open, save and download Dockerfile and YAML/JSON files of the workspace folder; the image has a `/work` folder and the Compose files mount `work/`.
+- **Resizable side panels** that can be folded; sizes are remembered.
+
 ### Changed
 - A logo and a new look for the web editor, in light and dark.
 

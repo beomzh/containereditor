@@ -11,6 +11,8 @@ export const HELP = [
       ['Change values in the forms on the left, or type in the editor. Both stay in step.', '왼쪽 폼에서 값을 바꾸거나 가운데 편집기에 직접 입력합니다. 서로 바로 반영됩니다.', '在左侧表单修改，或直接在编辑器中输入，两者实时同步。', '左のフォームで変更するか、エディターに直接入力します。すぐに同期します。'],
       ['Fix what the list under the editor reports; click an item to jump to its line.', '편집기 아래의 검사 결과를 확인합니다. 항목을 누르면 해당 줄로 이동합니다.', '查看编辑器下方的检查结果，点击条目跳转到对应行。', 'エディター下の指摘を確認します。項目をクリックすると該当行へ移動します。'],
       ['"Save" downloads the file. The browser keeps a draft, but save what matters.', '"저장"을 누르면 파일을 내려받습니다. 브라우저에 임시 저장되지만 중요한 것은 저장하세요.', '点"保存"下载文件。浏览器会保留草稿，但重要内容请保存。', '「保存」でダウンロードします。下書きは残りますが、大事なものは保存してください。'],
+      ['"Server files" opens, saves and downloads files of a folder on the server (start with --allow-files).', '"서버 파일"은 서버 폴더의 파일을 열고 저장하고 내려받습니다 (--allow-files 로 시작).', '"服务器文件"可打开、保存和下载服务器目录中的文件（以 --allow-files 启动）。', '「サーバーファイル」でサーバーのフォルダーのファイルを開く・保存・ダウンロードできます (--allow-files で起動)。'],
+      ['Drag the bars beside the editor to resize the side panels; ‹ › folds them.', '편집기 양옆 막대를 끌면 좌우 패널 너비가 바뀌고, ‹ › 로 접습니다.', '拖动编辑器两侧的分隔条调整面板宽度，‹ › 可折叠。', 'エディター両側のバーをドラッグして幅を変え、‹ › で折りたためます。'],
     ],
   },
   {
