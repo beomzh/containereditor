@@ -10,6 +10,7 @@ Compared with 0.7.0: registries can be added while running, five more Kubernetes
 - **Registry admin** (`serve --allow-registry-admin`, off by default): add and remove registries and logins in the web editor with a separate admin token. Anyone with that token can make the server contact any host; over plain HTTP the typed password is not encrypted.
 
 ### Added
+- **Connection status** for every listed registry: the address the name resolves to (DNS), the registry's answer and the login.
 - **Registries window:** the server connects and logs in before saving; `CONTAINEREDITOR_REGISTRY_FILE` keeps entries across restarts (base64, mode 600).
 - **Kubernetes:** HorizontalPodAutoscaler, NetworkPolicy, PodDisruptionBudget, ResourceQuota, LimitRange, with forms, checks and suggestions.
 - **Compose files** for Docker and Podman in `deploy/compose/`.

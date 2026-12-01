@@ -29,6 +29,7 @@ export function attachRegistryAdmin(button, t, onChange) {
   let data = null; // what the server listed
   let enabled = null;
   let message = null; // { text, bad }
+  const status = new Map(); // host -> 'checking' or the answer of /api/registries/lookup
   let busy = false;
   const draft = { host: '', username: '' };
 
@@ -60,13 +61,41 @@ export function attachRegistryAdmin(button, t, onChange) {
   const open = () => run(async () => {
     enabled = Boolean((await (await fetch('/api/info')).json()).registryAdmin);
     if (enabled && token) data = await call('/api/registries');
-  });
+  }).then(checkAll);
 
   const remove = (host) => run(async () => {
     data = await call('/api/registries/remove', { host });
     message = { text: t('reg.ui.removed', { host }) };
     onChange();
   });
+
+  // Every listed registry is asked whether the editor can reach it: name, answer, login.
+  function checkAll() {
+    if (!data) return;
+    for (const { host } of [...data.added, ...data.fixed]) {
+      status.set(host, 'checking');
+      call('/api/registries/lookup', { host }).then((answer) => status.set(host, answer), (e) => {
+        console.warn('[REGISTRY] check failed:', host, e.key ?? e.message);
+        status.set(host, { failed: e.key ? t(e.key, e.params) : t('ui.serverDown') });
+      }).then(() => draw(true));
+    }
+    draw();
+  }
+
+  function connection(host) {
+    const s = status.get(host);
+    if (!s) return null;
+    const line = (cls, ...content) => element('div', { class: cls, role: 'status' }, ...content);
+    if (s === 'checking') return line('muted', element('span', { class: 'spinner' }), t('ui.checking'));
+    if (s.failed) return line('text-error', `✗ ${s.failed}`);
+    if (s.error) {
+      return [line('text-error', `✗ ${t('reg.dns', { reason: s.error })}`),
+        line('muted', t('reg.ui.servers', { list: s.servers.join(', ') || '-' }))];
+    }
+    const where = `DNS ${s.addresses.slice(0, 3).join(', ')}${s.addresses.length > 3 ? ' …' : ''}`;
+    if (!s.registry.ok) return line('text-error', `✗ ${t(s.registry.key, s.registry.params)} (${where})`);
+    return line('text-ok', `✓ ${t(s.registry.login === 'verified' ? 'reg.ui.reachedLogin' : 'reg.ui.reached')} (${where})`);
+  }
 
   function tokenForm() {
     const input = element('input', { type: 'password', class: 'mono', placeholder: t('reg.ui.token'), 'aria-label': t('reg.ui.token'), autocomplete: 'off' });
@@ -75,7 +104,7 @@ export function attachRegistryAdmin(button, t, onChange) {
       onsubmit: (e) => {
         e.preventDefault();
         token = input.value.trim();
-        run(async () => { data = await call('/api/registries'); remembered.set(token); });
+        run(async () => { data = await call('/api/registries'); remembered.set(token); }).then(checkAll);
       },
     }, element('div', { class: 'muted' }, t('reg.ui.tokenWhere')), input, element('button', { type: 'submit', class: 'primary', disabled: busy }, t('reg.ui.open')));
   }
@@ -83,11 +112,11 @@ export function attachRegistryAdmin(button, t, onChange) {
   function list() {
     const rows = [
       ...data.added.map(({ host, username }) => element('tr', {},
-        element('td', { class: 'mono' }, host),
+        element('td', {}, element('div', { class: 'mono' }, host), connection(host)),
         element('td', {}, username ? t('reg.ui.loginAs', { user: username }) : t('reg.ui.noLogin')),
         element('td', {}, element('button', { class: 'link danger', disabled: busy, onclick: () => remove(host) }, t('ui.delete'))))),
       ...data.fixed.map(({ host, login }) => element('tr', {},
-        element('td', { class: 'mono' }, host),
+        element('td', {}, element('div', { class: 'mono' }, host), connection(host)),
         element('td', {}, login ? t('reg.ui.fromFile') : t('reg.ui.fromEnv')),
         element('td', { class: 'muted' }, t('reg.ui.atStart')))),
     ];
@@ -115,13 +144,16 @@ export function attachRegistryAdmin(button, t, onChange) {
           draft.username = '';
           message = { text: t(`reg.ui.done_${data.result.login}`, { host: data.result.host }) };
           onChange();
-        });
+        }).then(checkAll);
       },
     }, element('div', { class: 'title' }, t('reg.ui.add')), host, username, password,
     element('button', { type: 'submit', class: 'primary', disabled: busy }, busy ? [element('span', { class: 'spinner' }), t('reg.ui.verifying')] : t('reg.ui.verifyAdd')));
   }
 
-  function draw() {
+  // `keep`: a redraw caused by a status check leaves what is being typed in place.
+  function draw(keep = false) {
+    const focused = dialog.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
+    const typed = !keep ? [] : [...dialog.querySelectorAll('form input')].map((i) => [i.getAttribute('aria-label'), i.value]);
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
     let body;
     if (enabled === null) body = [element('div', { class: 'muted' }, element('span', { class: 'spinner' }), t('ui.checking'))];
@@ -135,6 +167,11 @@ export function attachRegistryAdmin(button, t, onChange) {
       ...body,
       element('button', { onclick: () => dialog.close() }, t('k.closeWindow')),
     ].filter(Boolean));
+    for (const [label, value] of typed) {
+      const input = [...dialog.querySelectorAll('form input')].find((i) => i.getAttribute('aria-label') === label);
+      if (input && value) input.value = value;
+    }
+    if (focused) [...dialog.querySelectorAll('[aria-label]')].find((i) => i.getAttribute('aria-label') === focused)?.focus();
   }
 
   button.addEventListener('click', () => {

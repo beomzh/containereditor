@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
+import { getServers } from 'node:dns';
+import { lookup as dnsLookup } from 'node:dns/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createChecker, allowedRegistry } from './registry.js';
 import { createStore, registryName, basicCredential } from './registry-store.js';
@@ -72,6 +74,8 @@ export function createApp({
   allowRemoteBuild = false,
   allowRegistryAdmin = false,
   adminToken = randomBytes(24).toString('hex'),
+  lookup = dnsLookup,
+  dnsServers = getServers,
 } = {}) {
   const root = resolve(workspace);
   let building = false;
@@ -102,6 +106,24 @@ export function createApp({
     ])].map((host) => ({ host, login: auth.hosts.includes(host) })),
   });
 
+  // Resolves the name the same way a request would, then asks whether a registry answers there.
+  async function checkName(host) {
+    const name = host.replace(/:\d+$/, '');
+    let timer;
+    const result = { host, name, servers: dnsServers(), addresses: [], error: null, registry: null };
+    try {
+      const slow = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })), 10_000); });
+      result.addresses = [...new Set((await Promise.race([lookup(name, { all: true }), slow])).map((a) => a.address))];
+    } catch (e) {
+      result.error = e.code ?? e.name;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!result.error) result.registry = await checkImage.verify(host, store.credential(host) ?? auth.credential(host));
+    log('info', `dns check: host=${host} addresses=${result.addresses.join(',') || '-'} error=${result.error ?? '-'}`);
+    return result;
+  }
+
   // Adding and removing registries while running. Off unless asked for, and guarded by its own token.
   async function handleRegistries(req, res, path) {
     if (!allowRegistryAdmin) return fail(res, 403, new LocalizedError('admin.disabled'));
@@ -115,6 +137,7 @@ export function createApp({
       const body = await readJson(req);
       if (path === '/api/registries') return json(res, 200, registries());
       const host = registryName(body.host);
+      if (path === '/api/registries/lookup') return json(res, 200, await checkName(host));
       if (path === '/api/registries/remove') {
         if (!store.remove(host)) return fail(res, 404, new LocalizedError('admin.unknown', { host }));
         checkImage.forget?.();
@@ -200,7 +223,7 @@ export function createApp({
       if (req.method === 'POST' && ['/api/engine', '/api/plan', '/api/build'].includes(url.pathname)) {
         return await handleBuild(req, res, url.pathname);
       }
-      if (req.method === 'POST' && ['/api/registries', '/api/registries/add', '/api/registries/remove'].includes(url.pathname)) {
+      if (req.method === 'POST' && ['/api/registries', '/api/registries/add', '/api/registries/remove', '/api/registries/lookup'].includes(url.pathname)) {
         return await handleRegistries(req, res, url.pathname);
       }
       if (req.method !== 'GET') return json(res, 405, { message: 'method not allowed' });

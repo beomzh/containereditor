@@ -109,6 +109,24 @@ test('admin API: off by default, token guarded, add and remove while running', a
   assert.equal((await post('/api/registries/add', { host: 'a/b' })).body.key, 'admin.badHost');
 });
 
+test('connection status: addresses, DNS servers, answer and stored login', async (t) => {
+  const store = createStore();
+  const checkImage = createChecker(fakeRegistry(), { auth: NO_AUTH, store });
+  const lookup = async (name) => {
+    if (name !== 'registry.local') throw Object.assign(new Error('x'), { code: 'ENOTFOUND' });
+    return [{ address: '10.0.0.7', family: 4 }, { address: '10.0.0.7', family: 4 }];
+  };
+  const { post } = await start(t, { store, checkImage, lookup, dnsServers: () => ['10.0.0.53'], allowRegistryAdmin: true, adminToken: 'admin-token-0123456789' });
+  assert.equal((await post('/api/registries/lookup', { host: HOST }, {})).status, 401);
+  const found = (await post('/api/registries/lookup', { host: HOST })).body;
+  assert.deepEqual([found.name, found.addresses, found.servers, found.error, found.registry], ['registry.local', ['10.0.0.7'], ['10.0.0.53'], null, { ok: true, login: 'needed' }]);
+  const missing = (await post('/api/registries/lookup', { host: 'regsitry.local:5000' })).body;
+  assert.deepEqual([missing.error, missing.addresses, missing.registry], ['ENOTFOUND', [], null]);
+  assert.equal(store.list().length, 0);
+  store.add(HOST, CRED);
+  assert.deepEqual((await post('/api/registries/lookup', { host: HOST })).body.registry, { ok: true, login: 'verified' });
+});
+
 test('serve refuses stray arguments instead of ignoring them', async () => {
   const lines = [];
   const code = await main(['serve', 'set', 'ENV', 'CONTAINEREDITOR_REGISTRIES=a:5000'], { out: () => {}, err: (s) => lines.push(s) });

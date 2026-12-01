@@ -26,6 +26,7 @@ export const HELP = [
       ['Only well-known public registries are contacted unless you add yours.', '알려진 공개 레지스트리 외에는 직접 추가해야 접속합니다.', '除常见公共仓库外，需先添加才会连接。', '既知の公開レジストリ以外は、追加しないと接続しません。'],
       ['While running: start with --allow-registry-admin, open "Registries", enter the admin token from the server log, then the host (and login if private).', '실행 중에 추가: --allow-registry-admin 으로 시작하고 "레지스트리" 화면에서 서버 로그의 관리자 토큰을 입력한 뒤 호스트(비공개면 계정)를 넣습니다.', '运行中添加：用 --allow-registry-admin 启动，打开"镜像仓库"，输入服务器日志中的管理员令牌，再填写主机（私有仓库需账号）。', '実行中に追加: --allow-registry-admin で起動し、「レジストリ」でサーバーログの管理者トークンを入力してから、ホスト (非公開ならアカウント) を入力します。'],
       ['At start: set CONTAINEREDITOR_REGISTRIES, and CONTAINEREDITOR_AUTH_FILE for logins. A private CA needs NODE_EXTRA_CA_CERTS (restart needed).', '시작할 때 지정: CONTAINEREDITOR_REGISTRIES, 로그인은 CONTAINEREDITOR_AUTH_FILE. 사설 CA 는 NODE_EXTRA_CA_CERTS 가 필요합니다 (재시작 필요).', '启动时指定：CONTAINEREDITOR_REGISTRIES，登录用 CONTAINEREDITOR_AUTH_FILE。私有 CA 需要 NODE_EXTRA_CA_CERTS（需重启）。', '起動時に指定: CONTAINEREDITOR_REGISTRIES、ログインは CONTAINEREDITOR_AUTH_FILE。プライベート CA には NODE_EXTRA_CA_CERTS が必要です (再起動が必要)。'],
+      ['Each entry in "Registries" shows whether the editor reaches it: the address the name resolves to (DNS), the answer of the registry, and the login.', '"레지스트리" 화면의 각 항목에 통신 여부가 표시됩니다: 이름이 조회된 주소(DNS), 레지스트리 응답, 로그인.', '"镜像仓库"中的每一项会显示通信结果：名称解析到的地址（DNS）、仓库响应和登录。', '「レジストリ」の各項目に通信結果が表示されます: 名前解決のアドレス (DNS)、レジストリの応答、ログイン。'],
     ],
   },
   {

@@ -250,6 +250,7 @@ podman logs containereditor
 3. Enter the host (such as `registry.example.com:5000`), plus user name and password for private images, then **Verify and add**. The server connects and logs in first; only what works is saved.
 4. Remove one with **Delete** in the same window.
 
+- Each listed registry shows whether the editor reaches it: the address its name resolves to (DNS), the answer and the login. If the name is not found, the DNS servers in use are shown.
 - Anyone with the admin token can make the server contact any host and store logins. Share it like a password.
 - Over plain HTTP a password typed on another computer is not encrypted. Prefer an SSH tunnel or HTTPS, and a read-only account.
 - The registry file holds passwords base64 encoded, not encrypted (readable by its owner only).
