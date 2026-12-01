@@ -44,6 +44,19 @@ Go to **http://localhost:4173**. A sample Dockerfile is already there.
 | `port is already allocated` / `address already in use` | Use another port: `-p 127.0.0.1:8080:4173`, then open http://localhost:8080 |
 | The page does not load | Check that the terminal from step 2 is still running |
 
+## How to use it
+
+1. Choose **Dockerfile** or **Kubernetes** at the top.
+2. Pick a template under **New…**, or **Open** / drop your file.
+3. Change values in the forms on the left (click a section to unfold it), or type in the editor. Both stay in step.
+4. Read the list under the editor; click an item to jump to its line.
+5. Press **Check images** to see whether each image and tag exist. A spinner shows which are still being asked.
+6. Press **Save** to download the file.
+
+**"There is no image for linux/amd64"** means the image exists, but only for other platforms. A Windows image such as `mcr.microsoft.com/windows/nanoserver` needs `windows/amd64`: use the **Switch platform** button under the message, or the **Platform** list at the top.
+
+The **Help** button in the editor explains the same things, and `containereditor help` lists every command, option and environment variable.
+
 ## Optional: work with files in your folder
 
 Check the `Dockerfile` in the current folder:
@@ -106,6 +119,66 @@ To start it again after a reboot: `systemctl --user enable podman-restart` and `
 
 Building images is not available inside this container with Podman. To build, install with npm and use `containereditor build --engine podman`.
 
+## Run with Compose
+
+Compose files for Docker and Podman are in `deploy/compose/`. Run these from your own copy of the repository:
+
+```bash
+git clone https://github.com/beomzh/containereditor.git && cd containereditor/deploy/compose
+```
+
+```bash
+cp env.example .env
+```
+
+Docker:
+
+```bash
+docker compose -f docker-compose.yaml up -d --build
+```
+
+Podman (`podman-compose` / `podman compose`):
+
+```bash
+podman compose -f podman-compose.yaml up -d --build
+```
+
+Open http://localhost:4173. Addresses and tokens are in the logs (use `podman` and the Podman file there):
+
+```bash
+docker compose -f docker-compose.yaml logs
+```
+
+Settings go in `.env` (every line is explained there): language, registries, access from other computers, tokens. A login file or a private CA goes in `config/`; the editor runs as user 1000, so let it read them:
+
+```bash
+sudo chown 1000 config/auth.json            # Docker on Linux, rootful Podman
+podman unshare chown 1000 config/auth.json  # rootless Podman
+```
+
+Stop with `down` in place of `up -d --build`. Registries added in the web editor stay in the `registry-data` volume until `down -v`.
+
+## Environment variables
+
+Settings are environment variables. Put them before the command, or **before the image name** with `-e`:
+
+```bash
+CONTAINEREDITOR_REGISTRIES=registry.local:5000 containereditor serve
+podman run --rm --init -p 127.0.0.1:4173:4173 -e CONTAINEREDITOR_REGISTRIES=registry.local:5000 containereditor
+```
+
+Anything after the image name is given to the editor, not to the environment: `containereditor serve set ENV X=Y` is refused with a message.
+
+| Variable | Meaning |
+|---|---|
+| `CONTAINEREDITOR_REGISTRIES` | Extra registry hosts to contact, comma separated (`host` or `host:port`) |
+| `CONTAINEREDITOR_AUTH_FILE` | Login file written by `podman login --authfile` |
+| `CONTAINEREDITOR_REGISTRY_FILE` | File that keeps registries added in the web editor |
+| `CONTAINEREDITOR_ADMIN_TOKEN` | Fixed registry admin token (16+ characters) |
+| `CONTAINEREDITOR_ACCESS_TOKEN` | Fixed remote access token (16+ characters) |
+| `NODE_EXTRA_CA_CERTS` | PEM file of a private CA |
+| `CONTAINEREDITOR_LANG` | Default language: `en`, `ko`, `zh`, `ja` |
+
 ## Without Docker (npm)
 
 Needs Node.js 22 or later.
@@ -157,6 +230,44 @@ containereditor serve --allow-host 192.168.0.10
 - **Traffic is plain HTTP.** Use it only on a network you trust, or put an HTTPS reverse proxy in front.
 
 ## Private registries
+
+### Add or remove a registry while running
+
+No restart is needed when the editor was started with `--allow-registry-admin`:
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 \
+  -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
+  containereditor serve --allow-any-ip --allow-registry-admin
+```
+
+```bash
+podman logs containereditor
+```
+
+1. Open the web editor and press **Registries**.
+2. Enter the **registry admin token** from the log.
+3. Enter the host (such as `registry.example.com:5000`), plus user name and password for private images, then **Verify and add**. The server connects and logs in first; only what works is saved.
+4. Remove one with **Delete** in the same window.
+
+- Each listed registry shows whether the editor reaches it: the address its name resolves to (DNS), the answer and the login. If the name is not found, the DNS servers in use are shown.
+- Anyone with the admin token can make the server contact any host and store logins. Share it like a password.
+- Over plain HTTP a password typed on another computer is not encrypted. Prefer an SSH tunnel or HTTPS, and a read-only account.
+- The registry file holds passwords base64 encoded, not encrypted (readable by its owner only).
+- A new admin token is printed at each start unless `CONTAINEREDITOR_ADMIN_TOKEN` is set.
+
+### Registry with a private certificate
+
+If the check says the certificate is not trusted, give the CA certificate (PEM) when starting; it cannot be added while running. On a host that already pulls from the registry it is often in `/etc/containers/certs.d/<host:port>/`. Copy it to `ca.pem`:
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 \
+  -v "$PWD/ca.pem:/run/ca.pem:ro,Z" -e NODE_EXTRA_CA_CERTS=/run/ca.pem \
+  -v containereditor-data:/data -e CONTAINEREDITOR_REGISTRY_FILE=/data/registries.json \
+  containereditor serve --allow-any-ip --allow-registry-admin
+```
+
+### Settings given at start
 
 Public images need no login. A private repository does, both to check it here and for your cluster to pull it.
 
@@ -435,7 +546,8 @@ The editors behave like common code editors. Press **F1** or **⌨ Shortcuts** t
 
 Open **Kubernetes** at the top of the web editor. Fill in the form on the left; the YAML in the middle changes with it, and your comments are kept.
 
-- Kinds: Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace.
+- Kinds: Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, ConfigMap, Secret, Ingress, Route (OpenShift), PersistentVolumeClaim, PersistentVolume, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Namespace, HorizontalPodAutoscaler, NetworkPolicy, PodDisruptionBudget, ResourceQuota, LimitRange.
+- **Scaling, network and limits:** an autoscaler, disruption budget or network policy added to a file applies to the workload already in it. Network rules are added by choosing direction, peer (Pods, namespace, IP range, DNS) and port. Checks cover missing CPU requests, budgets that block node drains, outbound rules without DNS, and limit values out of order.
 - **GPU:** pick `nvidia.com/gpu`, `amd.com/gpu` or Intel in a container's settings; it is written to `limits`. Node selector and tolerations are in their own sections.
 - **Permissions (RBAC):** on a ServiceAccount, open **Give this account permissions**, tick resources and actions, and the Role (or ClusterRole) and its binding are created. Or pick **Administrator**, **Developer** or **Viewer** to add only a binding to the built-in `admin`, `edit` or `view` ClusterRole. In a Role, actions are checkboxes and `apiGroups` follows the ticked resources. Resources are grouped (apps and Pods, network, settings and secrets, storage, accounts) with one box per group and one for all. Wildcards, `cluster-admin` and Secret access are pointed out.
 - Finds common mistakes: selectors that match nothing, missing resource limits, untagged images, references to missing objects.
@@ -465,7 +577,7 @@ These are checks for common mistakes, not full cluster schema validation. The ed
 | `add` / `set` / `remove` / `from` | Edit instructions, for example `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | Work with stages |
 | `build [file]` | Build with Docker or Podman (`--dry-run` shows the commands) |
-| `serve` | Start the web editor |
+| `serve` | Start the web editor (`--allow-registry-admin`: manage registries while running) |
 
 `file` defaults to `Dockerfile`, then `Containerfile`. Use `--lang ko|zh|ja` or `CONTAINEREDITOR_LANG`. `containereditor --help` lists every option. Exit codes: `0` ok, `1` problems found, `2` usage error, `3` build failed.
 
@@ -501,7 +613,7 @@ containereditor build --output folder --dest out/rootfs
 
 - The preview reads the file without building: files and users made by `RUN` are not shown.
 - Checks are this project's own rules; they do not catch every Docker/Podman error.
-- Private images that need a login cannot be checked.
+- Private images are checked only with a login (see Private registries).
 - Only well-known public registries are contacted. For your own registry: `CONTAINEREDITOR_REGISTRIES=harbor.example.com containereditor check`.
 - Docker Hub limits anonymous requests.
 - Editing `ARG`/`ENV` through forms or `set` can change comments and quoting inside that instruction.

@@ -108,6 +108,7 @@ export const K8S_UI_MESSAGES = {
   'k8s.ui.noOverview': ['Nothing to show yet.', '아직 표시할 내용이 없습니다.', '暂无内容。', '表示する内容はまだありません。'],
   'k8s.ui.link.selects': ['sends traffic to', '트래픽 전달', '将流量发送到', 'トラフィックの送り先'],
   'k8s.ui.link.routes': ['routes to', '라우팅', '路由到', 'ルーティング先'],
+  'k8s.ui.link.applies': ['applies to', '적용 대상', '应用于', '適用先'],
   'k8s.ui.link.uses': ['uses', '사용', '使用', '使用'],
   'k8s.ui.notInFile': ['not in this file', '이 파일에 없음', '不在此文件中', 'このファイルにありません'],
 
@@ -123,4 +124,14 @@ export const K8S_UI_MESSAGES = {
   'k8s.ui.linkedBase': ['Base image', '베이스 이미지', '基础镜像', 'ベースイメージ'],
 
   'k8s.ui.secretNotSaved': ['This file contains a Secret, so it is not auto-saved in the browser. Use Save before leaving the page.', 'Secret 이 있어 브라우저에 자동 저장하지 않습니다. 화면을 벗어나기 전에 저장하세요.', '文件包含 Secret，因此不会在浏览器中自动保存。离开页面前请点击保存。', 'Secret を含むためブラウザーに自動保存しません。ページを離れる前に保存してください。'],
+  'k8s.ui.short.HorizontalPodAutoscaler': ['automatic scaling', '자동 확장', '自动扩缩容', '自動スケール'],
+  'k8s.ui.help.HorizontalPodAutoscaler': ['Adds or removes Pods of a Deployment or StatefulSet according to CPU or memory use. The cluster needs metrics-server.', 'CPU·메모리 사용률에 따라 Deployment 나 StatefulSet 의 파드 수를 늘리고 줄입니다. 클러스터에 metrics-server 가 있어야 합니다.', '根据 CPU 或内存使用率增减 Deployment 或 StatefulSet 的 Pod。集群需要 metrics-server。', 'CPU やメモリの使用率に応じて Deployment や StatefulSet の Pod を増減します。metrics-server が必要です。'],
+  'k8s.ui.short.NetworkPolicy': ['who may connect', '통신 제한', '网络访问控制', '通信の制限'],
+  'k8s.ui.help.NetworkPolicy': ['Limits which traffic selected Pods accept or send. It works only if the cluster network plugin supports it.', '고른 파드가 받거나 보낼 수 있는 통신을 제한합니다. 클러스터의 네트워크 플러그인이 지원해야 동작합니다.', '限制所选 Pod 可接收或发出的流量。需要集群网络插件支持才会生效。', '選んだ Pod の受信・送信を制限します。クラスターのネットワークプラグインが対応している必要があります。'],
+  'k8s.ui.short.PodDisruptionBudget': ['keep Pods during maintenance', '점검 중 최소 파드 유지', '维护时保留 Pod', 'メンテナンス中の最低 Pod 数'],
+  'k8s.ui.help.PodDisruptionBudget': ['Keeps enough Pods running while nodes are drained for maintenance or upgrades.', '노드 점검이나 업그레이드로 drain 할 때 파드가 한꺼번에 내려가지 않게 합니다.', '在节点维护或升级执行 drain 时保证有足够的 Pod 运行。', 'ノードのメンテナンスや更新で drain するときに、必要な Pod 数を保ちます。'],
+  'k8s.ui.short.ResourceQuota': ['namespace totals', '네임스페이스 총량 제한', '命名空间配额', '名前空間の総量制限'],
+  'k8s.ui.help.ResourceQuota': ['Caps the total CPU, memory and number of objects of one namespace.', '네임스페이스 전체의 CPU·메모리·객체 수 상한을 정합니다.', '限制一个命名空间的 CPU、内存总量和对象数量。', '名前空間全体の CPU、メモリ、オブジェクト数の上限を決めます。'],
+  'k8s.ui.short.LimitRange': ['per-container defaults', '컨테이너별 기본값·제한', '容器默认值和限制', 'コンテナーごとの既定値'],
+  'k8s.ui.help.LimitRange': ['Gives containers of a namespace default requests and limits, and sets their minimum and maximum.', '네임스페이스의 컨테이너에 기본 requests·limits 를 주고 최소·최대를 정합니다.', '为命名空间内的容器提供默认请求和限制，并设定最小值和最大值。', '名前空間のコンテナーに既定の requests と limits を与え、最小と最大を決めます。'],
 };

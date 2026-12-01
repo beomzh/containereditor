@@ -9,7 +9,7 @@ const log = logger('AUTH');
 const DOCKER_HUB = 'registry-1.docker.io';
 
 /** "https://index.docker.io/v1/" -> "registry-1.docker.io"; "Harbor.example.com/team" keeps its path. */
-function normalizeKey(key) {
+export function normalizeKey(key) {
   const [host, ...path] = key.replace(/^https?:\/\//i, '').replace(/\/(v1|v2)?\/?$/, '').split('/');
   const name = host.toLowerCase();
   return [['docker.io', 'index.docker.io'].includes(name) ? DOCKER_HUB : name, ...path].join('/');

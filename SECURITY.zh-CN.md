@@ -21,6 +21,7 @@
 | 命令执行 | 不经 shell 启动 Docker/Podman；Dockerfile 写入临时文件，构建后删除。 |
 | 对外请求 | 在检查镜像时（含 `preview --online`）以及在编辑器中输入镜像标签时（标签建议），经 HTTPS 访问：`FROM` 中的已知公共仓库、其令牌服务、用于标签建议的 Docker Hub。其他主机仅在列入 `CONTAINEREDITOR_REGISTRIES` 时才会访问。无遥测。 |
 | 凭据 | 仓库登录信息只从 `CONTAINEREDITOR_AUTH_FILE` 指定的文件读取并保存在内存中，不写入日志、不发送给浏览器，仅通过 HTTPS 发送给对应仓库（及其登录服务）。此时能使用编辑器的人可以查询该账号可读的镜像信息（包括环境变量设置），请使用只读账号。构建时仍使用 Docker/Podman 自身的配置。 |
+| 仓库管理 | 以 `--allow-registry-admin` 启动才开启。需要单独的令牌（启动时打印，不放在网址中），拒绝其他来源，只接受 JSON。仅保存服务器能连接且登录成功的仓库。密码不写日志、不返回。`CONTAINEREDITOR_REGISTRY_FILE` 以 base64 编码（非加密）、权限 600 保存。持有管理员令牌的人可让服务器访问任意主机。 |
 | 依赖 | 仅一个运行时包 `yaml`（ISC，自身无依赖），由 lock 文件固定。 |
 | Kubernetes YAML | 仅编辑文件，不连接任何集群。含 Secret 的文档不会在浏览器中自动保存。 |
 

@@ -2,6 +2,7 @@
 
 import { parseImageRef } from '../public/core/imageref.js';
 import { loadAuth } from './auth.js';
+import { createStore } from './registry-store.js';
 import { logger } from './log.js';
 
 const ACCEPT = [
@@ -48,12 +49,19 @@ function editDistance(a, b) {
   return row[b.length];
 }
 
-export function createChecker(fetchImpl = fetch, { auth = loadAuth() } = {}) {
+const namedAtStart = (host) => (process.env.CONTAINEREDITOR_REGISTRIES ?? '').toLowerCase().split(',').map((h) => h.trim()).includes(host.toLowerCase());
+// Which message explains a failed connection.
+const failureKey = (reason) => (/ENOTFOUND|EAI_AGAIN/.test(String(reason)) ? 'reg.dns' : untrusted(reason) ? 'reg.tls' : 'reg.network');
+const untrusted = (reason) => /CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET)|ERR_TLS/.test(String(reason));
+
+export function createChecker(fetchImpl = fetch, { auth = loadAuth(), store = createStore() } = {}) {
   const request = (url, options = {}) => fetchImpl(url, { ...options, signal: AbortSignal.timeout(TIMEOUT_MS) });
 
   // A registry the operator logged in to is one they want to be contacted.
-  const allowed = (host) => allowedRegistry(host) || auth.hosts.includes(host.toLowerCase());
-  const loggedIn = (parsed) => Boolean(auth.credential(registryHost(parsed.registry), parsed.repository));
+  const allowed = (host) => allowedRegistry(host) || store.has(host) || auth.hosts.includes(host.toLowerCase());
+  // A login added while running replaces the one from the file for the same registry.
+  const credentialFor = (host, repository) => store.credential(host) ?? auth.credential(host, repository);
+  const loggedIn = (parsed) => Boolean(credentialFor(registryHost(parsed.registry), parsed.repository));
 
   // On 401, answer with a token (using the login for this registry, if any) and retry once.
   async function authed(url, options, session) {
@@ -62,7 +70,8 @@ export function createChecker(fetchImpl = fetch, { auth = loadAuth() } = {}) {
     if (res.status !== 401 || session.authorization) return res;
     const challenge = res.headers.get('www-authenticate') ?? '';
     const host = new URL(url).host;
-    const login = auth.credential(host, session.repository);
+    // A registry being verified brings its own login, which is not stored yet.
+    const login = session.credential === undefined ? credentialFor(host, session.repository) : session.credential;
     if (/^Basic /i.test(challenge) && login) {
       session.authorization = `Basic ${login}`;
       return authed(url, options, session);
@@ -78,7 +87,7 @@ export function createChecker(fetchImpl = fetch, { auth = loadAuth() } = {}) {
     for (const key of ['service', 'scope']) if (params[key]) tokenUrl.searchParams.set(key, params[key]);
     // The password goes only to the registry itself, its known login service, or a host named by the operator.
     const trusted = tokenUrl.host === host || LOGIN_HOSTS[host] === tokenUrl.host
-      || (process.env.CONTAINEREDITOR_REGISTRIES ?? '').toLowerCase().split(',').map((h) => h.trim()).includes(tokenUrl.host);
+      || namedAtStart(tokenUrl.host) || store.has(tokenUrl.host);
     if (login && !trusted) log('warn', `login not sent to ${tokenUrl.host}; add it to CONTAINEREDITOR_REGISTRIES if it serves ${host}`);
     const tokenRes = await request(tokenUrl, login && trusted ? { headers: { Authorization: `Basic ${login}` } } : {});
     if (!tokenRes.ok) return res;
@@ -224,15 +233,40 @@ export function createChecker(fetchImpl = fetch, { auth = loadAuth() } = {}) {
     } catch (e) {
       const reason = e.cause?.code ?? e.name;
       log('error', `check failed: ref=${ref} reason=${reason} ${e.message}`);
-      return { status: 'error', key: 'reg.network', params: { reason } };
+      return { status: 'error', key: failureKey(reason), params: { reason } };
     }
-    log('info', `ref=${ref} platform=${platform} status=${value.status}`);
+    const missing = value.platformMissing ? ` platformMissing=true available=${(value.platforms ?? []).join(',')}` : '';
+    log('info', `ref=${ref} platform=${platform} status=${value.status}${missing}`);
     if (fetchImpl === fetch && (value.status === 'exists' && !value.configError || value.status === 'not_found')) {
       cache.set(key, { at: Date.now(), value });
     }
     return value;
   }
 
+  /**
+   * Connects to a registry the operator wants to add, and logs in when a credential is given.
+   * { ok: true, login: 'verified' | 'none' | 'needed' | 'unchecked' } or { ok: false, key, params }.
+   */
+  async function verify(host, credential = null) {
+    const url = `https://${host}/v2/`;
+    try {
+      const first = await request(url, {});
+      if (first.status === 200) return { ok: true, login: credential ? 'unchecked' : 'none' };
+      if (first.status !== 401) return { ok: false, key: 'admin.notRegistry', params: { status: first.status } };
+      if (!credential) return { ok: true, login: 'needed' };
+      const res = await authed(url, {}, { repository: '', credential });
+      if (res.status === 200) return { ok: true, login: 'verified' };
+      return { ok: false, key: 'admin.loginFailed', params: { status: res.status } };
+    } catch (e) {
+      const reason = e.cause?.code ?? e.name;
+      log('warn', `verify failed: host=${host} reason=${reason}`);
+      return { ok: false, key: failureKey(reason), params: { reason } };
+    }
+  }
+
   checkImage.listTags = listTags;
+  checkImage.verify = verify;
+  // Answers obtained with a removed login must not be served again.
+  checkImage.forget = () => { cache.clear(); tagCache.clear(); };
   return checkImage;
 }

@@ -28,10 +28,10 @@ export const localAddresses = (interfaces = networkInterfaces()) => Object.value
   .filter((i) => i && !i.internal && (i.family === 'IPv4' || i.family === 4) && !i.address.startsWith('169.254.'))
   .map((i) => i.address);
 
-export function accessToken(given) {
+export function accessToken(given, name = 'CONTAINEREDITOR_ACCESS_TOKEN') {
   if (!given) return randomBytes(24).toString('hex');
   // It travels in a URL and a cookie.
-  if (given.length < MIN_TOKEN || !/^[\w.~-]+$/.test(given)) throw new LocalizedError('remote.badToken', { min: MIN_TOKEN });
+  if (given.length < MIN_TOKEN || !/^[\w.~-]+$/.test(given)) throw new LocalizedError('remote.badToken', { name, min: MIN_TOKEN });
   return given;
 }
 
