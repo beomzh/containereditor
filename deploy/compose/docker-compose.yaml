@@ -13,6 +13,12 @@ services:
       # Only this machine unless EDITOR_BIND says otherwise.
       - "${EDITOR_BIND:-127.0.0.1}:${EDITOR_PORT:-4173}:4173"
     command: serve ${EDITOR_SERVE_ARGS:-}
+    # Console output (docker compose logs) is rotated too.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     environment:
       CONTAINEREDITOR_LANG: ${CONTAINEREDITOR_LANG:-}
       CONTAINEREDITOR_REGISTRIES: ${CONTAINEREDITOR_REGISTRIES:-}
@@ -21,8 +27,11 @@ services:
       CONTAINEREDITOR_ACCESS_TOKEN: ${CONTAINEREDITOR_ACCESS_TOKEN:-}
       CONTAINEREDITOR_ADMIN_TOKEN: ${CONTAINEREDITOR_ADMIN_TOKEN:-}
       NODE_EXTRA_CA_CERTS: ${NODE_EXTRA_CA_CERTS:-}
+      CONTAINEREDITOR_LOG_FILE: ${CONTAINEREDITOR_LOG_FILE-/data/logs/containereditor.log}
+      CONTAINEREDITOR_LOG_MAX_SIZE: ${CONTAINEREDITOR_LOG_MAX_SIZE:-10m}
+      CONTAINEREDITOR_LOG_MAX_FILES: ${CONTAINEREDITOR_LOG_MAX_FILES:-5}
     volumes:
-      # Registries added in the web editor. Holds logins: protect it like a password.
+      # Registries added in the web editor and log files. Holds logins: protect it like a password.
       - registry-data:/data
       # auth.json and ca.pem, if you use them.
       - ./config:/config:ro

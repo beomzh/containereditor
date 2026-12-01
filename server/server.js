@@ -14,7 +14,7 @@ import { createStore, registryName, basicCredential } from './registry-store.js'
 import { loadAuth } from './auth.js';
 import { detectEngine, planBuild, runBuild, commandLines } from './builder.js';
 import { LocalizedError } from '../public/core/i18n.js';
-import { logger, setVerbose } from './log.js';
+import { logger, setVerbose, describeLogFile } from './log.js';
 import { createGate, isLoopback, accessToken, localAddresses } from './access.js';
 
 const ROOT = fileURLToPath(new URL('../public', import.meta.url));
@@ -270,6 +270,7 @@ export function createApp({
  */
 export function serve({ port = 4173, container = process.env.CONTAINEREDITOR_CONTAINER === '1', ...options } = {}) {
   setVerbose(true);
+  describeLogFile();
   const allowHosts = options.allowHosts ?? [];
   const anyIp = Boolean(options.allowAnyIp);
   const remote = anyIp || allowHosts.length > 0;

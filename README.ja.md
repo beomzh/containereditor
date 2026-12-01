@@ -175,6 +175,29 @@ podman run --rm --init -p 127.0.0.1:4173:4173 -e CONTAINEREDITOR_REGISTRIES=regi
 | `CONTAINEREDITOR_ACCESS_TOKEN` | リモートアクセストークンを固定 (16 文字以上) |
 | `NODE_EXTRA_CA_CERTS` | プライベート CA の PEM ファイル |
 | `CONTAINEREDITOR_LANG` | 既定の言語: `en`、`ko`、`zh`、`ja` |
+| `CONTAINEREDITOR_LOG_FILE` | ログをこのファイルにも記録 (既定は無効) |
+| `CONTAINEREDITOR_LOG_MAX_SIZE` | このサイズでログファイルを切り替え (既定 10m) |
+| `CONTAINEREDITOR_LOG_MAX_FILES` | 残す過去ログの数 (既定 5) |
+
+### ログ
+
+エディターはイメージ確認、レジストリの追加と削除 (接続元アドレスを含む)、拒否した管理者トークン、ビルド、エラーを記録します。パスワードとトークンは記録しません。ファイルを指定すると保存され、サイズで切り替わり (`editor.log` → `editor.log.1` …)、所有者のみ読めます。
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 \
+  -v containereditor-data:/data -e CONTAINEREDITOR_LOG_FILE=/data/logs/containereditor.log \
+  containereditor serve --allow-any-ip
+```
+
+compose はすでに `/data/logs/containereditor.log` に記録し (10 MB、過去 5 ファイル)、コンソールログも制限します。読み方:
+
+```bash
+podman exec containereditor tail -f /data/logs/containereditor.log
+```
+
+```bash
+cd deploy/compose && podman-compose -f podman-compose.yaml exec containereditor tail -f /data/logs/containereditor.log
+```
 
 ## Docker を使わない場合 (npm)
 

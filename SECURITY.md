@@ -23,6 +23,7 @@ Only the latest minor release receives security fixes until 1.0.
 | Credentials | Registry logins are read only from the file named by `CONTAINEREDITOR_AUTH_FILE`, kept in memory, never logged or sent to the browser, and sent over HTTPS only to that registry (and its login service). Anyone who can use the editor can then look up images that account can read, including their environment settings: use a read-only account. Builds use Docker/Podman’s own configuration. |
 | Registry admin | Off unless started with `--allow-registry-admin`. Needs its own token (printed at start, never in a URL), rejects other origins, accepts JSON only. A registry is stored only after the server reached it and any login worked. Passwords are never logged or returned. `CONTAINEREDITOR_REGISTRY_FILE` stores them base64 encoded (not encrypted) with mode 600. The admin token holder can make the server contact any host. |
 | Dependencies | One runtime package, `yaml` (ISC, no dependencies of its own), pinned with a lock file. |
+| Logs | Written to stderr, and to `CONTAINEREDITOR_LOG_FILE` when set (mode 600, rotated by size). They contain image names and client addresses, never passwords or tokens. The start messages on the console, which include tokens, are not written to the file. |
 | Kubernetes YAML | Files are edited only; no cluster is contacted. Documents containing a Secret are not autosaved in the browser. |
 
 ## What it does not protect against

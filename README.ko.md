@@ -175,6 +175,29 @@ podman run --rm --init -p 127.0.0.1:4173:4173 -e CONTAINEREDITOR_REGISTRIES=regi
 | `CONTAINEREDITOR_ACCESS_TOKEN` | 원격 접속 토큰 고정 (16자 이상) |
 | `NODE_EXTRA_CA_CERTS` | 사설 CA 의 PEM 파일 |
 | `CONTAINEREDITOR_LANG` | 기본 언어: `en`, `ko`, `zh`, `ja` |
+| `CONTAINEREDITOR_LOG_FILE` | 로그를 이 파일에도 기록 (기본은 끔) |
+| `CONTAINEREDITOR_LOG_MAX_SIZE` | 이 크기가 되면 로그 파일 교체 (기본 10m) |
+| `CONTAINEREDITOR_LOG_MAX_FILES` | 남길 이전 로그 파일 수 (기본 5) |
+
+### 로그
+
+에디터는 이미지 확인, 레지스트리 추가·제거(접속한 주소 포함), 거부된 관리자 토큰, 빌드, 오류를 기록합니다. 비밀번호와 토큰은 기록하지 않습니다. 파일을 지정하면 남으며, 크기에 따라 교체되고(`editor.log` → `editor.log.1` …) 소유자만 읽을 수 있습니다.
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 \
+  -v containereditor-data:/data -e CONTAINEREDITOR_LOG_FILE=/data/logs/containereditor.log \
+  containereditor serve --allow-any-ip
+```
+
+compose 는 이미 `/data/logs/containereditor.log` 에 기록하고(10 MB, 이전 파일 5개) 콘솔 로그 크기도 제한합니다. 읽는 방법:
+
+```bash
+podman exec containereditor tail -f /data/logs/containereditor.log
+```
+
+```bash
+cd deploy/compose && podman-compose -f podman-compose.yaml exec containereditor tail -f /data/logs/containereditor.log
+```
 
 ## Docker 없이 쓰기 (npm)
 

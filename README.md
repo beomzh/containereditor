@@ -178,6 +178,29 @@ Anything after the image name is given to the editor, not to the environment: `c
 | `CONTAINEREDITOR_ACCESS_TOKEN` | Fixed remote access token (16+ characters) |
 | `NODE_EXTRA_CA_CERTS` | PEM file of a private CA |
 | `CONTAINEREDITOR_LANG` | Default language: `en`, `ko`, `zh`, `ja` |
+| `CONTAINEREDITOR_LOG_FILE` | Also write logs to this file (off by default) |
+| `CONTAINEREDITOR_LOG_MAX_SIZE` | Rotate the log file at this size (default 10m) |
+| `CONTAINEREDITOR_LOG_MAX_FILES` | Rotated files to keep (default 5) |
+
+### Logs
+
+The editor logs image checks, registry changes (with the client address), refused admin tokens, builds and errors. Passwords and tokens are not logged. Set a file to keep them; it is rotated by size (`editor.log` → `editor.log.1` …) and readable by its owner only.
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 \
+  -v containereditor-data:/data -e CONTAINEREDITOR_LOG_FILE=/data/logs/containereditor.log \
+  containereditor serve --allow-any-ip
+```
+
+Compose already writes `/data/logs/containereditor.log` (10 MB, 5 older files) and limits the console log. To read it:
+
+```bash
+podman exec containereditor tail -f /data/logs/containereditor.log
+```
+
+```bash
+cd deploy/compose && podman-compose -f podman-compose.yaml exec containereditor tail -f /data/logs/containereditor.log
+```
 
 ## Without Docker (npm)
 

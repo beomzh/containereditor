@@ -175,6 +175,29 @@ podman run --rm --init -p 127.0.0.1:4173:4173 -e CONTAINEREDITOR_REGISTRIES=regi
 | `CONTAINEREDITOR_ACCESS_TOKEN` | 固定远程访问令牌（16 位以上） |
 | `NODE_EXTRA_CA_CERTS` | 私有 CA 的 PEM 文件 |
 | `CONTAINEREDITOR_LANG` | 默认语言：`en`、`ko`、`zh`、`ja` |
+| `CONTAINEREDITOR_LOG_FILE` | 同时把日志写入该文件（默认关闭） |
+| `CONTAINEREDITOR_LOG_MAX_SIZE` | 日志文件达到该大小时轮转（默认 10m） |
+| `CONTAINEREDITOR_LOG_MAX_FILES` | 保留的历史日志文件数（默认 5） |
+
+### 日志
+
+编辑器记录镜像检查、仓库添加与删除（含客户端地址）、被拒绝的管理员令牌、构建和错误。不记录密码和令牌。指定文件即可保留，按大小轮转（`editor.log` → `editor.log.1` …），仅所有者可读。
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 \
+  -v containereditor-data:/data -e CONTAINEREDITOR_LOG_FILE=/data/logs/containereditor.log \
+  containereditor serve --allow-any-ip
+```
+
+compose 已写入 `/data/logs/containereditor.log`（10 MB，保留 5 个历史文件），并限制控制台日志大小。查看方法：
+
+```bash
+podman exec containereditor tail -f /data/logs/containereditor.log
+```
+
+```bash
+cd deploy/compose && podman-compose -f podman-compose.yaml exec containereditor tail -f /data/logs/containereditor.log
+```
 
 ## 不用 Docker（npm）
 

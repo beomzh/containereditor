@@ -48,6 +48,9 @@ export const HELP = [
       ['CONTAINEREDITOR_ACCESS_TOKEN', ['Fixed remote access token (16+ characters)', '원격 접속 토큰 고정 (16자 이상)', '固定远程访问令牌（16 位以上）', 'アクセストークンを固定 (16 文字以上)']],
       ['NODE_EXTRA_CA_CERTS', ['PEM file of a private CA', '사설 CA 의 PEM 파일', '私有 CA 的 PEM 文件', 'プライベート CA の PEM ファイル']],
       ['CONTAINEREDITOR_LANG', ['Default language: en, ko, zh, ja', '기본 언어: en, ko, zh, ja', '默认语言：en、ko、zh、ja', '既定の言語: en, ko, zh, ja']],
+      ['CONTAINEREDITOR_LOG_FILE', ['Also write logs to this file (off by default)', '로그를 이 파일에도 기록 (기본은 끔)', '同时把日志写入该文件（默认关闭）', 'ログをこのファイルにも記録 (既定は無効)']],
+      ['CONTAINEREDITOR_LOG_MAX_SIZE', ['Rotate the log file at this size (default 10m)', '이 크기가 되면 로그 파일 교체 (기본 10m)', '日志文件达到该大小时轮转（默认 10m）', 'このサイズでログファイルを切り替え (既定 10m)']],
+      ['CONTAINEREDITOR_LOG_MAX_FILES', ['Rotated files to keep (default 5)', '남길 이전 로그 파일 수 (기본 5)', '保留的历史日志文件数（默认 5）', '残す過去ログの数 (既定 5)']],
     ],
   },
   {
