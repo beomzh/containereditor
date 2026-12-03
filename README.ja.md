@@ -120,6 +120,16 @@ Podman ではこのコンテナー内でイメージをビルドできません�
 
 compose ファイルは**既定で他のコンピューターに公開します** (ポート 4173、平文の HTTP)。起動前に `.env` で `CONTAINEREDITOR_PASSWORD` を指定してください。指定がないと起動しません。このマシンだけで使う場合は `EDITOR_BIND=127.0.0.1` と `EDITOR_SERVE_ARGS=" "` を指定します。
 
+**更新後は先に `down` してください。** `up -d --build` だけでは新しいイメージは作られますが、古いコンテナがそのまま動き続けます。名前の横のバージョン (ホバーで起動時刻) で実際に動いているものを確認できます:
+
+```bash
+podman-compose -f podman-compose.yaml down
+```
+
+```bash
+podman-compose -f podman-compose.yaml up -d --build
+```
+
 Docker 用と Podman 用の compose ファイルは `deploy/compose/` にあります。リポジトリを取得して実行します:
 
 ```bash

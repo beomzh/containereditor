@@ -123,6 +123,16 @@ Building images is not available inside this container with Podman. To build, in
 
 The Compose files **open the editor to other computers** (port 4173, plain HTTP). Set `CONTAINEREDITOR_PASSWORD` in `.env` before starting: without it the editor does not start. For this machine only, set `EDITOR_BIND=127.0.0.1` and `EDITOR_SERVE_ARGS=" "`.
 
+**After an update, `down` first.** `up -d --build` alone builds the new image but keeps the old container running. The version next to the name at the top (hover for the start time) shows what is really running:
+
+```bash
+podman-compose -f podman-compose.yaml down
+```
+
+```bash
+podman-compose -f podman-compose.yaml up -d --build
+```
+
 Compose files for Docker and Podman are in `deploy/compose/`. Run these from your own copy of the repository:
 
 ```bash

@@ -120,6 +120,16 @@ podman logs containereditor
 
 compose 文件**默认向其他电脑开放**（端口 4173，明文 HTTP）。启动前请在 `.env` 中设置 `CONTAINEREDITOR_PASSWORD`，否则编辑器不会启动。仅本机使用时设置 `EDITOR_BIND=127.0.0.1` 和 `EDITOR_SERVE_ARGS=" "`。
 
+**更新后请先 `down`。** 只执行 `up -d --build` 会构建新镜像，但旧容器仍在运行。名称旁的版本号（悬停可见启动时间）显示实际运行的版本：
+
+```bash
+podman-compose -f podman-compose.yaml down
+```
+
+```bash
+podman-compose -f podman-compose.yaml up -d --build
+```
+
 Docker 和 Podman 的 compose 文件在 `deploy/compose/`。请克隆仓库后运行：
 
 ```bash

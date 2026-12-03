@@ -120,6 +120,16 @@ Podman 에서는 이 컨테이너 안에서 이미지 빌드를 할 수 없습�
 
 compose 파일은 **기본적으로 다른 컴퓨터에 엽니다**(포트 4173, 암호화 없는 HTTP). 시작하기 전에 `.env` 에 `CONTAINEREDITOR_PASSWORD` 를 지정하세요. 없으면 에디터가 시작하지 않습니다. 이 컴퓨터에서만 쓰려면 `EDITOR_BIND=127.0.0.1` 과 `EDITOR_SERVE_ARGS=" "` 를 지정합니다.
 
+**업데이트 후에는 먼저 `down` 하세요.** `up -d --build` 만 하면 새 이미지는 만들어지지만 기존 컨테이너가 계속 돕니다. 위쪽 이름 옆의 버전(마우스를 올리면 시작 시각)으로 실제 실행 중인 것을 확인할 수 있습니다:
+
+```bash
+podman-compose -f podman-compose.yaml down
+```
+
+```bash
+podman-compose -f podman-compose.yaml up -d --build
+```
+
 Docker 용과 Podman 용 compose 파일이 `deploy/compose/` 에 있습니다. 저장소를 받아 실행합니다:
 
 ```bash

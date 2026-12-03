@@ -10,6 +10,7 @@ import { attachRegistryAdmin } from './registry-admin.js';
 import { attachHelp } from './help.js';
 import { attachServerFiles } from './files.js';
 import { attachPanels } from './panels.js';
+import { attachVersion } from './version.js';
 import { completeDockerfile, COMMON_IMAGES, S2I_IMAGES, LABEL_KEYS } from './core/complete-dockerfile.js';
 import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, foldButtons, closeChoices } from './editing.js';
 import { attachAutocomplete } from './autocomplete.js';
@@ -651,6 +652,7 @@ function applyLanguage(next) {
   $('keys').title = 'F1';
   buildPanel.relabel();
   relabelPanels();
+  relabelVersion();
 }
 
 const buildPanel = createBuildPanel({
@@ -669,6 +671,7 @@ attachKeys(source, { unit: '    ' });
 attachShortcutHelp($('keys'), t);
 attachHelp($('help'), () => lang, t);
 const relabelPanels = attachPanels(document.querySelector('main'), t);
+const relabelVersion = attachVersion($('version'), t);
 attachServerFiles($('serverfiles'), t, {
   current: () => ({ name: $('filename').value || 'Dockerfile', content: source.value }),
   load: (name, content) => openFile(new File([content], name)),

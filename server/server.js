@@ -2,6 +2,7 @@
 // with --allow-host (then a user name and password are required) or it runs inside a container.
 
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
@@ -30,6 +31,7 @@ const TYPES = {
 };
 const MAX_BODY = 600 * 1024;
 const log = logger('SERVER');
+const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 function send(res, status, body, type = 'application/json; charset=utf-8') {
   res.writeHead(status, {
@@ -80,6 +82,7 @@ export function createApp({
   dnsServers = getServers,
 } = {}) {
   const root = resolve(workspace);
+  const started = new Date().toISOString();
   let building = false;
   const gate = createGate({ allowHosts, anyIp: allowAnyIp, login });
   // With remote access on, building stays limited to this machine unless allowed explicitly.
@@ -255,6 +258,8 @@ export function createApp({
       if (['/api/files', '/api/files/content', '/api/files/save'].includes(url.pathname)) return await handleFiles(req, res, url);
       if (req.method !== 'GET') return json(res, 405, { message: 'method not allowed' });
 
+      // Which build is running, and since when: a container that was not recreated shows an old start time.
+      if (url.pathname === '/api/version') return json(res, 200, { version: VERSION, started });
       if (url.pathname === '/api/info') {
         const blocked = allowBuild && buildBlocked(req);
         return json(res, 200, { buildEnabled: allowBuild && !blocked, ...(blocked ? { remoteBuildBlocked: true } : {}), ...(allowRegistryAdmin ? { registryAdmin: true } : {}) });
@@ -297,6 +302,7 @@ export function createApp({
  */
 export function serve({ port = 4173, container = process.env.CONTAINEREDITOR_CONTAINER === '1', ...options } = {}) {
   setVerbose(true);
+  log('info', `Container Editor v${VERSION}`);
   describeLogFile();
   const allowHosts = options.allowHosts ?? [];
   const anyIp = Boolean(options.allowAnyIp);

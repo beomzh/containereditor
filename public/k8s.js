@@ -2,6 +2,7 @@ import { attachRegistryAdmin } from './registry-admin.js';
 import { attachHelp } from './help.js';
 import { attachServerFiles } from './files.js';
 import { attachPanels } from './panels.js';
+import { attachVersion } from './version.js';
 import { createK8s, KINDS, LABEL_NAMES } from './core/k8s.js';
 import { ANNOTATIONS, annotationKeysFor, labelFits, isKindSpecificLabel } from './core/annotations.js';
 import { completeK8s } from './core/complete-k8s.js';
@@ -31,6 +32,8 @@ const SECRET_KIND = /(^|[\s{,-])["']?kind["']?\s*:\s*(!!str\s+)?["']?Secret(List
 let lang = 'en';
 let k8s = null;
 let renderHelm = () => {};
+let relabelPanels = () => {};
+let relabelVersion = () => {};
 
 // The whole file. The textarea shows all of it, or only the checked objects.
 let fullText = '';
@@ -1121,6 +1124,8 @@ function applyLanguage(next) {
   $('language').value = lang;
   $('suggest').title = t('c.hint');
   $('keys').title = 'F1';
+  relabelPanels();
+  relabelVersion();
 }
 
 // ---------- events and start ----------
@@ -1175,7 +1180,9 @@ $('undo').addEventListener('click', undo);
 $('redo').addEventListener('click', redo);
 $('check').addEventListener('click', checkImages);
 attachHelp($('help'), () => lang, t);
-const relabelPanels = attachPanels(document.querySelector('main'), t);
+relabelPanels = attachPanels(document.querySelector('main'), t);
+relabelVersion = attachVersion($('version'), t);
+relabelPanels();
 attachServerFiles($('serverfiles'), t, {
   current: () => ({ name: $('filename').value || 'k8s.yaml', content: fullText }),
   load: (name, content) => openFile(new File([content], name)),
