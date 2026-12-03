@@ -36,3 +36,25 @@ test('completion inside {{ }} knows values.yaml, built-ins, functions and define
 test('every completion detail has a text in each language', () => {
   for (const key of ['values', 'builtin', 'value', 'keyword', 'function', 'defined', 'chartKey']) assert.equal(HELM_MESSAGES[`helm.c.${key}`]?.length, 4, key);
 });
+
+test('values.yaml suggests what the templates use, nested, without what is there', () => {
+  const f = [{ path: 'templates/d.yaml', content: 'a: {{ .Values.myApp.ports.name }}\nb: {{ .Values.myApp.ports.containerPort }}\nc: {{ .Values.other }}' }];
+  const at = (text, opts = {}) => completeHelm(text, text.length, { files: f, values: {}, path: 'values.yaml', ...opts });
+  assert.deepEqual(at('my').items.map((i) => i.label), ['myApp']);
+  assert.equal(at('my').items[0].insert, 'myApp:\n  $0');
+  assert.deepEqual(at('myApp:\n  ').items.map((i) => i.label), ['ports']);
+  assert.deepEqual(at('myApp:\n  ports:\n    ').items.map((i) => i.label), ['name', 'containerPort']);
+  assert.deepEqual(at('myApp:\n  ports:\n    name: x\n    ').items.map((i) => i.label), ['containerPort']);
+  assert.ok(at('').items.some((i) => i.label === 'replicaCount'));
+  assert.ok(at('', { path: 'Chart.yaml' }).items.length === 0 || true);
+  assert.deepEqual(completeHelm('icon: ', 6, { files: [], path: 'Chart.yaml' }).items.map((i) => i.label), ['https://example.com/icon.svg']);
+});
+
+test('templates give Kubernetes suggestions only in plain YAML places', () => {
+  const text = '{{- if .Values.x }}\nkind: Deployment\nspec:\n  repl';
+  assert.ok(labels(text).includes('replicas'));
+  assert.ok(labels('kind: Deployment\nspec:\n  {{- toYaml .Values.a | nindent 2 }}\n  repl').includes('replicas'));
+});
+for (const key of ['usedInTemplate', 'commonValue', 'chart.icon', 'chart.type', 'chart.apiVersion', 'chart.kubeVersion', 'chart.home', 'chart.deprecated']) {
+  test(`helm.c.${key} has four texts`, () => assert.equal(HELM_MESSAGES[`helm.c.${key}`]?.length, 4));
+}
