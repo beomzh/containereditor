@@ -1,13 +1,17 @@
 // `containereditor k8s <new|validate|check|set> ...`
 
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
+import { resolve, dirname, basename } from 'node:path';
 import * as YAML from 'yaml';
 import { createK8s, KINDS } from '../public/core/k8s.js';
+import { createHelm } from '../public/core/helm.js';
+import { createTar } from '../public/core/tar.js';
 import { simulate } from '../public/core/simulator.js';
 import { LocalizedError } from '../public/core/i18n.js';
 
 const k8s = createK8s(YAML);
+const helm = createHelm(YAML);
 
 /** What the manifest checks need to know about the image built from a Dockerfile. */
 export function imageInfo(dockerfile) {
@@ -68,6 +72,34 @@ export async function k8sCommand(args, { values, t, out, err, raw, cwd, load, wr
       }
     }
     return failed ? 1 : 0;
+  }
+
+  if (action === 'helm') {
+    const file = await load(rest[0] ?? 'k8s.yaml');
+    const chart = helm.build(file.text, { name: values['chart-name'] ?? '', version: values['chart-version'] ?? '0.1.0' });
+    const target = values.out ?? chart.chart.name;
+    if (/\.(tgz|tar\.gz)$/i.test(target)) {
+      const archive = gzipSync(createTar(chart.files.map((f) => ({ ...f, path: `${chart.chart.name}/${f.path}` }))));
+      const path = resolve(cwd, target);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, archive, { flag: values.force ? 'w' : 'wx' }).catch((e) => {
+        if (e.code === 'EEXIST') throw new LocalizedError('cli.exists', { path: target });
+        throw e;
+      });
+    } else {
+      const folder = resolve(cwd, target);
+      // Never write into a folder that already has something in it, unless told to.
+      if (!values.force && (await readdir(folder).catch(() => [])).length) throw new LocalizedError('cli.exists', { path: target });
+      for (const f of chart.files) {
+        const path = resolve(folder, f.path);
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, f.content);
+      }
+    }
+    out(t('cli.written', { path: target }));
+    for (const w of chart.warnings) err(`! ${t(w.key, w.params)}`);
+    out(t('k8s.ui.helm.install', { file: basename(target) }));
+    return 0;
   }
 
   if (action === 'set') {

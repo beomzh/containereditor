@@ -581,10 +581,17 @@ Open **Kubernetes** at the top of the web editor. Fill in the form on the left; 
 - Secret values are shown masked and are never saved in the browser.
 - **Choose objects** with the checkboxes: the editor and the problem list show only the checked ones, edits are written back into the whole file, and **Save selected** writes only those. **Delete selected** and **Delete all** ask first and can be undone. For the chosen ones: set one namespace, change a label value everywhere (labels, selectors, Pod templates), or add a label. Renaming an object updates the references to it.
 - The connection list marks Deployment ↔ Service ↔ Ingress/Route: `✓` fine, `!` mismatch, `?` not in the file.
+- **Helm chart:** the **Helm chart** card on the right (or the command below) turns the YAML into a chart that renders to the same objects. Images, replicas, resources, hosts, sizes and Secret values go to `values.yaml`; Secret values are never copied, so the install asks for them. The namespace is left to `helm install -n`, and `Namespace` objects are not in the chart.
 
 ```bash
 containereditor k8s new Deployment
 ```
+
+```bash
+containereditor k8s helm k8s.yaml --chart-name shop --chart-version 1.0.0 --out shop-1.0.0.tgz
+```
+
+The command also writes a folder (`--out shop`) and refuses to overwrite one that is not empty without `--force`. Install it with `helm install shop ./shop-1.0.0.tgz --set dbSecret.password=…`.
 
 ```bash
 containereditor k8s validate k8s.yaml --dockerfile Dockerfile
@@ -603,6 +610,7 @@ These are checks for common mistakes, not full cluster schema validation. The ed
 | `add` / `set` / `remove` / `from` | Edit instructions, for example `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | Work with stages |
 | `build [file]` | Build with Docker or Podman (`--dry-run` shows the commands) |
+| `k8s helm [file]` | Make a Helm chart from Kubernetes YAML (`--chart-name`, `--chart-version`, `--out DIR\|FILE.tgz`) |
 | `serve` | Start the web editor (`--allow-registry-admin`: manage registries while running) |
 
 `file` defaults to `Dockerfile`, then `Containerfile`. Use `--lang ko|zh|ja` or `CONTAINEREDITOR_LANG`. `containereditor --help` lists every option. Exit codes: `0` ok, `1` problems found, `2` usage error, `3` build failed.

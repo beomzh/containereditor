@@ -13,6 +13,8 @@ import { attachKeys, attachChoices, attachShortcutHelp, liveInput, collapsible, 
 import { K8S_MESSAGES } from './core/k8s-i18n.js';
 import { K8S_UI_MESSAGES } from './k8s-ui-i18n.js';
 import { simulate } from './core/simulator.js';
+import { createHelm } from './core/helm.js';
+import { createHelmCard } from './helm-ui.js';
 import { LANGUAGES, translate, normalizeLang } from './core/i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -28,6 +30,7 @@ const SECRET_KIND = /(^|[\s{,-])["']?kind["']?\s*:\s*(!!str\s+)?["']?Secret(List
 
 let lang = 'en';
 let k8s = null;
+let renderHelm = () => {};
 
 // The whole file. The textarea shows all of it, or only the checked objects.
 let fullText = '';
@@ -1046,6 +1049,7 @@ function renderSide() {
   renderOverview();
   renderImages();
   renderDockerfile();
+  renderHelm();
 }
 
 // ---------- image check ----------
@@ -1246,6 +1250,7 @@ applyLanguage(startLang);
 try {
   const YAML = await import('/vendor/yaml/index.js');
   k8s = createK8s(YAML);
+  renderHelm = createHelmCard({ root: $('helm'), h, t, helm: createHelm(YAML), text: () => fullText, toast });
   setFull(saved?.text ?? starter());
   $('filename').value = saved?.name || 'k8s.yaml';
   lastSaved = fullText;

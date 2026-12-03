@@ -328,4 +328,11 @@ export const K8S_MESSAGES = {
   'k8s.field.minMemory': ['Minimum (memory)', '최소 (메모리)', '最小 (内存)', '最小 (メモリ)'],
   'k8s.field.maxCpu': ['Maximum (CPU)', '최대 (CPU)', '最大 (CPU)', '最大 (CPU)'],
   'k8s.field.maxMemory': ['Maximum (memory)', '최대 (메모리)', '最大 (内存)', '最大 (メモリ)'],
+  'k8s.err.helmSyntax': ['The YAML cannot be turned into a chart: {detail}', 'YAML 을 차트로 만들 수 없습니다: {detail}', '无法把该 YAML 生成图表：{detail}', 'この YAML をチャートにできません: {detail}'],
+  'k8s.err.helmEmpty': ['There is no object to put in a chart.', '차트에 넣을 오브젝트가 없습니다.', '没有可放入图表的对象。', 'チャートに入れるオブジェクトがありません。'],
+  'k8s.err.helmName': ['The chart name must be lowercase letters, digits and "-", at most 53 characters: "{name}"', '차트 이름은 소문자, 숫자, "-" 로 53자 이하여야 합니다: "{name}"', '图表名称只能是小写字母、数字和 "-"，最长 53 个字符："{name}"', 'チャート名は小文字、数字、"-" で 53 文字以下にしてください: "{name}"'],
+  'k8s.err.helmVersion': ['The chart version must look like 1.2.3: "{version}"', '차트 버전은 1.2.3 형식이어야 합니다: "{version}"', '图表版本必须类似 1.2.3："{version}"', 'チャートのバージョンは 1.2.3 の形式にしてください: "{version}"'],
+  'k8s.diag.helmNamespace': ['The namespace ({names}) is removed from the objects: they go into the namespace of the release (helm install -n).', '오브젝트에서 네임스페이스({names})를 뺐습니다. 설치할 때의 네임스페이스(helm install -n)에 들어갑니다.', '已从对象中去掉命名空间（{names}），将使用发布时的命名空间（helm install -n）。', 'オブジェクトから名前空間 ({names}) を外しました。リリースの名前空間 (helm install -n) に入ります。'],
+  'k8s.diag.helmNamespaceObject': ['The Namespace object ({names}) is not in the chart. Use helm install --create-namespace.', 'Namespace 오브젝트({names})는 차트에 넣지 않았습니다. helm install --create-namespace 를 쓰세요.', 'Namespace 对象（{names}）未放入图表，请使用 helm install --create-namespace。', 'Namespace オブジェクト ({names}) はチャートに入れていません。helm install --create-namespace を使ってください。'],
+  'k8s.diag.helmSecrets': ['The values of the Secret ({names}) are not copied. Give them at install (--set or -f); without them the install stops.', 'Secret({names})의 값은 복사하지 않았습니다. 설치할 때 --set 이나 -f 로 주세요. 없으면 설치가 멈춥니다.', 'Secret（{names}）的值未复制。安装时用 --set 或 -f 提供，否则安装会中止。', 'Secret ({names}) の値はコピーしていません。インストール時に --set か -f で渡してください。ないとインストールが止まります。'],
 };

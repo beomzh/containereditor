@@ -578,10 +578,17 @@ Web エディター上部の **Kubernetes** を開きます。左のフォーム
 - Secret の値は伏せて表示し、ブラウザーには保存しません。
 - **選んで操作:** チェックすると、エディターと問題一覧には選んだものだけが表示され、編集はファイル全体に反映されます。**選択分を保存** は選んだものだけを保存します。**選択分を削除** と **すべて削除** は確認してから実行し、元に戻せます。選んだものに: namespace の指定、ラベル値の一括変更 (ラベル・selector・Pod テンプレート)、ラベルの一括追加。名前を変えると参照も更新します。
 - 接続一覧は Deployment ↔ Service ↔ Ingress/Route を表示します: `✓` 正常、`!` 不一致、`?` ファイルにない。
+- **Helm チャート:** 右の **Helm チャート** カード (または下のコマンド) が、YAML を同じオブジェクトにレンダリングされるチャートにします。イメージ、replicas、リソース、ホスト、容量、Secret の値は `values.yaml` に移り、Secret の値はコピーしないためインストール時に求められます。名前空間は `helm install -n` に任せ、`Namespace` オブジェクトはチャートに入れません。
 
 ```bash
 containereditor k8s new Deployment
 ```
+
+```bash
+containereditor k8s helm k8s.yaml --chart-name shop --chart-version 1.0.0 --out shop-1.0.0.tgz
+```
+
+フォルダー (`--out shop`) にも書け、空でないフォルダーは `--force` なしでは上書きしません。インストール: `helm install shop ./shop-1.0.0.tgz --set dbSecret.password=…`。
 
 ```bash
 containereditor k8s validate k8s.yaml --dockerfile Dockerfile
@@ -600,6 +607,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 | `add` / `set` / `remove` / `from` | 命令の編集。例: `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | ステージ操作 |
 | `build [ファイル]` | Docker/Podman でビルド (`--dry-run` はコマンドのみ表示) |
+| `k8s helm [ファイル]` | Kubernetes YAML から Helm チャートを作る (`--chart-name`、`--chart-version`、`--out フォルダー\|ファイル.tgz`) |
 | `serve` | Web エディターを起動 (`--allow-registry-admin`: 実行中のレジストリ管理) |
 
 ファイルを省略すると `Dockerfile`、次に `Containerfile` を使います。全オプションは `containereditor --help --lang ja`。終了コード: `0` 正常、`1` 問題あり、`2` 使い方の誤り、`3` ビルド失敗。

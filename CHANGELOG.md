@@ -4,6 +4,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- **Helm chart generator:** the "Helm chart" card on the Kubernetes page and `containereditor k8s helm` turn the YAML into a chart that renders to the same objects. Images, replicas, resources, hosts, sizes and Secret values go to `values.yaml` (Secret values are never copied).
+
+### Fixed
+- The right-hand group of the header stays at the right in every language.
+
 ## [0.9.0] - 2026-12-01
 
 Compared with 0.8.0: server files, resizable panels, a new look and Compose fixes. Impact: **check your Compose setup**: it now opens to other computers by default

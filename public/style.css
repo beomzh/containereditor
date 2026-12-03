@@ -194,6 +194,11 @@ dialog.window > button { margin-top: 10px; }
 dialog.window td:first-child { width: auto; white-space: normal; color: var(--text); }
 dialog.window td + td { white-space: nowrap; width: 1%; }
 
+/* Helm card */
+.helm-notes { margin: 6px 0; padding-left: 18px; color: var(--warning); font-size: 12px; }
+.helm-notes:empty { display: none; }
+#helm .card > * + * { margin-top: 6px; }
+
 /* collapsible sections and the YAML key next to a field name */
 .fold { border: 0; background: none; padding: 0 4px 0 0; color: var(--muted); line-height: 1; flex: none; }
 .foldable { cursor: pointer; user-select: none; }

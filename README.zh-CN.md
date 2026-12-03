@@ -578,10 +578,17 @@ kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
 - Secret 值以掩码显示，且不会保存在浏览器中。
 - **按选择处理：** 勾选后编辑器和问题列表只显示所选对象，修改会写回整个文件；**保存所选** 只保存所选。**删除所选** 和 **全部删除** 会先确认，可撤销。对所选对象：设置命名空间、统一修改标签值（标签、selector、Pod 模板）、统一添加标签。重命名对象时会同步更新引用。
 - 连接列表标记 Deployment ↔ Service ↔ Ingress/Route：`✓` 正常，`!` 不匹配，`?` 文件中没有。
+- **Helm 图表：** 右侧的 **Helm 图表** 卡片（或下面的命令）把 YAML 生成渲染结果相同的图表。镜像、副本数、资源、主机、容量和 Secret 值放入 `values.yaml`；Secret 的值不会被复制，安装时会要求提供。命名空间交给 `helm install -n`，`Namespace` 对象不放入图表。
 
 ```bash
 containereditor k8s new Deployment
 ```
+
+```bash
+containereditor k8s helm k8s.yaml --chart-name shop --chart-version 1.0.0 --out shop-1.0.0.tgz
+```
+
+该命令也可输出到目录（`--out shop`），目录非空时不加 `--force` 不会覆盖。安装：`helm install shop ./shop-1.0.0.tgz --set dbSecret.password=…`。
 
 ```bash
 containereditor k8s validate k8s.yaml --dockerfile Dockerfile
@@ -600,6 +607,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 | `add` / `set` / `remove` / `from` | 编辑指令，例如 `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | 阶段操作 |
 | `build [文件]` | 用 Docker/Podman 构建（`--dry-run` 仅显示命令） |
+| `k8s helm [文件]` | 由 Kubernetes YAML 生成 Helm 图表（`--chart-name`、`--chart-version`、`--out 目录\|文件.tgz`） |
 | `serve` | 启动网页编辑器（`--allow-registry-admin`：运行中管理仓库） |
 
 省略文件时依次查找 `Dockerfile`、`Containerfile`。全部选项见 `containereditor --help --lang zh`。退出码：`0` 正常，`1` 发现问题，`2` 用法错误，`3` 构建失败。
