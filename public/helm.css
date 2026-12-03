@@ -11,7 +11,10 @@
 #filebar { padding: 4px 10px; border-bottom: 1px solid var(--border); background: var(--soft); }
 .tpl { color: var(--var); }
 .tpl .kw { color: var(--kw); font-weight: 600; }
-#run pre.block { max-height: 360px; overflow: auto; }
+#run pre.block { max-height: none; overflow: auto; }
+.add-values { margin-left: 8px; padding: 1px 8px; font-size: 12px; }
+#diagnostics li { display: flex; align-items: center; gap: 4px; }
+#diagnostics li > button:first-child { flex: 1; min-width: 0; text-align: left; }
 .run-status { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 #diagnostics .file { flex: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); }
 .files-card select { display: block; width: 100%; max-width: 100%; box-sizing: border-box; margin-top: 8px; text-overflow: ellipsis; }

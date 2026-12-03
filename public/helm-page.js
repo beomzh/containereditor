@@ -192,16 +192,105 @@ function renderProblems() {
   const found = allFindings();
   const count = (s) => found.filter((d) => d.severity === s).length;
   const errors = count('error');
+  const missing = missingValues();
   fill($('summary'), 
     h('span', { class: errors ? 'text-error' : 'text-ok' }, errors || count('warning') ? t('helm.ui.count', { e: errors, w: count('warning') }) : t('helm.ui.noErrors')),
+    missing.length ? h('button', { class: 'add-values', onclick: () => addValues(missing) }, t('helm.ui.addAllValues', { n: missing.length })) : null,
     state.run?.stale ? h('span', { class: 'muted' }, ` · helm ${state.run.action} (${new Date().toLocaleTimeString()})`) : null);
   fill($('diagnostics'), ...found.map((d) => h('li', {},
     h('button', { class: d.severity === 'info' ? 'info' : d.severity, onclick: () => select(d.file && state.files.some((f) => f.path === d.file) ? d.file : state.selected, d.line) },
       h('span', { class: 'tag' }, t(`ui.${d.severity === 'info' ? 'info' : d.severity}`)),
       h('span', { class: 'file' }, d.file),
       h('span', { class: 'muted' }, t('helm.ui.line', { line: d.line })),
-      h('span', {}, `${d.source === 'helm' ? 'helm: ' : ''}${diagText(d)}`)))));
+      h('span', {}, `${d.source === 'helm' ? 'helm: ' : ''}${diagText(d)}`)),
+    d.code === 'missingValue' ? h('button', { class: 'add-values', title: t('helm.ui.addValue'), onclick: () => addValues([valuePath(d.params.path)]) }, t('helm.ui.addValue')) : null)));
 }
+
+// ---------- .Values: add what a template uses, and go to where it is ----------
+const valuePath = (text) => text.replace(/^\.Values\./, '').split('.');
+const missingValues = () => {
+  const seen = new Map();
+  for (const d of state.problems) if (d.code === 'missingValue') seen.set(d.params.path, valuePath(d.params.path));
+  return [...seen.values()];
+};
+
+/** Puts the paths into values.yaml (empty strings), keeping its comments. */
+function addValues(paths) {
+  const file = state.files.find((f) => f.path === 'values.yaml');
+  if (!file) { toast(t('helm.ui.noValuesFile')); return 0; }
+  const doc = YAML.parseDocument(file.content);
+  if (doc.errors.length) { toast(t('helm.ui.valuesBroken')); return 0; }
+  let added = 0;
+  for (const path of paths) {
+    if (doc.hasIn(path)) continue;
+    const blocked = path.some((_, i) => i && doc.hasIn(path.slice(0, i)) && !YAML.isMap(doc.getIn(path.slice(0, i), true)) && doc.getIn(path.slice(0, i)) !== null);
+    if (blocked) { toast(t('helm.ui.cantAdd', { path: `.Values.${path.join('.')}` })); continue; }
+    try {
+      doc.setIn(path, '');
+      added++;
+    } catch (e) {
+      console.warn('[HELM] cannot add value:', path.join('.'), e.message);
+      toast(t('helm.ui.cantAdd', { path: `.Values.${path.join('.')}` }));
+    }
+  }
+  if (!added) return 0;
+  file.content = doc.toString();
+  state.problems = checker.check(state.files);
+  select(state.selected);
+  toast(t('helm.ui.addedValues', { n: added }));
+  return added;
+}
+
+/** The line of a key of values.yaml, or null. */
+function valueLine(path) {
+  const text = state.files.find((f) => f.path === 'values.yaml')?.content ?? '';
+  const lineCounter = new YAML.LineCounter();
+  const doc = YAML.parseDocument(text, { lineCounter });
+  let node = doc.contents;
+  let pair = null;
+  for (const key of path) {
+    pair = YAML.isMap(node) ? node.items.find((p) => String(p.key?.value ?? p.key) === key) : null;
+    if (!pair) return null;
+    node = pair.value;
+  }
+  return pair?.key?.range ? lineCounter.linePos(pair.key.range[0]).line : null;
+}
+
+/** What is under the cursor: a .Values path or the name of a defined template. */
+function referenceAt(text, pos) {
+  const start = text.lastIndexOf('\n', pos - 1) + 1;
+  const end = text.indexOf('\n', pos) < 0 ? text.length : text.indexOf('\n', pos);
+  const line = text.slice(start, end);
+  const at = pos - start;
+  for (const m of line.matchAll(/\$?\.Values((?:\.[A-Za-z0-9_-]+)+)/g)) {
+    if (at >= m.index && at <= m.index + m[0].length) return { values: m[1].slice(1).split('.') };
+  }
+  for (const m of line.matchAll(/\b(?:include|template)\s+"([^"]+)"/g)) {
+    const from = m.index + m[0].indexOf('"');
+    if (at >= from && at <= from + m[1].length + 2) return { template: m[1] };
+  }
+  return null;
+}
+
+function goToReference() {
+  const ref = referenceAt(source.value, source.selectionStart);
+  if (!ref) return false;
+  if (ref.values) {
+    if (valueLine(ref.values) === null && !addValues([ref.values])) return true;
+    const line = valueLine(ref.values);
+    if (line) select('values.yaml', line);
+    return true;
+  }
+  for (const f of state.files) {
+    const lines = f.content.split('\n');
+    const index = lines.findIndex((l) => new RegExp(`\\{\\{-?\\s*(define|block)\\s+"${ref.template.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`).test(l));
+    if (index >= 0) { select(f.path, index + 1); return true; }
+  }
+  toast(t('helm.ui.notDefined', { name: ref.template }));
+  return true;
+}
+source.addEventListener('click', (e) => { if ((e.ctrlKey || e.metaKey) && goToReference()) e.preventDefault(); });
+source.addEventListener('keydown', (e) => { if (e.key === 'F12' && goToReference()) e.preventDefault(); });
 
 // ---------- left: the files ----------
 function role(path) {
