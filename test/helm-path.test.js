@@ -58,3 +58,29 @@ test('templates give Kubernetes suggestions only in plain YAML places', () => {
 for (const key of ['usedInTemplate', 'commonValue', 'chart.icon', 'chart.type', 'chart.apiVersion', 'chart.kubeVersion', 'chart.home', 'chart.deprecated']) {
   test(`helm.c.${key} has four texts`, () => assert.equal(HELM_MESSAGES[`helm.c.${key}`]?.length, 4));
 }
+
+import YAML from 'yaml';
+import { PER_NAME, fromExample, addEntry } from '../public/helm-examples.js';
+import { createHelmCheck } from '../public/core/helm-check.js';
+
+test('examples for a name keep their own values, so several of one kind do not share', () => {
+  let values = '# my chart\nreplicaCount: 1\n';
+  const files = [{ path: 'Chart.yaml', content: 'apiVersion: v2\nname: a\nversion: 0.1.0\n' }];
+  for (const [id, name] of [['deployment', 'web'], ['deployment', 'api-gateway'], ['statefulset', 'db'], ['daemonset', 'agent'], ['service', 'web'], ['ingress', 'web'], ['configmap', 'web']]) {
+    const example = PER_NAME.find((x) => x.id === id);
+    const made = fromExample(example, name);
+    assert.ok(!made.content.includes('__'), made.path);
+    assert.ok(!made.content.includes('.Values.image') && !made.content.includes('.Values.replicaCount'), made.path);
+    assert.ok(made.path.includes(name) && made.path.startsWith('templates/'));
+    values = addEntry(YAML, values, made.key, made.values);
+    files.push({ path: made.path, content: made.content });
+  }
+  files.push({ path: 'values.yaml', content: values });
+  assert.ok(values.startsWith('# my chart'));
+  assert.deepEqual(Object.keys(YAML.parse(values)), ['replicaCount', 'web', 'apiGateway', 'db', 'agent', 'webService', 'webIngress', 'webConfig']);
+  assert.notDeepEqual(YAML.parse(values).web, YAML.parse(values).db);
+  assert.doesNotThrow(() => checkFiles(files));
+  const found = createHelmCheck(YAML).check(files).filter((d) => d.severity !== 'info');
+  assert.deepEqual(found, []);
+  assert.equal(addEntry(YAML, values, 'web', {}), null);
+});

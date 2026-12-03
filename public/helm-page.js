@@ -10,7 +10,7 @@ import { completeHelm } from './core/complete-helm.js';
 import { attachAutocomplete } from './autocomplete.js';
 import { createHelmCheck } from './core/helm-check.js';
 import { isChartPath } from './core/helm-path.js';
-import { HELM_EXAMPLES } from './helm-examples.js';
+import { HELM_EXAMPLES, PER_NAME, fromExample, addEntry, valuesKey } from './helm-examples.js';
 import { createTar } from './core/tar.js';
 import { attachKeys, attachShortcutHelp } from './editing.js';
 import { attachHelp } from './help.js';
@@ -317,12 +317,16 @@ function renderLeft() {
   };
   const input = h('input', { class: 'mono', placeholder: t('helm.ui.newFile'), 'aria-label': t('helm.ui.newFileLabel'), spellcheck: false });
   const examples = h('select', { 'aria-label': t('helm.ui.exampleLabel'), onchange: (e) => {
-    const picked = HELM_EXAMPLES.find((x) => x.path === e.target.value);
+    const value = e.target.value;
     e.target.value = '';
-    if (picked) addFile(picked.path, picked.content);
+    const named = PER_NAME.find((x) => `n:${x.id}` === value);
+    const picked = HELM_EXAMPLES.find((x) => x.path === value);
+    if (named) addNamedExample(named);
+    else if (picked) addFile(picked.path, picked.content);
   } },
   h('option', { value: '' }, t('helm.ui.example')),
-  HELM_EXAMPLES.filter((x) => !state.files.some((f) => f.path === x.path)).map((x) => h('option', { value: x.path }, `${x.path} — ${t(`helm.role.${x.role}`)}`)));
+  h('optgroup', { label: t('helm.ui.exampleNamed') }, PER_NAME.map((x) => h('option', { value: `n:${x.id}` }, `${x.id} — ${t(`helm.role.${x.role}`)}`))),
+  h('optgroup', { label: t('helm.ui.exampleFiles') }, HELM_EXAMPLES.filter((x) => !state.files.some((f) => f.path === x.path)).map((x) => h('option', { value: x.path }, `${x.path} — ${t(`helm.role.${x.role}`)}`))));
   fill($('left'), 
     h('div', { class: 'muted steps' }, t('helm.ui.intro')),
     h('div', { class: 'card files-card' }, h('h2', {}, t('helm.ui.files')),
@@ -332,6 +336,25 @@ function renderLeft() {
         ['Chart.yaml', 'values.yaml'].includes(f.path) ? null : h('button', { class: 'danger', title: t('ui.delete'), onclick: () => removeFile(f.path) }, '×')))),
       h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); addFile(input.value.trim()); } }, input, h('button', { type: 'submit' }, t('ui.add'))),
       examples));
+}
+
+/** A workload or object of its own: a file named after it and an entry of its own in values.yaml. */
+function addNamedExample(example) {
+  const taken = (name) => state.files.some((f) => f.path === fromExample(example, name).path)
+    || new RegExp(`^${valuesKey(name, example.suffix)}:`, 'm').test(state.files.find((f) => f.path === 'values.yaml')?.content ?? '');
+  let suggested = example.name;
+  for (let n = 2; taken(suggested); n++) suggested = `${example.name}${n}`;
+  const name = prompt(t('helm.ui.askName', { kind: example.id }), suggested)?.trim();
+  if (!name) return;
+  if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name) || name.length > 40) { toast(t('helm.ui.badName')); return; }
+  if (taken(name)) { toast(t('helm.ui.nameTaken', { name })); return; }
+  const made = fromExample(example, name);
+  const file = state.files.find((f) => f.path === 'values.yaml');
+  const text = file ? addEntry(YAML, file.content, made.key, made.values) : null;
+  if (file && text === null) { toast(t('helm.ui.valuesBroken')); return; }
+  if (file) file.content = text;
+  addFile(made.path, made.content);
+  toast(t('helm.ui.addedNamed', { path: made.path, key: made.key }));
 }
 
 function addFile(path, content = '') {
