@@ -5,13 +5,13 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ## [Unreleased]
 
 ### Added
-- **Helm chart generator:** the "Helm chart" card on the Kubernetes page and `containereditor k8s helm` turn the YAML into a chart that renders to the same objects. Images, replicas, resources, hosts, sizes and Secret values go to `values.yaml` (Secret values are never copied).
+- **Helm chart generator:** the "Helm chart" card on the Kubernetes page and `containereditor k8s helm` turn the YAML into a chart that renders to the same objects. Images, replicas, resources, hosts, sizes and Secret values go to `values.yaml` (Secret values are never copied). You choose which values go there: the recommended ones, or any plain value of any object (`--values`, `--param`, `--list` on the command line).
 
 ### Added
 - The version of the running editor is shown next to its name (the start time as a tooltip) and served at `/api/version`.
 
 ### Fixed
-- The right-hand group of the header stays at the right in every language.
+- The header looks the same in every language, also in a narrow window.
 
 ## [0.9.0] - 2026-12-01
 

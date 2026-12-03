@@ -144,4 +144,13 @@ export const K8S_UI_MESSAGES = {
   'k8s.ui.helm.install': ['Install it with: helm install NAME ./{file}', '설치: helm install 이름 ./{file}', '安装：helm install 名称 ./{file}', 'インストール: helm install 名前 ./{file}'],
   'k8s.ui.helm.unsupported': ['This browser cannot make the archive. Use: containereditor k8s helm', '이 브라우저는 압축 파일을 만들 수 없습니다. containereditor k8s helm 을 쓰세요.', '此浏览器无法生成压缩包，请使用 containereditor k8s helm。', 'このブラウザーでは圧縮ファイルを作れません。containereditor k8s helm を使ってください。'],
   'k8s.ui.helm.none': ['Add an object first.', '먼저 오브젝트를 추가하세요.', '请先添加对象。', '先にオブジェクトを追加してください。'],
+  'k8s.ui.helm.choose': ['Values in values.yaml ({on} of {total})', 'values.yaml 로 뺄 값 ({total}개 중 {on}개)', '放入 values.yaml 的值（{total} 个中的 {on} 个）', 'values.yaml に移す値 ({total} 件中 {on} 件)'],
+  'k8s.ui.helm.chooseHint': ['Tick what people should be able to change at install. The rest stays in the templates.', '설치할 때 바꿀 수 있어야 하는 것을 체크하세요. 나머지는 템플릿에 그대로 남습니다.', '勾选安装时需要能修改的内容，其余保留在模板中。', 'インストール時に変更できるようにしたいものにチェックしてください。残りはテンプレートに残ります。'],
+  'k8s.ui.helm.recommended': ['Recommended', '권장', '推荐', '推奨'],
+  'k8s.ui.helm.all': ['All', '모두', '全部', 'すべて'],
+  'k8s.ui.helm.none': ['None', '없음', '无', 'なし'],
+  'k8s.ui.helm.filter': ['Filter by name or value', '이름이나 값으로 거르기', '按名称或值筛选', '名前や値で絞り込み'],
+  'k8s.ui.helm.more': ['{n} more: narrow the list with the filter', '{n}개 더 있음: 거르기로 좁혀 보세요', '还有 {n} 项：请用筛选缩小范围', 'あと {n} 件: 絞り込みで探してください'],
+  'k8s.ui.helm.locked': ['always (the value is left empty)', '항상 (값은 비워 둠)', '始终（值留空）', '常に (値は空のまま)'],
+  'k8s.ui.helm.empty': ['Nothing matches.', '맞는 항목이 없습니다.', '没有匹配项。', '一致する項目がありません。'],
 };

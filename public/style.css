@@ -214,6 +214,12 @@ dialog.window td + td { white-space: nowrap; width: 1%; }
 .helm-notes { margin: 6px 0; padding-left: 18px; color: var(--warning); font-size: 12px; }
 .helm-notes:empty { display: none; }
 #helm .card > * + * { margin-top: 6px; }
+.candidates { max-height: 260px; overflow: auto; margin-top: 6px; border-top: 1px solid var(--border); }
+.candidate { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 6px; padding: 3px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.candidate input { grid-row: span 3; margin-top: 3px; }
+.candidate .who { font-weight: 600; font-size: 12px; }
+.candidate .what, .candidate .value { overflow-wrap: anywhere; font-size: 11px; }
+.candidate.on { background: var(--soft); }
 
 /* collapsible sections and the YAML key next to a field name */
 .fold { border: 0; background: none; padding: 0 4px 0 0; color: var(--muted); line-height: 1; flex: none; }

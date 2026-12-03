@@ -589,6 +589,7 @@ kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
 - **按选择处理：** 勾选后编辑器和问题列表只显示所选对象，修改会写回整个文件；**保存所选** 只保存所选。**删除所选** 和 **全部删除** 会先确认，可撤销。对所选对象：设置命名空间、统一修改标签值（标签、selector、Pod 模板）、统一添加标签。重命名对象时会同步更新引用。
 - 连接列表标记 Deployment ↔ Service ↔ Ingress/Route：`✓` 正常，`!` 不匹配，`?` 文件中没有。
 - **Helm 图表：** 右侧的 **Helm 图表** 卡片（或下面的命令）把 YAML 生成渲染结果相同的图表。镜像、副本数、资源、主机、容量和 Secret 值放入 `values.yaml`；Secret 的值不会被复制，安装时会要求提供。命名空间交给 `helm install -n`，`Namespace` 对象不放入图表。
+- **选择放入 values 的值。** 在"放入 values.yaml 的值"中勾选安装时需要能修改的内容：推荐项（镜像、副本数、资源、主机、容量、Service 类型），或任意对象的任意普通值（可按名称或值筛选），其余保留在模板中。命令行使用 `--values recommended|all|none`、`--param Deployment/web:spec.template.spec.containers.0.env.0.value`（可重复）和 `--list`（查看全部选项）。Secret 的值始终在安装时提供。
 
 ```bash
 containereditor k8s new Deployment

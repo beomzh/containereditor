@@ -76,7 +76,25 @@ export async function k8sCommand(args, { values, t, out, err, raw, cwd, load, wr
 
   if (action === 'helm') {
     const file = await load(rest[0] ?? 'k8s.yaml');
-    const chart = helm.build(file.text, { name: values['chart-name'] ?? '', version: values['chart-version'] ?? '0.1.0' });
+    const options = { name: values['chart-name'] ?? '', version: values['chart-version'] ?? '0.1.0' };
+    const first = helm.build(file.text, options);
+    const mode = values.values ?? 'recommended';
+    if (!['recommended', 'all', 'none'].includes(mode)) throw new LocalizedError('cli.missingArg', { what: '--values recommended|all|none' });
+    // --param KIND/NAME:PATH adds a plain value, for example Deployment/web:spec.template.spec.containers.0.env.0.value
+    const wanted = new Set(mode === 'all' ? first.candidates.map((c) => c.id) : mode === 'none' ? [] : first.candidates.filter((c) => c.recommended).map((c) => c.id));
+    for (const spec of values.param ?? []) {
+      const at = spec.indexOf(':');
+      const [kind, name] = (at < 0 ? spec : spec.slice(0, at)).split('/');
+      const path = at < 0 ? [] : parsePath(spec.slice(at + 1)).join('/');
+      const found = first.candidates.find((c) => c.kind === kind && c.name === name && (c.id.endsWith(`:${path}`) || c.label === spec.slice(at + 1)));
+      if (!found) throw new LocalizedError('cli.missingArg', { what: `--param KIND/NAME:PATH (${spec.slice(0, 80)})` });
+      wanted.add(found.id);
+    }
+    if (values.list) {
+      for (const c of first.candidates) out(`${wanted.has(c.id) || c.locked ? '[x]' : '[ ]'} ${c.kind}/${c.name}:${c.id.startsWith('p:') ? c.id.split(':').slice(2).join(':').replaceAll('/', '.') : c.label}  ${String(c.value).slice(0, 50)}`);
+      return 0;
+    }
+    const chart = helm.build(file.text, { ...options, choose: wanted });
     const target = values.out ?? chart.chart.name;
     if (/\.(tgz|tar\.gz)$/i.test(target)) {
       const archive = gzipSync(createTar(chart.files.map((f) => ({ ...f, path: `${chart.chart.name}/${f.path}` }))));

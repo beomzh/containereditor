@@ -60,6 +60,49 @@ spec:
   assert.ok(!file(chart, 'templates/deployment-my-api.yaml').includes('namespace:'), 'the release namespace is used');
 });
 
+test('what goes to values.yaml can be chosen', () => {
+  const text = `apiVersion: apps/v1
+kind: Deployment
+metadata: { name: web }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: web } }
+  template:
+    metadata: { labels: { app: web } }
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27
+          env: [{ name: LOG_LEVEL, value: info }, { name: PORT, value: "8080" }]
+          ports: [{ containerPort: 8080 }]
+`;
+  const byDefault = helm.build(text);
+  const recommended = byDefault.candidates.filter((c) => c.recommended);
+  assert.deepEqual(recommended.map((c) => c.id), ['r:0:replicas', 'r:0:containers.web.image']);
+  assert.ok(recommended.every((c) => c.on));
+  // The other plain values are offered, switched off.
+  const plain = byDefault.candidates.filter((c) => !c.recommended);
+  assert.ok(plain.some((c) => c.label === 'spec.template.spec.containers[web].env[LOG_LEVEL].value' && !c.on && c.value === 'info'));
+  assert.ok(plain.some((c) => c.label.endsWith('ports[0].containerPort') && c.value === 8080));
+  assert.ok(!plain.some((c) => /image$|replicas$/.test(c.label)), 'a recommended value is not offered twice');
+  assert.deepEqual(Object.keys(byDefault.values.web), ['replicas', 'containers']);
+
+  // Nothing chosen: the templates keep their literals.
+  const none = helm.build(text, { choose: new Set() });
+  assert.deepEqual(none.values, {});
+  assert.match(file(none, 'templates/deployment-web.yaml'), /replicas: 2\n/);
+  assert.ok(none.candidates.every((c) => c.locked || !c.on));
+
+  // Chosen: only those, with the original value as the default.
+  const some = helm.build(text, { choose: new Set(['p:0:spec/template/spec/containers/0/env/0/value', 'p:0:spec/template/spec/containers/0/ports/0/containerPort']) });
+  assert.deepEqual(some.values.web.params, { env_LOG_LEVEL: 'info', ports_0_containerPort: 8080 });
+  const template = file(some, 'templates/deployment-web.yaml');
+  assert.match(template, /value: \{\{ \.Values\.web\.params\.env_LOG_LEVEL \| quote \}\}/);
+  assert.match(template, /containerPort: \{\{ \.Values\.web\.params\.ports_0_containerPort \}\}/);
+  assert.match(template, /replicas: 2\n/);
+  assert.ok(some.candidates.filter((c) => c.on).length === 2);
+});
+
 test('text that looks like a template is escaped', () => {
   const chart = helm.build('apiVersion: v1\nkind: ConfigMap\nmetadata: { name: c }\ndata:\n  alert: "{{ $labels.pod }} is down"\n');
   assert.ok(file(chart, 'templates/configmap-c.yaml').includes('{{ "{{" }} $labels.pod }} is down'));
@@ -164,4 +207,17 @@ data:
   other: "{{ \\"x\\" }}"
 `;
   await renderAndCompare(text, { namespace: 'dev', chartOptions: { name: 'shop', version: '1.2.3' } })();
+});
+
+test('Helm: with every value chosen the chart still renders to the same objects', { skip: !hasHelm }, async () => {
+  const source = everything();
+  const everyId = new Set(helm.build(source).candidates.map((c) => c.id));
+  await renderAndCompare(source, { chartOptions: { choose: everyId } })();
+});
+
+test('Helm: with nothing chosen it does too, and values.yaml only asks for Secrets', { skip: !hasHelm }, async () => {
+  const source = everything();
+  const chart = helm.build(source, { choose: new Set() });
+  assert.deepEqual(Object.keys(chart.values), ['appSecret']);
+  await renderAndCompare(source, { chartOptions: { choose: new Set() } })();
 });

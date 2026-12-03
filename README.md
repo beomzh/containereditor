@@ -592,6 +592,7 @@ Open **Kubernetes** at the top of the web editor. Fill in the form on the left; 
 - **Choose objects** with the checkboxes: the editor and the problem list show only the checked ones, edits are written back into the whole file, and **Save selected** writes only those. **Delete selected** and **Delete all** ask first and can be undone. For the chosen ones: set one namespace, change a label value everywhere (labels, selectors, Pod templates), or add a label. Renaming an object updates the references to it.
 - The connection list marks Deployment ↔ Service ↔ Ingress/Route: `✓` fine, `!` mismatch, `?` not in the file.
 - **Helm chart:** the **Helm chart** card on the right (or the command below) turns the YAML into a chart that renders to the same objects. Images, replicas, resources, hosts, sizes and Secret values go to `values.yaml`; Secret values are never copied, so the install asks for them. The namespace is left to `helm install -n`, and `Namespace` objects are not in the chart.
+- **Choose the values.** Under "Values in values.yaml" tick what people should be able to change at install: the recommended ones (images, replicas, resources, hosts, sizes, Service type), or any plain value of any object (filter by name or value); the rest stays in the templates. On the command line: `--values recommended|all|none`, `--param Deployment/web:spec.template.spec.containers.0.env.0.value` (repeatable) and `--list` to see every choice. Secret values are always asked for.
 
 ```bash
 containereditor k8s new Deployment

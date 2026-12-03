@@ -24,7 +24,7 @@ const OPTIONS = {
   json: { type: 'boolean' }, strict: { type: 'boolean' }, stdout: { type: 'boolean' }, force: { type: 'boolean' },
   out: { type: 'string', short: 'o' }, name: { type: 'string' }, base: { type: 'string' }, copy: { type: 'string' }, line: { type: 'string' },
   context: { type: 'string' }, output: { type: 'string' }, tag: { type: 'string', short: 't' }, dest: { type: 'string' },
-  engine: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'chart-name': { type: 'string' }, 'chart-version': { type: 'string' },
+  engine: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'chart-name': { type: 'string' }, 'chart-version': { type: 'string' }, values: { type: 'string' }, param: { type: 'string', multiple: true }, list: { type: 'boolean' },
   dockerfile: { type: 'string' }, doc: { type: 'string' },
   port: { type: 'string' }, 'allow-build': { type: 'boolean' }, workspace: { type: 'string' },
   'allow-host': { type: 'string', multiple: true }, 'allow-remote-build': { type: 'boolean' }, 'allow-any-ip': { type: 'boolean' }, 'allow-registry-admin': { type: 'boolean' }, 'allow-files': { type: 'boolean' },

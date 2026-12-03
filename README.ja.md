@@ -589,6 +589,7 @@ Web エディター上部の **Kubernetes** を開きます。左のフォーム
 - **選んで操作:** チェックすると、エディターと問題一覧には選んだものだけが表示され、編集はファイル全体に反映されます。**選択分を保存** は選んだものだけを保存します。**選択分を削除** と **すべて削除** は確認してから実行し、元に戻せます。選んだものに: namespace の指定、ラベル値の一括変更 (ラベル・selector・Pod テンプレート)、ラベルの一括追加。名前を変えると参照も更新します。
 - 接続一覧は Deployment ↔ Service ↔ Ingress/Route を表示します: `✓` 正常、`!` 不一致、`?` ファイルにない。
 - **Helm チャート:** 右の **Helm チャート** カード (または下のコマンド) が、YAML を同じオブジェクトにレンダリングされるチャートにします。イメージ、replicas、リソース、ホスト、容量、Secret の値は `values.yaml` に移り、Secret の値はコピーしないためインストール時に求められます。名前空間は `helm install -n` に任せ、`Namespace` オブジェクトはチャートに入れません。
+- **値を選ぶ。** 「values.yaml に移す値」で、インストール時に変更できるようにしたいものにチェックします。推奨項目 (イメージ、replicas、リソース、ホスト、容量、Service の種類) か、任意のオブジェクトの任意の通常値 (名前や値で絞り込み) を選べ、残りはテンプレートに残ります。コマンドラインでは `--values recommended|all|none`、`--param Deployment/web:spec.template.spec.containers.0.env.0.value` (複数可)、すべての選択肢を見る `--list` を使います。Secret の値は常にインストール時に求めます。
 
 ```bash
 containereditor k8s new Deployment

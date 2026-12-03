@@ -589,6 +589,7 @@ kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
 - **오브젝트 골라 작업:** 체크박스로 고르면 편집기와 검사 목록에 체크한 것만 보이고, 수정은 전체 파일에 반영됩니다. **선택한 것 저장**은 고른 것만 저장합니다. **선택 삭제·모두 삭제**는 먼저 확인하며 되돌리기로 복구할 수 있습니다. 고른 것에: 네임스페이스 지정, 라벨 값 일괄 변경(라벨·selector·파드 템플릿), 라벨 일괄 추가. 오브젝트 이름을 바꾸면 참조도 함께 바뀝니다.
 - 연결 목록이 Deployment ↔ Service ↔ Ingress/Route 를 표시합니다: `✓` 정상, `!` 불일치, `?` 파일에 없음.
 - **Helm 차트:** 오른쪽의 **Helm 차트** 카드(또는 아래 명령)가 YAML 을 같은 오브젝트로 렌더링되는 차트로 만듭니다. 이미지, replicas, 리소스, 호스트, 용량, Secret 값은 `values.yaml` 로 빠지며, Secret 값은 복사하지 않아 설치할 때 물어봅니다. 네임스페이스는 `helm install -n` 에 맡기고 `Namespace` 오브젝트는 차트에 넣지 않습니다.
+- **값 고르기.** "values.yaml 로 뺄 값"에서 설치할 때 바꿀 수 있어야 하는 것을 체크합니다. 권장 항목(이미지, replicas, 리소스, 호스트, 용량, Service 유형)이나 어떤 오브젝트의 일반 값이든(이름·값으로 거르기) 고를 수 있고, 나머지는 템플릿에 남습니다. 명령줄에서는 `--values recommended|all|none`, `--param Deployment/web:spec.template.spec.containers.0.env.0.value`(여러 번 가능), 모든 선택지를 보는 `--list` 를 씁니다. Secret 값은 항상 설치할 때 받습니다.
 
 ```bash
 containereditor k8s new Deployment
