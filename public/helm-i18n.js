@@ -107,6 +107,8 @@ export const HELM_MESSAGES = {
   'helm.diag.valuesNotMap': ['values.yaml must be a mapping of keys and values.', 'values.yaml 은 키와 값의 목록이어야 합니다.', 'values.yaml 必须是键值映射。', 'values.yaml はキーと値の対応にしてください。'],
   'helm.disabled': ['Helm is off. Start with: serve --allow-helm', 'helm 이 꺼져 있습니다. serve --allow-helm 으로 시작하세요.', 'helm 未开启。请用 serve --allow-helm 启动。', 'helm は無効です。serve --allow-helm で起動してください。'],
   'helm.run.files': ['Send 1 to {max} chart files.', '차트 파일을 1~{max}개 보내세요.', '请发送 1 到 {max} 个图表文件。', 'チャートのファイルを 1〜{max} 件送ってください。'],
+  'helm.run.schemaRef': ['{path}: only references inside the file ("#/...") can be checked here.', '{path}: 여기서는 파일 안의 참조("#/...")만 검사할 수 있습니다.', '{path}：这里只能检查文件内部的引用（"#/..."）。', '{path}: ここではファイル内の参照 ("#/...") だけを検査できます。'],
+  'helm.run.schemaJson': ['{path} is not valid JSON.', '{path} 가 올바른 JSON 이 아닙니다.', '{path} 不是有效的 JSON。', '{path} は正しい JSON ではありません。'],
   'helm.run.badPath': ['Not a file of a chart: "{path}"', '차트 파일이 아닙니다: "{path}"', '不是图表文件："{path}"', 'チャートのファイルではありません: "{path}"'],
   'helm.run.tooBig': ['The files are larger than {max} KB together.', '파일이 모두 합쳐 {max} KB 보다 큽니다.', '文件总大小超过 {max} KB。', 'ファイルの合計が {max} KB を超えています。'],
   'helm.run.action': ['Unknown action.', '알 수 없는 동작입니다.', '未知操作。', '不明な操作です。'],

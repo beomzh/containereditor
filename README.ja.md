@@ -494,7 +494,7 @@ podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASS
   containereditor serve --allow-any-ip --allow-helm
 ```
 
-`--allow-helm` では、送ったファイルでサーバーが Helm を実行します。受け付けるのはチャートのファイル (`Chart.yaml`、`values.yaml`、`templates/…`) のみで 1 MB まで、一時フォルダーでクラスターなしに 1 つずつ実行します。Compose では `EDITOR_SERVE_ARGS` に `--allow-helm` を追加してください。
+`--allow-helm` では、送ったファイルでサーバーが Helm を実行します。受け付けるのはチャートのファイル (`Chart.yaml`、`values.yaml`、`templates/…`, `crds/…`, `charts/…`) のみで 1 MB まで、一時フォルダーでクラスターなしに 1 つずつ実行します。Compose では `EDITOR_SERVE_ARGS` に `--allow-helm` を追加してください。
 
 ## Web エディター
 
