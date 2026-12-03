@@ -1,0 +1,159 @@
+{{- $openshift := eq (include "ce.openshift" .) "true" }}
+{{- $auth := eq (include "ce.authEnabled" .) "true" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ce.fullname" . }}
+  labels: {{- include "ce.labels" . | nindent 4 }}
+spec:
+  # One copy: registries and files live on its volumes.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {{- include "ce.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ce.selector" . | nindent 8 }}
+        {{- with .Values.podLabels }}{{ toYaml . | nindent 8 }}{{- end }}
+      annotations:
+        {{- /* A changed login or CA restarts the editor, which reads them only at start. */}}
+        checksum/config: {{ printf "%s%s%s%s" .Values.auth.user .Values.auth.password .Values.caCertificates.pem (join "," .Values.registries) | sha256sum }}
+        {{- with .Values.podAnnotations }}{{ toYaml . | nindent 8 }}{{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+        {{- if not $openshift }}
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        {{- end }}
+      containers:
+        - name: containereditor
+          image: {{ include "ce.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: {{- include "ce.args" . | nindent 12 }}
+          env:
+            {{- with .Values.lang }}
+            - name: CONTAINEREDITOR_LANG
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if $auth }}
+            - name: CONTAINEREDITOR_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ce.loginSecret" . }}
+                  key: username
+            - name: CONTAINEREDITOR_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ce.loginSecret" . }}
+                  key: password
+            {{- end }}
+            {{- if .Values.features.registryAdmin }}
+            - name: CONTAINEREDITOR_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ce.loginSecret" . }}
+                  key: adminToken
+                  optional: true
+            {{- end }}
+            {{- if .Values.registries }}
+            - name: CONTAINEREDITOR_REGISTRIES
+              value: {{ join "," .Values.registries | quote }}
+            {{- end }}
+            {{- if .Values.registryLogin.existingSecret }}
+            - name: CONTAINEREDITOR_AUTH_FILE
+              value: /run/registry-login/{{ .Values.registryLogin.key }}
+            {{- end }}
+            {{- if or .Values.caCertificates.pem .Values.caCertificates.existingConfigMap }}
+            - name: NODE_EXTRA_CA_CERTS
+              value: /run/ca/{{ .Values.caCertificates.key }}
+            {{- end }}
+            {{- if .Values.persistence.enabled }}
+            - name: CONTAINEREDITOR_REGISTRY_FILE
+              value: /data/registries.json
+            - name: CONTAINEREDITOR_LOG_FILE
+              value: /data/logs/containereditor.log
+            - name: CONTAINEREDITOR_LOG_MAX_SIZE
+              value: {{ .Values.log.maxSize | quote }}
+            - name: CONTAINEREDITOR_LOG_MAX_FILES
+              value: {{ .Values.log.maxFiles | quote }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 4173
+          readinessProbe:
+            tcpSocket:
+              port: http
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.persistence.enabled }}
+            - name: data
+              mountPath: /data
+            {{- end }}
+            {{- if .Values.features.files }}
+            - name: work
+              mountPath: /work
+            {{- end }}
+            {{- if .Values.registryLogin.existingSecret }}
+            - name: registry-login
+              mountPath: /run/registry-login
+              readOnly: true
+            {{- end }}
+            {{- if or .Values.caCertificates.pem .Values.caCertificates.existingConfigMap }}
+            - name: ca
+              mountPath: /run/ca
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.persistence.enabled }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "ce.dataClaim" . }}
+        {{- end }}
+        {{- if .Values.features.files }}
+        - name: work
+          persistentVolumeClaim:
+            claimName: {{ include "ce.workClaim" . }}
+        {{- end }}
+        {{- if .Values.registryLogin.existingSecret }}
+        - name: registry-login
+          secret:
+            secretName: {{ .Values.registryLogin.existingSecret }}
+        {{- end }}
+        {{- if or .Values.caCertificates.pem .Values.caCertificates.existingConfigMap }}
+        - name: ca
+          configMap:
+            name: {{ include "ce.caMap" . }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -473,6 +473,41 @@ oc create route edge containereditor --service=containereditor --port=http --hos
 
 Kubernetes 内ではイメージをビルドできません (Docker ソケットがないため)。編集と検査は使えます。
 
+## Helm でインストールする
+
+`deploy/helm/containereditor` のチャートは、マニフェストを手で直す作業の代わりになります。値 1 つでアクセス方法を選び、サインインを作り、レジストリとファイルをボリュームに保存します。先にイメージをビルドして push してください ([Kubernetes で動かす](#kubernetes-で動かす) のステップ 1)。その後:
+
+```bash
+helm install editor ./deploy/helm/containereditor \
+  --set image.repository=registry.example.com/containereditor
+```
+
+ほかのアクセス方法 (どれもサインインが自動で作られます):
+
+| 設定 | 意味 |
+|---|---|
+| `expose.mode=clusterIP` | 何も公開しない。`kubectl port-forward` を使う (既定、パスワードなし) |
+| `expose.mode=nodePort` | `http://ノードIP:30417/` |
+| `expose.mode=ingress` | `expose.host`。HTTPS は `expose.ingress.className` と `expose.ingress.tlsSecret` |
+| `expose.mode=route` | HTTPS の OpenShift Route。OpenShift は自動判別、または `openshift=true` |
+
+```bash
+helm install editor ./deploy/helm/containereditor \
+  --set image.repository=registry.example.com/containereditor \
+  --set expose.mode=ingress --set expose.host=editor.example.com \
+  --set expose.ingress.tlsSecret=editor-tls
+```
+
+| 設定 | 意味 |
+|---|---|
+| `auth.password`、`auth.existingSecret` | 自分のパスワードや Secret。空ならランダムに作り、アップグレードしても維持 |
+| `features.registryAdmin`、`features.files` | Web でレジストリ管理、専用ボリュームのファイルフォルダー |
+| `registries`、`registryLogin.existingSecret`、`caCertificates.pem` | プライベートレジストリ、ログインファイル、CA |
+| `persistence.*`、`work.*` | `/data` (レジストリ・ログ) と `/work` (ファイル) のボリューム。アンインストールしても残ります |
+| `networkPolicy.enabled` | 指定した接続元のみ許可 |
+
+インストール後に表示されるコマンドでパスワードを確認し、`helm test editor` で点検します。すべての値は `deploy/helm/containereditor/values.yaml` にあります。状態はボリュームにあるため、エディターは 1 つだけ動かします。チャートは CI の `kind` クラスターで試験し、OpenShift と独自の Ingress controller はレンダリングのみ確認しています。
+
 ## Web エディター
 
 | 領域 | 機能 |

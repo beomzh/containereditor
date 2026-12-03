@@ -476,6 +476,41 @@ oc create route edge containereditor --service=containereditor --port=http --hos
 
 Inside Kubernetes the editor cannot build images (there is no Docker socket). Editing and checks work.
 
+## Install with Helm
+
+The chart in `deploy/helm/containereditor` replaces editing the manifests by hand: one value picks how people reach the editor, it makes the sign-in, and it keeps registries and files on volumes. Build and push the image first (see [Run on Kubernetes](#run-on-kubernetes), step 1), then:
+
+```bash
+helm install editor ./deploy/helm/containereditor \
+  --set image.repository=registry.example.com/containereditor
+```
+
+Other ways to open it (the sign-in is made for you in all of them):
+
+| Setting | Meaning |
+|---|---|
+| `expose.mode=clusterIP` | Nothing is opened; use `kubectl port-forward` (default, no password) |
+| `expose.mode=nodePort` | `http://NODE-IP:30417/` |
+| `expose.mode=ingress` | `expose.host`, optionally `expose.ingress.className` and `expose.ingress.tlsSecret` for HTTPS |
+| `expose.mode=route` | An OpenShift Route with HTTPS; OpenShift is detected, or set `openshift=true` |
+
+```bash
+helm install editor ./deploy/helm/containereditor \
+  --set image.repository=registry.example.com/containereditor \
+  --set expose.mode=ingress --set expose.host=editor.example.com \
+  --set expose.ingress.tlsSecret=editor-tls
+```
+
+| Setting | Meaning |
+|---|---|
+| `auth.password`, `auth.existingSecret` | Own password or Secret; empty makes a random one that stays the same on upgrades |
+| `features.registryAdmin`, `features.files` | Registries in the web editor; a folder of files on its own volume |
+| `registries`, `registryLogin.existingSecret`, `caCertificates.pem` | Private registries, their login file and CA |
+| `persistence.*`, `work.*` | Volumes for `/data` (registries, log) and `/work` (files); both are kept when you uninstall |
+| `networkPolicy.enabled` | Only the listed sources may connect |
+
+Read the password with the command printed by the install, check the setup with `helm test editor`, and see every value in `deploy/helm/containereditor/values.yaml`. The editor runs as one copy because its state is on the volumes. The chart is tested on a `kind` cluster in CI; OpenShift and your own Ingress controller are rendered but not run there.
+
 ## Web editor
 
 | Area | What it does |

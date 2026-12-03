@@ -176,6 +176,63 @@ jobs:
           test -s out/image.tar
           grep -qx hello rootfs/a.txt
 
+  helm:
+    # The chart on a real (kind) cluster: install, sign in, restart, helm test.
+    name: helm chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint and render
+        run: |
+          chart=deploy/helm/containereditor
+          helm version --short
+          helm lint "$chart"
+          helm template ce "$chart" > /dev/null
+          helm template ce "$chart" --set expose.mode=nodePort > /dev/null
+          helm template ce "$chart" --set expose.mode=ingress --set expose.ingress.tlsSecret=tls --set features.registryAdmin=true > /dev/null
+          helm template ce "$chart" --set expose.mode=route --set features.files=true --set networkPolicy.enabled=true \
+            --set registryLogin.existingSecret=login --set caCertificates.existingConfigMap=ca \
+            --api-versions route.openshift.io/v1 | grep -q 'kind: Route'
+          ! helm template ce "$chart" --set expose.mode=ingress --set expose.host= 2> /dev/null
+      - name: Build the image
+        run: docker build -t containereditor:ci .
+      - name: Create a cluster
+        run: |
+          kind version
+          kind create cluster --name ce --wait 180s
+          kind load docker-image containereditor:ci --name ce
+      - name: Install, sign in and test
+        run: |
+          chart=deploy/helm/containereditor
+          image=(--set image.repository=containereditor --set image.tag=ci --set image.pullPolicy=Never)
+          helm install ce "$chart" "${image[@]}" --set expose.mode=nodePort --set features.registryAdmin=true --set features.files=true --wait --timeout 180s
+          helm test ce
+          password="$(kubectl get secret ce-containereditor-login -o jsonpath='{.data.password}' | base64 -d)"
+          kubectl port-forward service/ce-containereditor 14173:4173 &
+          sleep 3
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:14173/)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -u "admin:$password" http://localhost:14173/)" = 200
+          curl -fsS -u "admin:$password" -H 'Content-Type: application/json' -H 'X-Editor-Request: 1' \
+            -d '{"name":"app.yaml","content":"kind: Pod\n"}' http://localhost:14173/api/files/save
+          kill %1
+          # The password survives an upgrade, and what was saved survives a restart.
+          helm upgrade ce "$chart" "${image[@]}" --set expose.mode=nodePort --set features.registryAdmin=true --set features.files=true --wait --timeout 180s
+          test "$password" = "$(kubectl get secret ce-containereditor-login -o jsonpath='{.data.password}' | base64 -d)"
+          kubectl rollout restart deployment/ce-containereditor
+          kubectl rollout status deployment/ce-containereditor --timeout=120s
+          kubectl port-forward service/ce-containereditor 14173:4173 &
+          sleep 3
+          curl -fsS -u "admin:$password" http://localhost:14173/api/files | grep -q app.yaml
+          kill %1
+      - name: Show the cluster when something failed
+        if: failure()
+        run: |
+          kubectl get pods,pvc,svc -o wide || true
+          kubectl describe pods || true
+          kubectl logs -l app.kubernetes.io/name=containereditor --tail=50 || true
+
   build-windows:
     # Windows arm64 runners have no Docker, so real Windows builds run on amd64 only.
     name: real build (windows amd64)

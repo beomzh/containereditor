@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- **Helm chart** in `deploy/helm/containereditor`: one value for how the editor is reached (port-forward, NodePort, Ingress or OpenShift Route), a sign-in made at install, volumes for registries and files, private registries and CA, `helm test`. CI installs it on a `kind` cluster.
+
 ## [0.9.0] - 2026-12-01
 
 Compared with 0.8.0: server files, resizable panels, a new look and Compose fixes. Impact: **check your Compose setup**: it now opens to other computers by default

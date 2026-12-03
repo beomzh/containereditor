@@ -1,0 +1,80 @@
+# Container Editor. Install:  helm install editor ./deploy/helm/containereditor -f my-values.yaml
+
+image:
+  # The image is not published anywhere: build it (see the README) and push it to your registry.
+  repository: registry.example.com/containereditor
+  tag: ""            # empty: v<appVersion>
+  pullPolicy: IfNotPresent
+imagePullSecrets: []   # for a private registry: [{ name: regcred }]
+
+lang: ""             # en, ko, zh, ja; empty: English
+
+# How people reach the editor.
+expose:
+  # clusterIP  nothing is opened; use "kubectl port-forward" (no password needed)
+  # nodePort   http://NODE-IP:<nodePort> from any computer that can reach a node
+  # ingress    a host name through your Ingress controller
+  # route      a host name through an OpenShift Route
+  mode: clusterIP
+  nodePort: 30417
+  host: editor.example.com     # ingress and route: must match what people type
+  ingress:
+    className: ""
+    annotations: {}
+    tlsSecret: ""              # a TLS Secret turns on HTTPS at the Ingress
+  route:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+
+# Sign-in (HTTP Basic). Always on for nodePort, ingress and route; optional for clusterIP.
+auth:
+  enabled: false
+  user: admin
+  password: ""         # empty: a random one is made at the first install and kept on upgrades
+  existingSecret: ""   # a Secret with the keys "username" and "password" (and "adminToken")
+
+features:
+  registryAdmin: false # add and remove registries in the web editor (--allow-registry-admin)
+  files: false         # open and save files of a folder (--allow-files), kept on its own volume
+
+# Registries beyond the well-known public ones.
+registries: []         # e.g. ["registry.example.com:5000"]
+registryLogin:
+  existingSecret: ""   # a Secret holding an auth.json made by "podman login --authfile"
+  key: auth.json
+caCertificates:
+  pem: ""              # the PEM of a private CA (a ConfigMap is made from it) ...
+  existingConfigMap: "" # ... or an existing ConfigMap
+  key: ca.pem
+
+# Keeps registries added in the web editor and the log file.
+persistence:
+  enabled: true
+  size: 1Gi
+  storageClass: ""
+  existingClaim: ""
+# The folder of features.files.
+work:
+  size: 1Gi
+  storageClass: ""
+  existingClaim: ""
+
+log:
+  maxSize: 10m
+  maxFiles: 5
+
+# true on OpenShift. With the Route API present it is found by itself; "helm template" needs it set.
+openshift: false
+
+networkPolicy:
+  enabled: false
+  from: []             # allowed sources, as NetworkPolicy "from" entries; empty: any
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 256Mi }
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
+podLabels: {}

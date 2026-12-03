@@ -473,6 +473,41 @@ oc create route edge containereditor --service=containereditor --port=http --hos
 
 在 Kubernetes 中无法构建镜像（没有 Docker 套接字）。编辑和检查可用。
 
+## 用 Helm 安装
+
+`deploy/helm/containereditor` 图表代替手工修改清单：一个值选择访问方式，自动创建登录，并把仓库设置和文件保存在卷上。请先构建并推送镜像（见[在 Kubernetes 上运行](#在-kubernetes-上运行)第 1 步），然后：
+
+```bash
+helm install editor ./deploy/helm/containereditor \
+  --set image.repository=registry.example.com/containereditor
+```
+
+其他访问方式（都会自动创建登录）：
+
+| 设置 | 含义 |
+|---|---|
+| `expose.mode=clusterIP` | 不开放任何入口，使用 `kubectl port-forward`（默认，无需密码） |
+| `expose.mode=nodePort` | `http://节点IP:30417/` |
+| `expose.mode=ingress` | `expose.host`，HTTPS 用 `expose.ingress.className` 和 `expose.ingress.tlsSecret` |
+| `expose.mode=route` | 带 HTTPS 的 OpenShift Route；自动识别 OpenShift，或设置 `openshift=true` |
+
+```bash
+helm install editor ./deploy/helm/containereditor \
+  --set image.repository=registry.example.com/containereditor \
+  --set expose.mode=ingress --set expose.host=editor.example.com \
+  --set expose.ingress.tlsSecret=editor-tls
+```
+
+| 设置 | 含义 |
+|---|---|
+| `auth.password`、`auth.existingSecret` | 自定义密码或 Secret；留空则生成随机密码，升级后保持不变 |
+| `features.registryAdmin`、`features.files` | 在网页中管理仓库；使用独立卷的文件目录 |
+| `registries`、`registryLogin.existingSecret`、`caCertificates.pem` | 私有仓库、登录文件和 CA |
+| `persistence.*`、`work.*` | `/data`（仓库设置、日志）和 `/work`（文件）的卷；卸载后都会保留 |
+| `networkPolicy.enabled` | 只允许列出的来源连接 |
+
+按安装后打印的命令读取密码，用 `helm test editor` 检查，全部取值见 `deploy/helm/containereditor/values.yaml`。状态保存在卷上，所以只运行一个副本。图表在 CI 的 `kind` 集群中测试；OpenShift 和你自己的 Ingress controller 只检查渲染结果。
+
 ## 网页编辑器
 
 | 区域 | 功能 |
