@@ -41,6 +41,18 @@ header { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; pad
 /* Two groups, so the right one stays at the right whatever the language does to the button widths. */
 header .tools, header .options { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
 header .options { margin-left: auto; justify-content: flex-end; }
+header .rowbreak { display: none; }
+/* A narrow window: every group takes whole rows and its controls share each row, so the rows
+   look the same in every language even when the texts wrap at different places. */
+@media (max-width: 900px) {
+  header .tools, header .options { flex: 1 1 100%; margin-left: 0; justify-content: stretch; }
+  header .tools > :is(button, select, input, label), header .options > :is(button, select, input, label) { flex: 1 1 auto; }
+  header .tools > .brand, header .tools > nav { flex: 0 0 auto; }
+  header .tools > select#template, header .tools > select#new { flex: 1 1 8em; min-width: 0; }
+  header .options > label { justify-content: space-between; }
+  /* The same rows in every language: name, then template/open/save, then the rest. */
+  header .rowbreak { display: block; flex: 0 0 100%; height: 0; }
+}
 #filename { width: 160px; }
 .spacer { flex: 1; }
 
