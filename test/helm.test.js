@@ -103,6 +103,22 @@ spec:
   assert.ok(some.candidates.filter((c) => c.on).length === 2);
 });
 
+test('Chart.yaml and values.yaml each get their own things', () => {
+  const text = 'apiVersion: apps/v1\nkind: Deployment\nmetadata: { name: web }\nspec:\n  selector: { matchLabels: { a: b } }\n  template:\n    metadata: { labels: { a: b } }\n    spec:\n      containers: [{ name: web, image: "registry.local:5000/web:3.1" }]\n';
+  const plain = helm.build(text);
+  assert.equal(YAML.parse(file(plain, 'Chart.yaml')).appVersion, '3.1');
+  assert.equal(plain.values.web.containers.web.image.tag, '3.1');
+  // The facts of the chart are set in Chart.yaml ...
+  const facts = helm.build(text, { name: 'shop', version: '2.0.0', appVersion: '3.1.4', description: 'The shop "front"' });
+  assert.deepEqual(YAML.parse(file(facts, 'Chart.yaml')), { apiVersion: 'v2', name: 'shop', description: 'The shop "front"', type: 'application', version: '2.0.0', appVersion: '3.1.4' });
+  // ... and the image tag can follow appVersion, so that values.yaml has no tag of its own.
+  const follow = helm.build(text, { tagFromChart: true });
+  assert.deepEqual(follow.values.web.containers.web.image, { repository: 'registry.local:5000/web', tag: '' });
+  assert.match(file(follow, 'templates/deployment-web.yaml'), /\(\.Values\.web\.containers\.web\.image\.tag \| default \.Chart\.AppVersion\)/);
+  // A tag that differs from appVersion stays in values.yaml.
+  assert.equal(helm.build(text, { tagFromChart: true, appVersion: '9' }).values.web.containers.web.image.tag, '3.1');
+});
+
 test('text that looks like a template is escaped', () => {
   const chart = helm.build('apiVersion: v1\nkind: ConfigMap\nmetadata: { name: c }\ndata:\n  alert: "{{ $labels.pod }} is down"\n');
   assert.ok(file(chart, 'templates/configmap-c.yaml').includes('{{ "{{" }} $labels.pod }} is down'));
@@ -220,4 +236,8 @@ test('Helm: with nothing chosen it does too, and values.yaml only asks for Secre
   const chart = helm.build(source, { choose: new Set() });
   assert.deepEqual(Object.keys(chart.values), ['appSecret']);
   await renderAndCompare(source, { chartOptions: { choose: new Set() } })();
+});
+
+test('Helm: the image tag following appVersion renders to the same objects', { skip: !hasHelm }, async () => {
+  await renderAndCompare(everything(), { chartOptions: { tagFromChart: true, description: 'My "chart"', appVersion: '1.27-alpine' } })();
 });

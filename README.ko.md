@@ -590,6 +590,7 @@ kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
 - 연결 목록이 Deployment ↔ Service ↔ Ingress/Route 를 표시합니다: `✓` 정상, `!` 불일치, `?` 파일에 없음.
 - **Helm 차트:** 오른쪽의 **Helm 차트** 카드(또는 아래 명령)가 YAML 을 같은 오브젝트로 렌더링되는 차트로 만듭니다. 이미지, replicas, 리소스, 호스트, 용량, Secret 값은 `values.yaml` 로 빠지며, Secret 값은 복사하지 않아 설치할 때 물어봅니다. 네임스페이스는 `helm install -n` 에 맡기고 `Namespace` 오브젝트는 차트에 넣지 않습니다.
 - **값 고르기.** "values.yaml 로 뺄 값"에서 설치할 때 바꿀 수 있어야 하는 것을 체크합니다. 권장 항목(이미지, replicas, 리소스, 호스트, 용량, Service 유형)이나 어떤 오브젝트의 일반 값이든(이름·값으로 거르기) 고를 수 있고, 나머지는 템플릿에 남습니다. 명령줄에서는 `--values recommended|all|none`, `--param Deployment/web:spec.template.spec.containers.0.env.0.value`(여러 번 가능), 모든 선택지를 보는 `--list` 를 씁니다. Secret 값은 항상 설치할 때 받습니다.
+- **Chart.yaml 과 values.yaml.** `Chart.yaml` 에는 차트 정보(이름, 버전, `appVersion`, 설명)가 들어갑니다(카드에서, 또는 `--chart-name`, `--chart-version`, `--app-version`, `--description` 으로 지정). `values.yaml` 에는 설치할 때 바꿀 값이 들어갑니다. 이미지 태그는 `appVersion` 을 따르게 할 수 있고(카드의 체크박스, 또는 `--tag-from-app-version`), 그러면 `values.yaml` 의 태그는 비워 두고 차트가 `appVersion` 을 씁니다. 카드는 차트에 들어가는 모든 파일과 그 용도를 보여 주고, 누른 파일의 내용을 보여 줍니다.
 
 ```bash
 containereditor k8s new Deployment

@@ -46,12 +46,13 @@ const escapeBraces = (source) => source.replaceAll('{{', '{{ "{{" }}');
 export function createHelm(YAML) {
   /**
    * @param input  the YAML text, one or several documents
-   * @param options { name, version } of the chart, and `choose`: the ids of the candidates to move to
+   * @param options { name, version, description, appVersion } for Chart.yaml; `tagFromChart` lets the image tag
+   *                follow appVersion (values.yaml then has an empty tag); and `choose`: the ids of the candidates to move to
    *                values.yaml (null: the recommended ones)
    * @returns { chart, files: [{ path, content }], values, warnings: [{ key, params }], candidates }
    *          candidates: every value that could go to values.yaml, with `on` telling whether it does
    */
-  function build(input, { name = '', version = '0.1.0', choose = null } = {}) {
+  function build(input, { name = '', version = '0.1.0', choose = null, description = '', appVersion: appVersionOption = '', tagFromChart = false } = {}) {
     const documents = YAML.parseAllDocuments(String(input ?? ''), { uniqueKeys: false, merge: true, logLevel: 'error' })
       .filter((doc) => doc.contents !== null);
     for (const doc of documents) {
@@ -90,7 +91,14 @@ export function createHelm(YAML) {
     const filenames = new Set();
     const secretNames = [];
     const omitted = [];
-    let appVersion = '';
+    // The version of the application: given, or the tag of the first image. It belongs to Chart.yaml.
+    let derived = '';
+    for (const { js } of objects) {
+      const path = POD_PATHS[js.kind];
+      const first = path && (path.reduce((node, part) => node?.[part], js)?.containers ?? []).find((c) => isMap(c) && text(c.image));
+      if (first) { derived = splitImage(first.image).tag; break; }
+    }
+    const appVersion = String(appVersionOption || derived || '1.0.0');
 
     for (const [di, object] of objects.entries()) {
       const { doc, js } = object;
@@ -143,10 +151,11 @@ export function createHelm(YAML) {
             const repo = access(key, list, cKey, 'image', 'repository');
             const tag = access(key, list, cKey, 'image', 'tag');
             take([...where, 'image']);
-            if (!appVersion && list === 'containers') appVersion = image.tag;
             if (offer(`r:${di}:${list}.${cKey}.image`, info(`${list}[${container.name ?? index}].image`, container.image))) {
-              entry.image = image;
-              replace([...where, 'image'], `"{{ ${repo} }}{{ with ${tag} }}:{{ . }}{{ end }}"`);
+              // The tag of the application may live in Chart.yaml (appVersion) instead of values.yaml.
+              const fromChart = tagFromChart && image.tag !== '' && image.tag === appVersion;
+              entry.image = fromChart ? { repository: image.repository, tag: '' } : image;
+              replace([...where, 'image'], `"{{ ${repo} }}{{ with ${fromChart ? `(${tag} | default .Chart.AppVersion)` : tag} }}:{{ . }}{{ end }}"`);
             }
             if (isMap(container.resources) && Object.keys(container.resources).length) {
               take([...where, 'resources']);
@@ -291,10 +300,10 @@ export function createHelm(YAML) {
     const chart = [
       'apiVersion: v2',
       `name: ${chartName}`,
-      'description: Made from Kubernetes YAML by Container Editor',
+      `description: ${JSON.stringify(description || 'Made from Kubernetes YAML by Container Editor')}`,
       'type: application',
       `version: ${version}`,
-      `appVersion: ${JSON.stringify(appVersion || '1.0.0')}`,
+      `appVersion: ${JSON.stringify(appVersion)}`,
       '',
     ].join('\n');
 
@@ -310,7 +319,7 @@ export function createHelm(YAML) {
     const notes = `${chartName} ${'{{ .Chart.Version }}'} is installed as release {{ .Release.Name }} in {{ .Release.Namespace }}.\n\nObjects:\n${files.map((f) => `  ${f.path.replace('templates/', '').replace(/\.yaml$/, '')}`).join('\n')}\n`;
 
     return {
-      chart: { name: chartName, version, appVersion: appVersion || '1.0.0' },
+      chart: { name: chartName, version, appVersion, description: description || 'Made from Kubernetes YAML by Container Editor' },
       files: [
         { path: 'Chart.yaml', content: chart },
         { path: 'values.yaml', content: valuesText },

@@ -1,5 +1,5 @@
-// The "Helm chart" card of the Kubernetes page: choose what becomes a value, make a chart of the
-// YAML and download it as .tgz.
+// The "Helm chart" card of the Kubernetes page: the facts of Chart.yaml, the values of values.yaml
+// (you choose which), a look at every file, and the download as .tgz.
 
 import { createTar } from './core/tar.js';
 
@@ -12,7 +12,8 @@ const LIMIT = 120;
  */
 export function createHelmCard({ root, h, t, helm, text, toast }) {
   // choice is null while the recommended values are used; after the first tick it is the set of ids.
-  const draft = { name: '', version: '0.1.0', choice: null, filter: '', open: false };
+  // Which parts are open, and the file being looked at, survive every redraw.
+  const draft = { name: '', version: '0.1.0', appVersion: '', description: '', tagFromChart: false, choice: null, filter: '', openChoose: false, openFiles: false, file: 'values.yaml' };
   let focused = null;
 
   async function download(chart) {
@@ -24,13 +25,16 @@ export function createHelmCard({ root, h, t, helm, text, toast }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  const options = () => ({ name: draft.name.trim(), version: draft.version.trim() || '0.1.0', choose: draft.choice });
+  const options = () => ({
+    name: draft.name.trim(), version: draft.version.trim() || '0.1.0', choose: draft.choice,
+    appVersion: draft.appVersion.trim(), description: draft.description.trim(), tagFromChart: draft.tagFromChart,
+  });
 
   function candidateList(chart) {
     const needle = draft.filter.trim().toLowerCase();
     const shown = chart.candidates.filter((c) => !needle || `${c.kind} ${c.name} ${c.label} ${c.value}`.toLowerCase().includes(needle));
-    // Ticked and recommended ones first, so that what matters is not buried under hundreds of fields.
-    shown.sort((a, b) => Number(b.on) - Number(a.on) || Number(b.recommended) - Number(a.recommended));
+    // Recommended ones first. The order never depends on what is ticked, so a row stays where it is.
+    shown.sort((a, b) => Number(b.recommended) - Number(a.recommended));
     const rows = shown.slice(0, LIMIT).map((c) => {
       const box = h('input', { type: 'checkbox', checked: c.on, disabled: c.locked, 'aria-label': `${c.kind} ${c.name} ${c.label}` });
       box.addEventListener('change', () => {
@@ -50,6 +54,26 @@ export function createHelmCard({ root, h, t, helm, text, toast }) {
     ];
   }
 
+  /** What a file is for, in words. */
+  function role(file) {
+    if (file.path === 'Chart.yaml') return t('k8s.ui.helm.roleChart');
+    if (file.path === 'values.yaml') return t('k8s.ui.helm.roleValues');
+    if (file.path === 'templates/NOTES.txt') return t('k8s.ui.helm.roleNotes');
+    if (file.path === '.helmignore') return t('k8s.ui.helm.roleIgnore');
+    return t('k8s.ui.helm.roleTemplate', { name: file.path.replace('templates/', '').replace(/\.yaml$/, '') });
+  }
+
+  function filesPart(chart) {
+    if (!chart.files.some((f) => f.path === draft.file)) draft.file = 'values.yaml';
+    const current = chart.files.find((f) => f.path === draft.file);
+    return h('details', { open: draft.openFiles || undefined, ontoggle: (e) => { draft.openFiles = e.target.open; } },
+      h('summary', {}, t('k8s.ui.helm.filesTitle', { n: chart.files.length })),
+      h('div', { class: 'helm-files' }, chart.files.map((f) => h('button', {
+        class: `file${f.path === draft.file ? ' current' : ''}`, onclick: () => { draft.file = f.path; draft.openFiles = true; render(); },
+      }, h('code', {}, f.path), h('span', { class: 'muted' }, role(f))))),
+      h('pre', { class: 'block mono' }, current.content));
+  }
+
   function render() {
     let chart = null;
     let problem = null;
@@ -58,13 +82,15 @@ export function createHelmCard({ root, h, t, helm, text, toast }) {
     } catch (e) {
       problem = e.key ? t(e.key, e.params) : e.message;
     }
-    const name = h('input', { class: 'mono', value: draft.name, placeholder: chart?.chart.name ?? '', 'aria-label': t('k8s.ui.helm.name'), spellcheck: false });
-    const version = h('input', { class: 'mono', value: draft.version, 'aria-label': t('k8s.ui.helm.version'), spellcheck: false });
-    // A new chart is made when a field is left, so typing is never interrupted.
-    for (const [input, key] of [[name, 'name'], [version, 'version']]) {
+    const field = (key, label, placeholder = '') => {
+      const input = h('input', { class: 'mono', value: draft[key], placeholder, 'aria-label': label, title: label, spellcheck: false });
+      // A new chart is made when a field is left, so typing is never interrupted.
       input.addEventListener('input', () => { draft[key] = input.value; });
       input.addEventListener('change', render);
-    }
+      return input;
+    };
+    const tag = h('input', { type: 'checkbox', checked: draft.tagFromChart });
+    tag.addEventListener('change', () => { draft.tagFromChart = tag.checked; render(); });
     let choose = null;
     if (chart) {
       const preset = (label, ids) => h('button', { class: 'link', onclick: () => { draft.choice = ids(); render(); } }, label);
@@ -72,7 +98,7 @@ export function createHelmCard({ root, h, t, helm, text, toast }) {
       filter.dataset.key = 'helm-filter';
       filter.addEventListener('input', () => { draft.filter = filter.value; focused = 'helm-filter'; render(); });
       const all = chart.candidates;
-      choose = h('details', { open: draft.open || undefined, ontoggle: (e) => { draft.open = e.target.open; } },
+      choose = h('details', { open: draft.openChoose || undefined, ontoggle: (e) => { draft.openChoose = e.target.open; } },
         h('summary', {}, t('k8s.ui.helm.choose', { on: all.filter((c) => c.on).length, total: all.length })),
         h('div', { class: 'muted' }, t('k8s.ui.helm.chooseHint')),
         h('div', { class: 'row' },
@@ -85,12 +111,14 @@ export function createHelmCard({ root, h, t, helm, text, toast }) {
     root.replaceChildren(h('div', { class: 'card' },
       h('h2', {}, t('k8s.ui.helm.title')),
       h('div', { class: 'muted' }, t('k8s.ui.helm.intro')),
-      h('div', { class: 'row' }, name, version),
+      h('div', { class: 'muted' }, t('k8s.ui.helm.split')),
+      h('div', { class: 'row' }, field('name', t('k8s.ui.helm.name'), chart?.chart.name ?? ''), field('version', t('k8s.ui.helm.version'))),
+      h('div', { class: 'row' }, field('appVersion', t('k8s.ui.helm.appVersion'), chart?.chart.appVersion ?? ''), field('description', t('k8s.ui.helm.description'))),
+      h('label', { class: 'toggle' }, tag, t('k8s.ui.helm.tagFromChart')),
       problem ? h('div', { class: 'text-warning' }, problem) : [
         choose,
         h('ul', { class: 'helm-notes' }, chart.warnings.map((w) => h('li', {}, t(w.key, w.params)))),
-        h('details', {}, h('summary', {}, `${t('k8s.ui.helm.values')} · ${t('k8s.ui.helm.files', { n: chart.files.length })}`),
-          h('pre', { class: 'block mono' }, chart.files.find((f) => f.path === 'values.yaml').content)),
+        filesPart(chart),
         h('button', { class: 'primary', onclick: () => download(chart) }, t('k8s.ui.helm.download')),
         h('div', { class: 'muted mono' }, t('k8s.ui.helm.install', { file: `${chart.chart.name}-${chart.chart.version}.tgz` })),
       ]));

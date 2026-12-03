@@ -590,6 +590,7 @@ Web エディター上部の **Kubernetes** を開きます。左のフォーム
 - 接続一覧は Deployment ↔ Service ↔ Ingress/Route を表示します: `✓` 正常、`!` 不一致、`?` ファイルにない。
 - **Helm チャート:** 右の **Helm チャート** カード (または下のコマンド) が、YAML を同じオブジェクトにレンダリングされるチャートにします。イメージ、replicas、リソース、ホスト、容量、Secret の値は `values.yaml` に移り、Secret の値はコピーしないためインストール時に求められます。名前空間は `helm install -n` に任せ、`Namespace` オブジェクトはチャートに入れません。
 - **値を選ぶ。** 「values.yaml に移す値」で、インストール時に変更できるようにしたいものにチェックします。推奨項目 (イメージ、replicas、リソース、ホスト、容量、Service の種類) か、任意のオブジェクトの任意の通常値 (名前や値で絞り込み) を選べ、残りはテンプレートに残ります。コマンドラインでは `--values recommended|all|none`、`--param Deployment/web:spec.template.spec.containers.0.env.0.value` (複数可)、すべての選択肢を見る `--list` を使います。Secret の値は常にインストール時に求めます。
+- **Chart.yaml と values.yaml。** `Chart.yaml` にはチャートの情報 (名前、バージョン、`appVersion`、説明) が入ります (カードで、または `--chart-name`、`--chart-version`、`--app-version`、`--description` で指定)。`values.yaml` にはインストール時に変える値が入ります。イメージタグは `appVersion` に従わせられ (カードのチェックボックス、または `--tag-from-app-version`)、その場合 `values.yaml` のタグは空で、チャートは `appVersion` を使います。カードはチャートのすべてのファイルと用途を一覧し、クリックしたファイルの内容を表示します。
 
 ```bash
 containereditor k8s new Deployment

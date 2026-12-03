@@ -590,6 +590,7 @@ kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
 - 连接列表标记 Deployment ↔ Service ↔ Ingress/Route：`✓` 正常，`!` 不匹配，`?` 文件中没有。
 - **Helm 图表：** 右侧的 **Helm 图表** 卡片（或下面的命令）把 YAML 生成渲染结果相同的图表。镜像、副本数、资源、主机、容量和 Secret 值放入 `values.yaml`；Secret 的值不会被复制，安装时会要求提供。命名空间交给 `helm install -n`，`Namespace` 对象不放入图表。
 - **选择放入 values 的值。** 在"放入 values.yaml 的值"中勾选安装时需要能修改的内容：推荐项（镜像、副本数、资源、主机、容量、Service 类型），或任意对象的任意普通值（可按名称或值筛选），其余保留在模板中。命令行使用 `--values recommended|all|none`、`--param Deployment/web:spec.template.spec.containers.0.env.0.value`（可重复）和 `--list`（查看全部选项）。Secret 的值始终在安装时提供。
+- **Chart.yaml 与 values.yaml。** `Chart.yaml` 保存图表信息：名称、版本、`appVersion` 和描述（在卡片中设置，或用 `--chart-name`、`--chart-version`、`--app-version`、`--description`）。`values.yaml` 保存安装时可修改的值。镜像标签可以跟随 `appVersion`（卡片中的复选框，或 `--tag-from-app-version`），此时 `values.yaml` 中的标签留空，图表使用 `appVersion`。卡片会列出图表的所有文件及其用途，并显示所点击文件的内容。
 
 ```bash
 containereditor k8s new Deployment

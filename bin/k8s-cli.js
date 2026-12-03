@@ -76,7 +76,10 @@ export async function k8sCommand(args, { values, t, out, err, raw, cwd, load, wr
 
   if (action === 'helm') {
     const file = await load(rest[0] ?? 'k8s.yaml');
-    const options = { name: values['chart-name'] ?? '', version: values['chart-version'] ?? '0.1.0' };
+    const options = {
+      name: values['chart-name'] ?? '', version: values['chart-version'] ?? '0.1.0',
+      appVersion: values['app-version'] ?? '', description: values.description ?? '', tagFromChart: Boolean(values['tag-from-app-version']),
+    };
     const first = helm.build(file.text, options);
     const mode = values.values ?? 'recommended';
     if (!['recommended', 'all', 'none'].includes(mode)) throw new LocalizedError('cli.missingArg', { what: '--values recommended|all|none' });
