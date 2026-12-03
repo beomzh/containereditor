@@ -10,6 +10,7 @@
 </head>
 <body>
   <header>
+    <div class="tools">
     <strong class="brand"><img src="logo.svg" alt="" width="30" height="30"><span data-i18n="ui.title">Container Editor</span></strong>
     <nav class="apps"><a href="./" aria-current="page">Dockerfile</a><a href="k8s.html">Kubernetes</a></nav>
     <select id="template"></select>
@@ -20,7 +21,8 @@
     <button id="redo" data-i18n="ui.redo">Redo</button>
     <button id="suggest" data-i18n="c.button">Suggest</button>
     <button id="keys" data-i18n="k.button">⌨ Shortcuts</button>
-    <span class="spacer"></span>
+    </div>
+    <div class="options">
     <label><span data-i18n="ui.platform">Platform</span>
       <select id="platform">
         <option>linux/amd64</option>
@@ -40,6 +42,7 @@
       <option value="dark" data-i18n="ui.themeDark">Dark</option>
     </select>
     <select id="language" data-i18n-label="ui.language"></select>
+    </div>
     <input id="file" type="file" hidden>
   </header>
 

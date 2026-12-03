@@ -37,7 +37,10 @@ button.danger { color: var(--error); }
 input { min-width: 0; }
 code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 
-header { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 12px; }
+header { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; }
+/* Two groups, so the right one stays at the right whatever the language does to the button widths. */
+header .tools, header .options { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
+header .options { margin-left: auto; justify-content: flex-end; }
 #filename { width: 160px; }
 .spacer { flex: 1; }
 
