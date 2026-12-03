@@ -14,3 +14,6 @@
 #run pre.block { max-height: 360px; overflow: auto; }
 .run-status { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 #diagnostics .file { flex: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); }
+.files-card select { display: block; width: 100%; max-width: 100%; box-sizing: border-box; margin-top: 8px; text-overflow: ellipsis; }
+.files-card form.row { display: flex; gap: 4px; }
+.files-card form.row input { flex: 1; min-width: 0; }

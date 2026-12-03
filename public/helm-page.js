@@ -6,6 +6,8 @@ import { K8S_UI_MESSAGES } from './k8s-ui-i18n.js';
 import { HELM_MESSAGES } from './helm-i18n.js';
 import { createK8s } from './core/k8s.js';
 import { createHelm } from './core/helm.js';
+import { completeHelm } from './core/complete-helm.js';
+import { attachAutocomplete } from './autocomplete.js';
 import { createHelmCheck } from './core/helm-check.js';
 import { isChartPath } from './core/helm-path.js';
 import { HELM_EXAMPLES } from './helm-examples.js';
@@ -419,6 +421,19 @@ $('language').addEventListener('change', (e) => {
   applyLanguage(e.target.value);
 });
 
+const suggestions = attachAutocomplete({
+  textarea: source, t, indent: true,
+  complete: (text, cursor) => {
+    let values = null;
+    try {
+      values = YAML.parse(state.files.find((f) => f.path === 'values.yaml')?.content ?? '');
+    } catch (e) {
+      console.debug('[COMPLETE] values.yaml does not parse yet:', e.message);
+    }
+    return completeHelm(text, cursor, { files: state.files, path: state.selected, values });
+  },
+});
+$('suggest').addEventListener('click', suggestions.open);
 attachKeys(source, { unit: '  ' });
 attachShortcutHelp($('keys'), t);
 attachHelp($('help'), () => lang, t);

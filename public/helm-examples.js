@@ -25,6 +25,53 @@ spec:
           ports:
             - containerPort: 80
 ` },
+  { path: 'templates/daemonset.yaml', role: 'daemonset', content: `apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  selector:
+    matchLabels:
+      ${FULL}/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        ${FULL}/instance: {{ .Release.Name }}
+    spec:
+      containers:
+        - name: agent
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+` },
+  { path: 'templates/statefulset.yaml', role: 'statefulset', content: `apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  serviceName: {{ .Release.Name }}
+  replicas: {{ .Values.replicaCount | default 1 }}
+  selector:
+    matchLabels:
+      ${FULL}/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        ${FULL}/instance: {{ .Release.Name }}
+    spec:
+      containers:
+        - name: app
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.storage | default "1Gi" }}
+` },
   { path: 'templates/service.yaml', role: 'service', content: `apiVersion: v1
 kind: Service
 metadata:
