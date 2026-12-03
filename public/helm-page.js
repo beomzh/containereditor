@@ -45,8 +45,12 @@ const state = {
   busy: false,
 };
 
+// The elements this page makes. The name passed to createElement always comes from this list,
+// so nothing typed into the page can choose what element is created.
+const TAGS = ['a', 'button', 'div', 'form', 'h2', 'input', 'label', 'li', 'optgroup', 'option', 'pre', 'select', 'span', 'ul'];
+
 function h(tag, props = {}, ...children) {
-  const el = document.createElement(tag);
+  const el = document.createElement(TAGS.find((name) => name === tag) ?? 'span');
   for (const [k, v] of Object.entries(props)) {
     if (v === undefined || v === null || v === false) continue;
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
