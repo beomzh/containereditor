@@ -137,6 +137,7 @@ function scheduleCheck() {
     state.problems = checker.check(state.files);
     if (state.run) state.run.stale = true;
     renderProblems();
+    if (state.selected === 'Chart.yaml') renderRun();
     renderEditor();
     renderLeft();
     renderRun();
@@ -410,9 +411,10 @@ async function runHelm(action) {
 
 function renderRun() {
   const on = state.helm?.enabled && state.helm.version;
+  const command = h('pre', { class: 'block mono' }, installCommand());
   const field = (key, label) => {
     const input = h('input', { class: 'mono', value: state[key], 'aria-label': label, title: label, spellcheck: false });
-    input.addEventListener('change', () => { state[key] = input.value.trim() || (key === 'namespace' ? 'default' : 'preview'); save(); });
+    input.addEventListener('change', () => { state[key] = input.value.trim() || (key === 'namespace' ? 'default' : 'preview'); save(); command.textContent = installCommand(); });
     return h('label', {}, h('span', { class: 'muted' }, label), input);
   };
   const run = state.run;
@@ -423,10 +425,12 @@ function renderRun() {
       : on ? h('div', { class: 'text-ok' }, `✓ ${t('helm.ui.helmOn', { version: state.helm.version })}`)
         : h('div', { class: 'text-warning' }, state.helm.enabled ? t('helm.ui.helmMissing') : t('helm.ui.helmOff')),
     on ? h('div', { class: 'row' }, field('namespace', t('helm.ui.namespace')), field('release', t('helm.ui.release'))) : null,
+    on ? h('div', { class: 'muted' }, t('helm.ui.previewOnly')) : null,
     on ? h('div', { class: 'row' }, h('button', { onclick: () => runHelm('lint'), disabled: state.busy }, t('helm.ui.lint')), h('button', { class: 'primary', onclick: () => runHelm('template'), disabled: state.busy }, t('helm.ui.render'))) : null,
     state.busy ? h('div', { class: 'muted' }, h('span', { class: 'spinner' }), t('helm.ui.running')) : null,
     run ? h('div', { class: `run-status ${run.ok ? 'text-ok' : 'text-error'}` }, run.ok ? t('helm.ui.ranOk', { action: run.action === 'template' ? 'template' : 'lint' }) : t('helm.ui.ranFailed', { action: run.action === 'template' ? 'template' : 'lint' })) : null,
     run?.cut ? h('div', { class: 'text-warning' }, t('helm.ui.cut')) : null),
+  h('div', { class: 'card' }, h('h2', {}, t('helm.ui.install')), h('div', { class: 'muted' }, t('helm.ui.installHint')), command),
   run?.action === 'template' && run.output ? h('div', { class: 'card' }, h('h2', {}, t('helm.ui.output')), h('pre', { class: 'block mono' }, run.output)) : null,
   run?.action === 'lint' && run.output ? h('div', { class: 'card' }, h('h2', {}, t('helm.ui.messages')), h('pre', { class: 'block mono' }, run.output)) : null,
   run?.errors ? h('div', { class: 'card' }, h('h2', {}, t('helm.ui.messages')), h('pre', { class: 'block mono' }, run.errors)) : null,
@@ -434,10 +438,23 @@ function renderRun() {
 }
 
 // ---------- download, import, open ----------
+function chartId() {
+  const text = state.files.find((f) => f.path === 'Chart.yaml')?.content ?? '';
+  return {
+    name: /^name:\s*["']?([a-z0-9][-a-z0-9]*)/m.exec(text)?.[1] ?? 'chart',
+    version: /^version:\s*["']?([0-9][^\s"']*)/m.exec(text)?.[1] ?? '0.1.0',
+  };
+}
+/** The command that installs the downloaded chart with the names typed here. */
+function installCommand() {
+  const { name, version } = chartId();
+  const word = (v) => (/^[A-Za-z0-9._-]+$/.test(v) ? v : `'${v.replaceAll("'", "'\\''")}'`);
+  return `helm install ${word(state.release)} ./${word(`${name}-${version}.tgz`)} -n ${word(state.namespace)} --create-namespace`;
+}
+
 async function download() {
   if (typeof CompressionStream === 'undefined') { toast(t('helm.ui.unsupported')); return; }
-  const name = /^name:\s*["']?([a-z0-9][-a-z0-9]*)/m.exec(state.files.find((f) => f.path === 'Chart.yaml')?.content ?? '')?.[1] ?? 'chart';
-  const version = /^version:\s*["']?([0-9][^\s"']*)/m.exec(state.files.find((f) => f.path === 'Chart.yaml')?.content ?? '')?.[1] ?? '0.1.0';
+  const { name, version } = chartId();
   const tar = createTar(state.files.map((f) => ({ ...f, path: `${name}/${f.path}` })));
   const gz = await new Response(new Blob([tar]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
   const url = URL.createObjectURL(gz);
