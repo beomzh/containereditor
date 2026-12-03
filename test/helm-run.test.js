@@ -13,7 +13,7 @@ const good = [
 
 test('only the files of a chart are accepted', () => {
   assert.equal(checkFiles(good), good);
-  for (const path of ['../x.yaml', '/etc/passwd', 'templates/../../x', 'templates//a.yaml', 'templates/.hidden', 'other/a.yaml', 'Chart.yaml/..', 'charts/dep/Chart.yaml', 'templates/a b.yaml', '']) {
+  for (const path of ['../x.yaml', '/etc/passwd', 'templates/../../x', 'templates//a.yaml', 'templates/.hidden', 'other/a.yaml', 'Chart.yaml/..', 'templates/a b.yaml', '']) {
     assert.throws(() => checkFiles([{ path, content: '' }]), { key: 'helm.run.badPath' }, path);
   }
   assert.throws(() => checkFiles([]), { key: 'helm.run.files' });

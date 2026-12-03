@@ -7,6 +7,8 @@ import { HELM_MESSAGES } from './helm-i18n.js';
 import { createK8s } from './core/k8s.js';
 import { createHelm } from './core/helm.js';
 import { createHelmCheck } from './core/helm-check.js';
+import { isChartPath } from './core/helm-path.js';
+import { HELM_EXAMPLES } from './helm-examples.js';
 import { createTar } from './core/tar.js';
 import { attachKeys, attachShortcutHelp } from './editing.js';
 import { attachHelp } from './help.js';
@@ -23,7 +25,6 @@ const source = $('source');
 const STORE = 'containereditor.helm.v1';
 const K8S_STORE = 'containereditor.k8s.v1';
 const LANG_STORE = 'containereditor.v1.lang';
-const NEW_PATH = /^templates\/[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;
 const MAX_FILE = 256 * 1024;
 
 let lang = 'en';
@@ -65,7 +66,7 @@ function toast(message) {
 }
 
 // ---------- the files ----------
-const rank = (path) => (path === 'Chart.yaml' ? 0 : path === 'values.yaml' ? 1 : path.startsWith('templates/') ? 2 : 3);
+const rank = (path) => (path === 'Chart.yaml' ? 0 : path === 'values.yaml' ? 1 : path.startsWith('templates/') ? 2 : path.startsWith('crds/') ? 3 : 4);
 const sorted = (files) => [...files].sort((a, b) => rank(a.path) - rank(b.path) || a.path.localeCompare(b.path));
 const current = () => state.files.find((f) => f.path === state.selected);
 
@@ -206,6 +207,11 @@ function role(path) {
   if (path === 'values.yaml') return t('k8s.ui.helm.roleValues');
   if (path === 'templates/NOTES.txt') return t('k8s.ui.helm.roleNotes');
   if (path === '.helmignore') return t('k8s.ui.helm.roleIgnore');
+  const example = HELM_EXAMPLES.find((x) => x.path === path);
+  if (example) return t(`helm.role.${example.role}`);
+  if (path.startsWith('crds/')) return t('helm.role.crd');
+  if (path.startsWith('charts/')) return t('helm.role.subchart');
+  if (path.endsWith('.tpl')) return t('helm.role.helpers');
   if (path.startsWith('templates/')) return t('k8s.ui.helm.roleTemplate', { name: path.replace('templates/', '').replace(/\.[a-z]+$/i, '') });
   return '';
 }
@@ -219,6 +225,13 @@ function renderLeft() {
     return e ? h('span', { class: 'count error' }, String(e)) : w ? h('span', { class: 'count warning' }, String(w)) : null;
   };
   const input = h('input', { class: 'mono', placeholder: t('helm.ui.newFile'), 'aria-label': t('helm.ui.newFileLabel'), spellcheck: false });
+  const examples = h('select', { 'aria-label': t('helm.ui.exampleLabel'), onchange: (e) => {
+    const picked = HELM_EXAMPLES.find((x) => x.path === e.target.value);
+    e.target.value = '';
+    if (picked) addFile(picked.path, picked.content);
+  } },
+  h('option', { value: '' }, t('helm.ui.example')),
+  HELM_EXAMPLES.filter((x) => !state.files.some((f) => f.path === x.path)).map((x) => h('option', { value: x.path }, `${x.path} — ${t(`helm.role.${x.role}`)}`)));
   fill($('left'), 
     h('div', { class: 'muted steps' }, t('helm.ui.intro')),
     h('div', { class: 'card files-card' }, h('h2', {}, t('helm.ui.files')),
@@ -226,11 +239,12 @@ function renderLeft() {
         h('button', { class: 'file', 'aria-current': String(f.path === state.selected), onclick: () => select(f.path) },
           h('span', { class: 'name' }, h('div', { class: 'mono' }, f.path), h('div', { class: 'role' }, role(f.path))), badge(f.path)),
         ['Chart.yaml', 'values.yaml'].includes(f.path) ? null : h('button', { class: 'danger', title: t('ui.delete'), onclick: () => removeFile(f.path) }, '×')))),
-      h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); addFile(input.value.trim()); } }, input, h('button', { type: 'submit' }, t('ui.add')))));
+      h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); addFile(input.value.trim()); } }, input, h('button', { type: 'submit' }, t('ui.add'))),
+      examples));
 }
 
 function addFile(path, content = '') {
-  if (!NEW_PATH.test(path)) { toast(t('helm.ui.badPath')); return false; }
+  if (!isChartPath(path)) { toast(t('helm.ui.badPath')); return false; }
   if (state.files.some((f) => f.path === path)) { toast(t('helm.ui.exists', { path })); return false; }
   state.files = sorted([...state.files, { path, content }]);
   state.problems = checker.check(state.files);
@@ -342,8 +356,8 @@ async function openFiles(list) {
   let skipped = 0;
   for (const file of list) {
     const base = file.name.split('/').pop();
-    const path = ['Chart.yaml', 'values.yaml', '.helmignore'].includes(base) ? base : `templates/${base}`;
-    if (file.size > MAX_FILE || (path.startsWith('templates/') && !NEW_PATH.test(path))) { skipped++; continue; }
+    const path = ['Chart.yaml', 'values.yaml', 'values.schema.json', '.helmignore', 'README.md', 'LICENSE'].includes(base) ? base : `templates/${base}`;
+    if (file.size > MAX_FILE || (path.startsWith('templates/') && !isChartPath(path))) { skipped++; continue; }
     const content = (await file.text()).replace(/\r\n?/g, '\n');
     const have = state.files.find((f) => f.path === path);
     if (have) have.content = content; else state.files.push({ path, content });

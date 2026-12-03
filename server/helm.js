@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { isChartPath } from '../public/core/helm-path.js';
 import { LocalizedError } from '../public/core/i18n.js';
 import { logger } from './log.js';
 
@@ -14,8 +15,6 @@ export const MAX_BYTES = 1024 * 1024;
 const MAX_OUTPUT = 512 * 1024;
 const TIMEOUT_MS = 20_000;
 const NAME = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
-// What a chart may contain: the three well-known files and the templates folder.
-const PATH = /^(Chart\.yaml|values\.yaml|values\.schema\.json|\.helmignore|README\.md|LICENSE|templates\/[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*)$/;
 
 /** @returns the files checked, or throws a LocalizedError saying what is wrong */
 export function checkFiles(files) {
@@ -23,7 +22,7 @@ export function checkFiles(files) {
   let total = 0;
   const seen = new Set();
   for (const file of files) {
-    if (typeof file?.path !== 'string' || typeof file.content !== 'string' || !PATH.test(file.path) || seen.has(file.path)) {
+    if (typeof file?.path !== 'string' || typeof file.content !== 'string' || !isChartPath(file.path) || seen.has(file.path)) {
       throw new LocalizedError('helm.run.badPath', { path: String(file?.path ?? '').slice(0, 80) });
     }
     seen.add(file.path);
@@ -72,7 +71,7 @@ export async function runHelm(files, action, { namespace = 'default', release = 
       PATH: process.env.PATH ?? '', HOME: base, LANG: 'C',
       HELM_CACHE_HOME: join(base, 'cache'), HELM_CONFIG_HOME: join(base, 'config'), HELM_DATA_HOME: join(base, 'data'),
     };
-    const args = action === 'lint' ? ['lint', chart] : ['template', release, chart, '--namespace', namespace];
+    const args = action === 'lint' ? ['lint', chart] : ['template', release, chart, '--namespace', namespace, '--include-crds'];
     const started = Date.now();
     const result = await run(args, base, env);
     log('info', `${action}: files=${files.length} code=${result.code} ms=${Date.now() - started}`);
