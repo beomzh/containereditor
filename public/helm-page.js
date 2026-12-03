@@ -8,6 +8,7 @@ import { createK8s } from './core/k8s.js';
 import { createHelm } from './core/helm.js';
 import { completeHelm } from './core/complete-helm.js';
 import { attachAutocomplete } from './autocomplete.js';
+import { attachActionClosing } from './helm-closing.js';
 import { createHelmCheck } from './core/helm-check.js';
 import { isChartPath } from './core/helm-path.js';
 import { HELM_EXAMPLES, PER_NAME, fromExample, addEntry, valuesKey } from './helm-examples.js';
@@ -535,6 +536,7 @@ $('language').addEventListener('change', (e) => {
 
 const suggestions = attachAutocomplete({
   textarea: source, t, indent: true,
+  also: /(\{\{-?|\|) $/,
   complete: (text, cursor) => {
     let values = null;
     try {
@@ -546,6 +548,7 @@ const suggestions = attachAutocomplete({
   },
 });
 $('suggest').addEventListener('click', suggestions.open);
+attachActionClosing(source);
 attachKeys(source, { unit: '  ' });
 attachShortcutHelp($('keys'), t);
 attachHelp($('help'), () => lang, t);

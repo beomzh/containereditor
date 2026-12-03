@@ -3,6 +3,7 @@
 // chart defines; outside it, Kubernetes fields in templates and the fields of Chart.yaml.
 
 import { completeK8s } from './complete-k8s.js';
+import { SIGNATURES } from './helm-signatures.js';
 
 const BUILTIN = {
   Release: ['Name', 'Namespace', 'Service', 'IsInstall', 'IsUpgrade', 'Revision'],
@@ -14,12 +15,7 @@ const BUILTIN = {
 const ROOTS = ['Values', ...Object.keys(BUILTIN)];
 
 const KEYWORDS = ['if', 'else', 'else if', 'end', 'range', 'with', 'define', 'block', 'template', 'include', 'break', 'continue'];
-const FUNCTIONS = [
-  'default', 'required', 'fail', 'empty', 'coalesce', 'ternary', 'quote', 'squote', 'toYaml', 'toJson', 'fromYaml', 'fromJson', 'nindent', 'indent', 'trim', 'trimSuffix', 'trimPrefix', 'trunc',
-  'lower', 'upper', 'title', 'replace', 'contains', 'hasPrefix', 'hasSuffix', 'printf', 'print', 'println', 'cat', 'join', 'split', 'list', 'dict', 'get', 'set', 'hasKey', 'keys', 'values', 'merge',
-  'mergeOverwrite', 'pick', 'omit', 'has', 'first', 'last', 'append', 'uniq', 'sortAlpha', 'b64enc', 'b64dec', 'sha256sum', 'randAlphaNum', 'lookup', 'tpl', 'semverCompare', 'kindIs', 'typeIs',
-  'len', 'eq', 'ne', 'lt', 'le', 'gt', 'ge', 'and', 'or', 'not', 'int', 'int64', 'toString', 'regexMatch', 'regexReplaceAll', 'now', 'date', 'uuidv4', 'fromYamlArray',
-];
+const FUNCTIONS = Object.keys(SIGNATURES);
 // Functions that are better inserted with their usual arguments.
 const SNIPPETS = {
   include: 'include "$0" .',
@@ -107,6 +103,50 @@ const preview = (value) => {
   return (text ?? 'null').slice(0, 30);
 };
 
+const valueAt = (values, expression) => {
+  const m = /^\$?\.Values((?:\.[A-Za-z0-9_-]+)*)$/.exec(expression ?? '');
+  if (!m) return undefined;
+  let node = values;
+  for (const part of m[1].split('.').filter(Boolean)) node = isObject(node) ? node[part] : undefined;
+  return node;
+};
+const element = (node) => (Array.isArray(node) ? node[0] : isObject(node) ? Object.values(node)[0] : undefined);
+
+/** What "." and the $variables stand for at the end of `before`. */
+export function scopeAt(before, values) {
+  const stack = []; // { dot, vars }
+  const root = new Map();
+  const vars = () => new Map([...root, ...stack.flatMap((f) => [...f.vars])]);
+  const dot = () => { for (let i = stack.length - 1; i >= 0; i--) if (stack[i].dot !== undefined) return stack[i].dot; return undefined; };
+  // A path is read from "." inside with and range, from values.yaml otherwise.
+  const read = (expression) => {
+    const [name, ...rest] = (expression ?? '').split('.');
+    let node;
+    if (/^\$[A-Za-z_]/.test(name)) node = vars().get(name);
+    else if (/^\$?\.Values(\.|$)/.test(expression ?? '')) return valueAt(values, expression);
+    else if (name === '' && dot() !== undefined) node = dot();
+    for (const part of rest.filter(Boolean)) node = isObject(node) ? node[part] : undefined;
+    return node;
+  };
+  for (const m of before.matchAll(/\{\{-?\s*([\s\S]*?)\s*-?\}\}/g)) {
+    const body = m[1];
+    const [, keyword = '', rest = ''] = /^(\w+)?\s*([\s\S]*)$/.exec(body) ?? [];
+    const assign = /(\$[A-Za-z_]\w*)(?:\s*,\s*(\$[A-Za-z_]\w*))?\s*:?=\s*([^\s|)]+)/.exec(body);
+    const source = assign ? assign[3] : rest.split(/[\s|]/)[0];
+    if (keyword === 'range' || keyword === 'with') {
+      const node = keyword === 'range' ? element(read(source)) : read(source);
+      const local = new Map();
+      if (assign) {
+        if (assign[2]) { local.set(assign[1], undefined); local.set(assign[2], node); } else local.set(assign[1], node);
+      }
+      stack.push({ dot: node ?? null, vars: local });
+    } else if (keyword === 'if' || keyword === 'define' || keyword === 'block') stack.push({ vars: new Map() });
+    else if (keyword === 'end') stack.pop();
+    else if (assign) (stack.at(-1)?.vars ?? root).set(assign[1], read(source));
+  }
+  return { dot: dot(), vars: vars() };
+}
+
 /** The names a chart defines with {{ define "name" }}, from all its files. */
 export function definedNames(files) {
   const names = new Set();
@@ -141,12 +181,35 @@ export function completeHelm(text, cursor, { files = [], path = '', values = nul
       return { from, items: filter(definedNames(files).map((n) => item(n, 'helm.c.defined', closes ? `${n}"` : n)), named[1]) };
     }
     const word = /[\w.$-]*$/.exec(before)[0];
+    const scope = scopeAt(before.slice(0, open), values);
+    const fields = (node, last) => (isObject(node) ? filter(Object.entries(node).map(([k, v]) => item(k, 'helm.c.value', k, { value: preview(v) })), last) : []);
+    const variable = /^(\$[A-Za-z_]\w*)?((?:\.[A-Za-z0-9_-]*)*)$/.exec(word);
+    if (word.startsWith('$') && !word.startsWith('$.')) {
+      if (variable?.[2]) {
+        const parts = variable[2].slice(1).split('.');
+        const last = parts.pop();
+        let node = scope.vars.get(variable[1]);
+        for (const part of parts) node = isObject(node) ? node[part] : undefined;
+        return { from: cursor - last.length, items: fields(node, last) };
+      }
+      return { from: cursor - word.length, items: filter([...scope.vars.keys()].map((n) => item(n, 'helm.c.variable')), word) };
+    }
     const dotted = word.replace(/^\$/, '');
     if (dotted.startsWith('.')) {
       const parts = dotted.slice(1).split('.');
       const last = parts.pop();
       const from = cursor - last.length;
-      if (!parts.length) return { from, items: filter(['Values', ...Object.keys(BUILTIN)].map((r) => item(r, r === 'Values' ? 'helm.c.values' : 'helm.c.builtin')), last) };
+      // Inside with and range, "." is that value; "$." is still the top.
+      const inner = !word.startsWith('$') && scope.dot !== undefined && !ROOTS.includes(parts[0]);
+      if (inner && parts.length) {
+        let node = scope.dot;
+        for (const part of parts) node = isObject(node) ? node[part] : undefined;
+        return { from, items: fields(node, last) };
+      }
+      if (!parts.length) {
+        const roots = ['Values', ...Object.keys(BUILTIN)].map((r) => item(r, r === 'Values' ? 'helm.c.values' : 'helm.c.builtin'));
+        return { from, items: [...(inner ? fields(scope.dot, last) : []), ...filter(roots, last)] };
+      }
       if (parts[0] === 'Values') {
         let node = values;
         for (const part of parts.slice(1)) node = isObject(node) ? node[part] : undefined;
@@ -156,16 +219,22 @@ export function completeHelm(text, cursor, { files = [], path = '', values = nul
       if (parts.length === 1 && BUILTIN[parts[0]]) return { from, items: filter(BUILTIN[parts[0]].map((k) => item(k, 'helm.c.builtin')), last) };
       return { from, items: [] };
     }
-    if (!word) return { from: cursor, items: [] };
-    const from = cursor - word.length;
-    return {
-      from,
-      items: filter([
-        ...KEYWORDS.map((k) => item(k, 'helm.c.keyword', SNIPPETS[k] ?? k)),
-        ...FUNCTIONS.map((k) => item(k, 'helm.c.function', SNIPPETS[k] ?? k)),
-        ...ROOTS.map((r) => item(`.${r}`, 'helm.c.builtin', `.${r}`)),
-      ], word),
-    };
+    const functions = FUNCTIONS.map((k) => item(k, 'helm.c.usage', SNIPPETS[k] ?? k, { value: SIGNATURES[k] }));
+    const keywords = KEYWORDS.map((k) => item(k, 'helm.c.keyword', SNIPPETS[k] ?? k));
+    const roots = ROOTS.map((r) => item(`.${r}`, 'helm.c.builtin'));
+    if (!word) {
+      // Nothing typed yet: offer what can start here. Enter keeps making new lines.
+      const space = /\{\{-?$/.test(before) ? ' ' : '';
+      const spaced = (items) => items.map((i) => ({ ...i, insert: space + i.insert }));
+      const free = { from: cursor, free: true };
+      if (!action) return { ...free, items: spaced([...roots, ...keywords, ...functions]) };
+      if (/\|\s*$/.test(action)) return { ...free, items: functions };
+      if (/(?:\b(?:if|with|range|and|or|not)\s+|\(\s*|:=\s*)$/.test(action)) {
+        return { ...free, items: [...roots, ...[...scope.vars.keys()].map((n) => item(n, 'helm.c.variable')), ...functions] };
+      }
+      return { from: cursor, items: [] };
+    }
+    return { from: cursor - word.length, items: filter([...keywords, ...functions, ...roots], word) };
   }
 
   if (path === 'values.yaml') return completeValues(text, cursor, files);

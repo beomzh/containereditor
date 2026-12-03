@@ -84,3 +84,34 @@ test('examples for a name keep their own values, so several of one kind do not s
   assert.deepEqual(found, []);
   assert.equal(addEntry(YAML, values, 'web', {}), null);
 });
+
+import { needsEnd } from '../public/core/helm-blocks.js';
+
+test('completion starts on an empty {{ }} and after a pipe', () => {
+  assert.ok(labels('a: {{').includes('include'));
+  assert.ok(labels('a: {{ ').includes('.Values'));
+  assert.equal(completeHelm('a: {{', 5, { files, values, path: 'templates/a.yaml' }).items[0].insert.startsWith(' '), true);
+  assert.ok(labels('a: {{ .Values.x | ').includes('quote'));
+  assert.ok(!labels('a: {{ .Values.x | ').includes('if'));
+  assert.ok(labels('{{ if ').includes('.Values'));
+  assert.deepEqual(labels('a: {{ .Values.image.tag '), []);
+});
+
+test('with, range and variables say what "." and $names hold', () => {
+  const v = { image: { repository: 'x', tag: '1' }, ports: [{ name: 'http', port: 80 }], env: { a: { value: '1' } } };
+  const at = (text) => completeHelm(text, text.length, { files, values: v, path: 'templates/a.yaml' }).items.map((i) => i.label);
+  assert.deepEqual(at('{{ with .Values.image }}\n{{ .re'), ['repository', 'Release']);
+  assert.deepEqual(at('{{ range .Values.ports }}\n{{ .').slice(0, 2), ['name', 'port']);
+  assert.deepEqual(at('{{ range $k, $e := .Values.env }}\n{{ $e.'), ['value']);
+  assert.deepEqual(at('{{ $img := .Values.image }}\n{{ $img.ta'), ['tag']);
+  assert.deepEqual(at('{{ $img := .Values.image }}\n{{ $'), ['$img']);
+  assert.ok(at('{{ with .Values.image }}\n{{ $.Values.').includes('ports'));
+  assert.ok(!at('{{ with .Values.image }}x{{ end }}\n{{ .').includes('repository'));
+});
+
+test('closing helpers', () => {
+  assert.equal(needsEnd('{{ if .Values.a }}', '{{ if .Values.a }}'), true);
+  assert.equal(needsEnd('{{ if .Values.a }}\n{{ end }}', '{{ if .Values.a }}'), false);
+  assert.equal(needsEnd('a: {{ .Values.a }}', 'a: {{ .Values.a }}'), false);
+  for (const key of ['usage', 'variable']) assert.equal(HELM_MESSAGES[`helm.c.${key}`]?.length, 4, key);
+});

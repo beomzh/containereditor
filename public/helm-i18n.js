@@ -56,6 +56,8 @@ export const HELM_MESSAGES = {
   'helm.ui.badName': ['Use lowercase letters, digits and - (at most 40).', '소문자, 숫자, - 만 쓰세요 (최대 40자).', '请使用小写字母、数字和 -（最多 40 个字符）。', '小文字、数字、- のみ使えます (最大 40 文字)。'],
   'helm.ui.nameTaken': ['"{name}" is already used here.', '"{name}" 은(는) 이미 쓰고 있습니다.', '"{name}" 已被使用。', '"{name}" はすでに使われています。'],
   'helm.ui.addedNamed': ['Added {path}; its values are under {key} in values.yaml.', '{path} 를 추가했습니다. 값은 values.yaml 의 {key} 아래에 있습니다.', '已添加 {path}；其值在 values.yaml 的 {key} 下。', '{path} を追加しました。値は values.yaml の {key} の下にあります。'],
+  'helm.c.usage': ['{value}', '{value}', '{value}', '{value}'],
+  'helm.c.variable': ['variable of this template', '이 템플릿의 변수', '此模板中的变量', 'このテンプレートの変数'],
   'helm.ui.exists': ['{path} already exists.', '{path} 파일이 이미 있습니다.', '{path} 已存在。', '{path} はすでに存在します。'],
   'helm.ui.badPath': ['Use a name like templates/service.yaml, crds/widget.yaml or charts/sub/Chart.yaml (letters, digits, . _ -).', 'templates/service.yaml, crds/widget.yaml, charts/sub/Chart.yaml 같은 이름을 쓰세요 (영문, 숫자, . _ -).', '请使用 templates/service.yaml、crds/widget.yaml 或 charts/sub/Chart.yaml 这样的名称（字母、数字、. _ -）。', 'templates/service.yaml、crds/widget.yaml、charts/sub/Chart.yaml のような名前にしてください (英数字、. _ -)。'],
   'helm.ui.confirmDelete': ['Delete {path}?', '{path} 를 삭제할까요?', '删除 {path}？', '{path} を削除しますか？'],
