@@ -1,0 +1,23 @@
+/* The Helm page; the shared look comes from style.css. */
+.files-card ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.files-card li { display: flex; gap: 4px; margin-bottom: 3px; }
+.files-card .file { flex: 1; min-width: 0; text-align: left; display: flex; gap: 6px; align-items: center; overflow-wrap: anywhere; }
+.files-card .file[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--soft); }
+.files-card .file .name { flex: 1; min-width: 0; }
+.files-card .file .role { font-size: 11px; color: var(--muted); }
+.files-card .count { font-size: 11px; font-weight: 700; border-radius: 99px; padding: 0 6px; }
+.files-card .count.error { background: var(--error); color: #fff; }
+.files-card .count.warning { background: var(--warning); color: #fff; }
+#filebar { padding: 4px 10px; border-bottom: 1px solid var(--border); background: var(--soft); }
+.tpl { color: var(--var); }
+.tpl .kw { color: var(--kw); font-weight: 600; }
+#run pre.block { max-height: none; overflow: auto; }
+.add-values { margin-left: 8px; padding: 1px 8px; font-size: 12px; }
+#diagnostics li > .add-values { flex: none; width: auto; margin: 0 6px; white-space: nowrap; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+#diagnostics li { display: flex; align-items: center; gap: 4px; }
+#diagnostics li > button:first-child { flex: 1; min-width: 0; text-align: left; }
+.run-status { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+#diagnostics .file { flex: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); }
+.files-card select { display: block; width: 100%; max-width: 100%; box-sizing: border-box; margin-top: 8px; text-overflow: ellipsis; }
+.files-card form.row { display: flex; gap: 4px; }
+.files-card form.row input { flex: 1; min-width: 0; }

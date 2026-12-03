@@ -4,8 +4,8 @@ ARG NODE_VERSION=24-alpine
 
 # Fully qualified, because Podman may refuse short image names without a terminal.
 FROM docker.io/library/node:${NODE_VERSION}
-# Client only: builds run on the engine whose socket you mount.
-RUN apk add --no-cache docker-cli docker-cli-buildx
+# Clients only: builds run on the engine whose socket you mount; helm renders the charts of the Helm page.
+RUN apk add --no-cache docker-cli docker-cli-buildx helm
 WORKDIR /app
 COPY package.json package-lock.json LICENSE NOTICE ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force

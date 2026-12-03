@@ -120,6 +120,16 @@ Podman ではこのコンテナー内でイメージをビルドできません�
 
 compose ファイルは**既定で他のコンピューターに公開します** (ポート 4173、平文の HTTP)。起動前に `.env` で `CONTAINEREDITOR_PASSWORD` を指定してください。指定がないと起動しません。このマシンだけで使う場合は `EDITOR_BIND=127.0.0.1` と `EDITOR_SERVE_ARGS=" "` を指定します。
 
+**更新後は先に `down` してください。** `up -d --build` だけでは新しいイメージは作られますが、古いコンテナがそのまま動き続けます。名前の横のバージョン (ホバーで起動時刻) で実際に動いているものを確認できます:
+
+```bash
+podman-compose -f podman-compose.yaml down
+```
+
+```bash
+podman-compose -f podman-compose.yaml up -d --build
+```
+
 Docker 用と Podman 用の compose ファイルは `deploy/compose/` にあります。リポジトリを取得して実行します:
 
 ```bash
@@ -473,6 +483,19 @@ oc create route edge containereditor --service=containereditor --port=http --hos
 
 Kubernetes 内ではイメージをビルドできません (Docker ソケットがないため)。編集と検査は使えます。
 
+## Helm チャートを書く
+
+**Helm** タブは、チャートのファイル (`Chart.yaml`、`values.yaml`、テンプレート) を編集する画面です。新しいチャート (Deployment と Service) から始めるか、**Kubernetes YAML から取り込む**で Kubernetes ページの YAML を使い、**ファイルを追加**やドロップでファイルを増やし、チャートを `.tgz` でダウンロードします。
+
+エディターは Helm なしでできる検査をします: YAML と `Chart.yaml` の項目、閉じていない `{{ }}`、足りない `end`、未定義のテンプレート、`values.yaml` にない `.Values` の項目。実際の結果は、サーバーを `--allow-helm` で起動すると **検査** と **レンダリング** が `helm lint` と `helm template` を実行して表示します (イメージに Helm が入っています)。問題はファイルと行に結び付きます。
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
+  containereditor serve --allow-any-ip --allow-helm
+```
+
+`--allow-helm` では、送ったファイルでサーバーが Helm を実行します。受け付けるのはチャートのファイル (`Chart.yaml`、`values.yaml`、`templates/…`) のみで 1 MB まで、一時フォルダーでクラスターなしに 1 つずつ実行します。Compose では `EDITOR_SERVE_ARGS` に `--allow-helm` を追加してください。
+
 ## Web エディター
 
 | 領域 | 機能 |
@@ -578,10 +601,19 @@ Web エディター上部の **Kubernetes** を開きます。左のフォーム
 - Secret の値は伏せて表示し、ブラウザーには保存しません。
 - **選んで操作:** チェックすると、エディターと問題一覧には選んだものだけが表示され、編集はファイル全体に反映されます。**選択分を保存** は選んだものだけを保存します。**選択分を削除** と **すべて削除** は確認してから実行し、元に戻せます。選んだものに: namespace の指定、ラベル値の一括変更 (ラベル・selector・Pod テンプレート)、ラベルの一括追加。名前を変えると参照も更新します。
 - 接続一覧は Deployment ↔ Service ↔ Ingress/Route を表示します: `✓` 正常、`!` 不一致、`?` ファイルにない。
+- **Helm チャート:** 右の **Helm チャート** カード (または下のコマンド) が、YAML を同じオブジェクトにレンダリングされるチャートにします。イメージ、replicas、リソース、ホスト、容量、Secret の値は `values.yaml` に移り、Secret の値はコピーしないためインストール時に求められます。名前空間は `helm install -n` に任せ、`Namespace` オブジェクトはチャートに入れません。
+- **値を選ぶ。** 「values.yaml に移す値」で、インストール時に変更できるようにしたいものにチェックします。推奨項目 (イメージ、replicas、リソース、ホスト、容量、Service の種類) か、任意のオブジェクトの任意の通常値 (名前や値で絞り込み) を選べ、残りはテンプレートに残ります。コマンドラインでは `--values recommended|all|none`、`--param Deployment/web:spec.template.spec.containers.0.env.0.value` (複数可)、すべての選択肢を見る `--list` を使います。Secret の値は常にインストール時に求めます。
+- **Chart.yaml と values.yaml。** `Chart.yaml` にはチャートの情報 (名前、バージョン、`appVersion`、説明) が入ります (カードで、または `--chart-name`、`--chart-version`、`--app-version`、`--description` で指定)。`values.yaml` にはインストール時に変える値が入ります。イメージタグは `appVersion` に従わせられ (カードのチェックボックス、または `--tag-from-app-version`)、その場合 `values.yaml` のタグは空で、チャートは `appVersion` を使います。カードはチャートのすべてのファイルと用途を一覧し、クリックしたファイルの内容を表示します。
 
 ```bash
 containereditor k8s new Deployment
 ```
+
+```bash
+containereditor k8s helm k8s.yaml --chart-name shop --chart-version 1.0.0 --out shop-1.0.0.tgz
+```
+
+フォルダー (`--out shop`) にも書け、空でないフォルダーは `--force` なしでは上書きしません。インストール: `helm install shop ./shop-1.0.0.tgz --set dbSecret.password=…`。
 
 ```bash
 containereditor k8s validate k8s.yaml --dockerfile Dockerfile
@@ -600,6 +632,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 | `add` / `set` / `remove` / `from` | 命令の編集。例: `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | ステージ操作 |
 | `build [ファイル]` | Docker/Podman でビルド (`--dry-run` はコマンドのみ表示) |
+| `k8s helm [ファイル]` | Kubernetes YAML から Helm チャートを作る (`--chart-name`、`--chart-version`、`--out フォルダー\|ファイル.tgz`) |
 | `serve` | Web エディターを起動 (`--allow-registry-admin`: 実行中のレジストリ管理) |
 
 ファイルを省略すると `Dockerfile`、次に `Containerfile` を使います。全オプションは `containereditor --help --lang ja`。終了コード: `0` 正常、`1` 問題あり、`2` 使い方の誤り、`3` ビルド失敗。

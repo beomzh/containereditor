@@ -37,7 +37,22 @@ button.danger { color: var(--error); }
 input { min-width: 0; }
 code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 
-header { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 12px; }
+header { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; }
+/* Two groups, so the right one stays at the right whatever the language does to the button widths. */
+header .tools, header .options { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
+header .options { margin-left: auto; justify-content: flex-end; }
+header .rowbreak { display: none; }
+/* A narrow window: every group takes whole rows and its controls share each row, so the rows
+   look the same in every language even when the texts wrap at different places. */
+@media (max-width: 900px) {
+  header .tools, header .options { flex: 1 1 100%; margin-left: 0; justify-content: stretch; }
+  header .tools > :is(button, select, input, label), header .options > :is(button, select, input, label) { flex: 1 1 auto; }
+  header .tools > .brand, header .tools > nav { flex: 0 0 auto; }
+  header .tools > select#template, header .tools > select#new { flex: 1 1 8em; min-width: 0; }
+  header .options > label { justify-content: space-between; }
+  /* The same rows in every language: name, then template/open/save, then the rest. */
+  header .rowbreak { display: block; flex: 0 0 100%; height: 0; }
+}
 #filename { width: 160px; }
 .spacer { flex: 1; }
 
@@ -190,6 +205,27 @@ dialog.window > button { margin-top: 10px; }
 /* The page keeps first cells on one line; these hold sentences. */
 dialog.window td:first-child { width: auto; white-space: normal; color: var(--text); }
 dialog.window td + td { white-space: nowrap; width: 1%; }
+
+/* version next to the name */
+.version { padding: 1px 7px; border-radius: 99px; background: rgba(255, 255, 255, .18); font-size: 11px; font-weight: 600; letter-spacing: 0; }
+.version:empty { display: none; }
+
+/* Helm card */
+.helm-notes { margin: 6px 0; padding-left: 18px; color: var(--warning); font-size: 12px; }
+.helm-notes:empty { display: none; }
+#helm .card > * + * { margin-top: 6px; }
+.candidates { max-height: 260px; overflow: auto; margin-top: 6px; border-top: 1px solid var(--border); }
+.candidate { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 6px; padding: 3px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.candidate input { grid-row: span 3; margin-top: 3px; }
+.candidate .who { font-weight: 600; font-size: 12px; }
+.candidate .what, .candidate .value { overflow-wrap: anywhere; font-size: 11px; }
+.candidate.on { background: var(--soft); }
+.helm-files { display: grid; gap: 2px; margin: 6px 0; }
+.helm-files .file { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 8px; text-align: left; padding: 3px 8px; }
+.helm-files .file code { overflow-wrap: anywhere; }
+.helm-files .file .muted { font-size: 11px; overflow-wrap: anywhere; }
+.helm-files .file.current { border-color: var(--accent); background: var(--soft); }
+#helm pre.block { max-height: 280px; overflow: auto; }
 
 /* collapsible sections and the YAML key next to a field name */
 .fold { border: 0; background: none; padding: 0 4px 0 0; color: var(--muted); line-height: 1; flex: none; }

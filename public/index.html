@@ -10,17 +10,21 @@
 </head>
 <body>
   <header>
-    <strong class="brand"><img src="logo.svg" alt="" width="30" height="30"><span data-i18n="ui.title">Container Editor</span></strong>
-    <nav class="apps"><a href="./" aria-current="page">Dockerfile</a><a href="k8s.html">Kubernetes</a></nav>
+    <div class="tools">
+    <strong class="brand"><img src="logo.svg" alt="" width="30" height="30"><span data-i18n="ui.title">Container Editor</span><small id="version" class="version"></small></strong>
+    <nav class="apps"><a href="./" aria-current="page">Dockerfile</a><a href="k8s.html">Kubernetes</a><a href="helm.html">Helm</a></nav>
+    <span class="rowbreak"></span>
     <select id="template"></select>
     <button id="open" data-i18n="ui.open">Open</button>
     <button id="save" data-i18n="ui.save">Save</button>
+    <span class="rowbreak"></span>
     <input id="filename" value="Dockerfile" spellcheck="false" data-i18n-label="ui.fileName">
     <button id="undo" data-i18n="ui.undo">Undo</button>
     <button id="redo" data-i18n="ui.redo">Redo</button>
     <button id="suggest" data-i18n="c.button">Suggest</button>
     <button id="keys" data-i18n="k.button">⌨ Shortcuts</button>
-    <span class="spacer"></span>
+    </div>
+    <div class="options">
     <label><span data-i18n="ui.platform">Platform</span>
       <select id="platform">
         <option>linux/amd64</option>
@@ -34,12 +38,14 @@
     <button id="serverfiles" data-i18n="files.ui.button">Server files</button>
     <button id="registries" data-i18n="reg.ui.button">Registries</button>
     <button id="help" data-i18n="ui.help">Help</button>
+    <span class="rowbreak"></span>
     <select id="theme" data-i18n-label="ui.theme">
       <option value="auto" data-i18n="ui.themeAuto">Theme: system</option>
       <option value="light" data-i18n="ui.themeLight">Light</option>
       <option value="dark" data-i18n="ui.themeDark">Dark</option>
     </select>
     <select id="language" data-i18n-label="ui.language"></select>
+    </div>
     <input id="file" type="file" hidden>
   </header>
 

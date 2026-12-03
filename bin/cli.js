@@ -24,10 +24,10 @@ const OPTIONS = {
   json: { type: 'boolean' }, strict: { type: 'boolean' }, stdout: { type: 'boolean' }, force: { type: 'boolean' },
   out: { type: 'string', short: 'o' }, name: { type: 'string' }, base: { type: 'string' }, copy: { type: 'string' }, line: { type: 'string' },
   context: { type: 'string' }, output: { type: 'string' }, tag: { type: 'string', short: 't' }, dest: { type: 'string' },
-  engine: { type: 'string' }, 'dry-run': { type: 'boolean' },
+  engine: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'chart-name': { type: 'string' }, 'chart-version': { type: 'string' }, values: { type: 'string' }, param: { type: 'string', multiple: true }, list: { type: 'boolean' }, 'app-version': { type: 'string' }, description: { type: 'string' }, 'tag-from-app-version': { type: 'boolean' },
   dockerfile: { type: 'string' }, doc: { type: 'string' },
   port: { type: 'string' }, 'allow-build': { type: 'boolean' }, workspace: { type: 'string' },
-  'allow-host': { type: 'string', multiple: true }, 'allow-remote-build': { type: 'boolean' }, 'allow-any-ip': { type: 'boolean' }, 'allow-registry-admin': { type: 'boolean' }, 'allow-files': { type: 'boolean' },
+  'allow-host': { type: 'string', multiple: true }, 'allow-remote-build': { type: 'boolean' }, 'allow-any-ip': { type: 'boolean' }, 'allow-registry-admin': { type: 'boolean' }, 'allow-files': { type: 'boolean' }, 'allow-helm': { type: 'boolean' },
 };
 const PAIRED = ['ARG', 'ENV', 'LABEL'];
 
@@ -332,7 +332,7 @@ export async function main(argv, io = {}) {
       if (env.CONTAINEREDITOR_ACCESS_TOKEN) err(t('remote.tokenGone'));
       const allowRegistryAdmin = Boolean(values['allow-registry-admin']);
       try {
-        const { server, url, remoteUrls, adminToken } = await serve({ port, allowBuild: values['allow-build'], workspace, allowHosts, allowAnyIp, login, allowRemoteBuild, allowFiles: values['allow-files'], allowRegistryAdmin, adminToken: env.CONTAINEREDITOR_ADMIN_TOKEN });
+        const { server, url, remoteUrls, adminToken } = await serve({ port, allowBuild: values['allow-build'], workspace, allowHosts, allowAnyIp, login, allowRemoteBuild, allowFiles: values['allow-files'], allowHelm: values['allow-helm'], allowRegistryAdmin, adminToken: env.CONTAINEREDITOR_ADMIN_TOKEN });
         // As PID 1 in a container, stop requests are ignored unless handled.
         for (const signal of ['SIGINT', 'SIGTERM']) {
           process.once(signal, () => { server.close(); server.closeAllConnections(); process.exit(0); });

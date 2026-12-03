@@ -9,7 +9,7 @@ const MAX_ITEMS = 60;
  * @param t        translator for `detail` keys
  * @param indent   keep indentation on Enter (YAML)
  */
-export function attachAutocomplete({ textarea, complete, t, indent = false }) {
+export function attachAutocomplete({ textarea, complete, t, indent = false, also = null }) {
   const box = document.createElement('div');
   box.className = 'ac suggest';
   box.hidden = true;
@@ -145,7 +145,7 @@ export function attachAutocomplete({ textarea, complete, t, indent = false }) {
     const before = textarea.value.slice(0, textarea.selectionStart);
     const line = before.slice(before.lastIndexOf('\n') + 1);
     // Not on an empty line, so Enter there still just makes a new line.
-    if (/[\w$"\-./{]$/.test(line) || /[:=] $|^[A-Z]+ $|--[a-z-]+=$/.test(line) || (current && /\S/.test(line))) open();
+    if (/[\w$"\-./{]$/.test(line) || /[:=] $|^[A-Z]+ $|--[a-z-]+=$/.test(line) || (current && /\S/.test(line)) || also?.test(line)) open();
     else close();
   });
 

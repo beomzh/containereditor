@@ -120,6 +120,16 @@ Podman 에서는 이 컨테이너 안에서 이미지 빌드를 할 수 없습�
 
 compose 파일은 **기본적으로 다른 컴퓨터에 엽니다**(포트 4173, 암호화 없는 HTTP). 시작하기 전에 `.env` 에 `CONTAINEREDITOR_PASSWORD` 를 지정하세요. 없으면 에디터가 시작하지 않습니다. 이 컴퓨터에서만 쓰려면 `EDITOR_BIND=127.0.0.1` 과 `EDITOR_SERVE_ARGS=" "` 를 지정합니다.
 
+**업데이트 후에는 먼저 `down` 하세요.** `up -d --build` 만 하면 새 이미지는 만들어지지만 기존 컨테이너가 계속 돕니다. 위쪽 이름 옆의 버전(마우스를 올리면 시작 시각)으로 실제 실행 중인 것을 확인할 수 있습니다:
+
+```bash
+podman-compose -f podman-compose.yaml down
+```
+
+```bash
+podman-compose -f podman-compose.yaml up -d --build
+```
+
 Docker 용과 Podman 용 compose 파일이 `deploy/compose/` 에 있습니다. 저장소를 받아 실행합니다:
 
 ```bash
@@ -473,6 +483,19 @@ oc create route edge containereditor --service=containereditor --port=http --hos
 
 Kubernetes 안에서는 이미지 빌드를 할 수 없습니다(Docker 소켓이 없음). 편집과 검사는 됩니다.
 
+## Helm 차트 작성
+
+**Helm** 탭은 차트의 파일(`Chart.yaml`, `values.yaml`, 템플릿)을 편집하는 화면입니다. 새 차트(Deployment 와 Service)로 시작하거나 **Kubernetes YAML 에서 가져오기**로 Kubernetes 화면의 YAML 을 가져오고, **파일 추가**나 끌어다 놓기로 파일을 더하고, 차트를 `.tgz` 로 내려받습니다.
+
+에디터는 Helm 없이 할 수 있는 검사를 합니다: YAML 과 `Chart.yaml` 항목, 닫히지 않은 `{{ }}`, 빠진 `end`, 정의되지 않은 템플릿, `values.yaml` 에 없는 `.Values` 항목. 실제 결과는 서버를 `--allow-helm` 으로 시작하면 **검사**와 **렌더링**이 `helm lint` 와 `helm template` 을 실행해(이미지에 Helm 이 들어 있습니다) 보여 주고, 문제는 파일과 줄에 연결됩니다.
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
+  containereditor serve --allow-any-ip --allow-helm
+```
+
+`--allow-helm` 이면 서버가 보낸 파일로 Helm 을 실행합니다. 차트 파일(`Chart.yaml`, `values.yaml`, `templates/…`)만 받고 최대 1 MB, 임시 폴더에서, 클러스터 없이, 한 번에 하나씩 실행합니다. Compose 에서는 `EDITOR_SERVE_ARGS` 에 `--allow-helm` 을 추가하세요.
+
 ## 웹 에디터
 
 | 영역 | 기능 |
@@ -578,10 +601,19 @@ kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
 - Secret 값은 가려서 보여주고 브라우저에 저장하지 않습니다.
 - **오브젝트 골라 작업:** 체크박스로 고르면 편집기와 검사 목록에 체크한 것만 보이고, 수정은 전체 파일에 반영됩니다. **선택한 것 저장**은 고른 것만 저장합니다. **선택 삭제·모두 삭제**는 먼저 확인하며 되돌리기로 복구할 수 있습니다. 고른 것에: 네임스페이스 지정, 라벨 값 일괄 변경(라벨·selector·파드 템플릿), 라벨 일괄 추가. 오브젝트 이름을 바꾸면 참조도 함께 바뀝니다.
 - 연결 목록이 Deployment ↔ Service ↔ Ingress/Route 를 표시합니다: `✓` 정상, `!` 불일치, `?` 파일에 없음.
+- **Helm 차트:** 오른쪽의 **Helm 차트** 카드(또는 아래 명령)가 YAML 을 같은 오브젝트로 렌더링되는 차트로 만듭니다. 이미지, replicas, 리소스, 호스트, 용량, Secret 값은 `values.yaml` 로 빠지며, Secret 값은 복사하지 않아 설치할 때 물어봅니다. 네임스페이스는 `helm install -n` 에 맡기고 `Namespace` 오브젝트는 차트에 넣지 않습니다.
+- **값 고르기.** "values.yaml 로 뺄 값"에서 설치할 때 바꿀 수 있어야 하는 것을 체크합니다. 권장 항목(이미지, replicas, 리소스, 호스트, 용량, Service 유형)이나 어떤 오브젝트의 일반 값이든(이름·값으로 거르기) 고를 수 있고, 나머지는 템플릿에 남습니다. 명령줄에서는 `--values recommended|all|none`, `--param Deployment/web:spec.template.spec.containers.0.env.0.value`(여러 번 가능), 모든 선택지를 보는 `--list` 를 씁니다. Secret 값은 항상 설치할 때 받습니다.
+- **Chart.yaml 과 values.yaml.** `Chart.yaml` 에는 차트 정보(이름, 버전, `appVersion`, 설명)가 들어갑니다(카드에서, 또는 `--chart-name`, `--chart-version`, `--app-version`, `--description` 으로 지정). `values.yaml` 에는 설치할 때 바꿀 값이 들어갑니다. 이미지 태그는 `appVersion` 을 따르게 할 수 있고(카드의 체크박스, 또는 `--tag-from-app-version`), 그러면 `values.yaml` 의 태그는 비워 두고 차트가 `appVersion` 을 씁니다. 카드는 차트에 들어가는 모든 파일과 그 용도를 보여 주고, 누른 파일의 내용을 보여 줍니다.
 
 ```bash
 containereditor k8s new Deployment
 ```
+
+```bash
+containereditor k8s helm k8s.yaml --chart-name shop --chart-version 1.0.0 --out shop-1.0.0.tgz
+```
+
+명령은 폴더(`--out shop`)로도 쓸 수 있고, 비어 있지 않은 폴더는 `--force` 없이는 덮어쓰지 않습니다. 설치: `helm install shop ./shop-1.0.0.tgz --set dbSecret.password=…`.
 
 ```bash
 containereditor k8s validate k8s.yaml --dockerfile Dockerfile
@@ -600,6 +632,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 | `add` / `set` / `remove` / `from` | 지시어 편집. 예: `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | 스테이지 작업 |
 | `build [파일]` | Docker/Podman 빌드 (`--dry-run` 은 명령만 표시) |
+| `k8s helm [파일]` | Kubernetes YAML 로 Helm 차트 만들기 (`--chart-name`, `--chart-version`, `--out 폴더\|파일.tgz`) |
 | `serve` | 웹 에디터 시작 (`--allow-registry-admin`: 실행 중 레지스트리 관리) |
 
 파일을 생략하면 `Dockerfile`, 없으면 `Containerfile` 입니다. 전체 옵션은 `containereditor --help --lang ko`. 종료 코드: `0` 정상, `1` 문제 발견, `2` 사용 오류, `3` 빌드 실패.

@@ -13,6 +13,9 @@ export const HELP = [
       ['"Save" downloads the file. The browser keeps a draft, but save what matters.', '"저장"을 누르면 파일을 내려받습니다. 브라우저에 임시 저장되지만 중요한 것은 저장하세요.', '点"保存"下载文件。浏览器会保留草稿，但重要内容请保存。', '「保存」でダウンロードします。下書きは残りますが、大事なものは保存してください。'],
       ['"Server files" opens, saves and downloads files of a folder on the server (start with --allow-files).', '"서버 파일"은 서버 폴더의 파일을 열고 저장하고 내려받습니다 (--allow-files 로 시작).', '"服务器文件"可打开、保存和下载服务器目录中的文件（以 --allow-files 启动）。', '「サーバーファイル」でサーバーのフォルダーのファイルを開く・保存・ダウンロードできます (--allow-files で起動)。'],
       ['Drag the bars beside the editor to resize the side panels; ‹ › folds them.', '편집기 양옆 막대를 끌면 좌우 패널 너비가 바뀌고, ‹ › 로 접습니다.', '拖动编辑器两侧的分隔条调整面板宽度，‹ › 可折叠。', 'エディター両側のバーをドラッグして幅を変え、‹ › で折りたためます。'],
+      ['On the Kubernetes page, the "Helm chart" card turns the YAML into a chart you can download (.tgz) and install with helm.', 'Kubernetes 화면의 "Helm 차트" 카드는 YAML 을 차트(.tgz)로 만들어 내려받게 하며 helm 으로 설치할 수 있습니다.', '在 Kubernetes 页面，"Helm 图表"卡片可把 YAML 生成图表（.tgz）并下载，用 helm 安装。', 'Kubernetes ページの「Helm チャート」カードは YAML をチャート (.tgz) にしてダウンロードでき、helm でインストールできます。'],
+      ['In the Helm chart card, tick which values go to values.yaml (recommended ones, or any plain value of any object). Secret values are always asked for at install.', 'Helm 차트 카드에서 values.yaml 로 뺄 값을 체크합니다 (권장 항목이나 어떤 오브젝트의 일반 값이든). Secret 값은 항상 설치할 때 받습니다.', '在 Helm 图表卡片中勾选放入 values.yaml 的值（推荐项或任意对象的任意普通值）。Secret 的值始终在安装时提供。', 'Helm チャートカードで values.yaml に移す値にチェックします (推奨項目か任意のオブジェクトの任意の通常値)。Secret の値は常にインストール時に求めます。'],
+      ['The Helm tab edits the files of a chart (Chart.yaml, values.yaml, templates). With --allow-helm, Lint and Render run helm on the server.', 'Helm 탭은 차트의 파일(Chart.yaml, values.yaml, 템플릿)을 편집합니다. --allow-helm 이면 검사·렌더링이 서버의 helm 을 실행합니다.', 'Helm 标签页用于编辑图表的文件（Chart.yaml、values.yaml、模板）。开启 --allow-helm 后，检查和渲染会在服务器上运行 helm。', 'Helm タブはチャートのファイル (Chart.yaml、values.yaml、テンプレート) を編集します。--allow-helm なら、検査とレンダリングがサーバーの helm を実行します。'],
     ],
   },
   {

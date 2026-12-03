@@ -120,6 +120,16 @@ podman logs containereditor
 
 compose 文件**默认向其他电脑开放**（端口 4173，明文 HTTP）。启动前请在 `.env` 中设置 `CONTAINEREDITOR_PASSWORD`，否则编辑器不会启动。仅本机使用时设置 `EDITOR_BIND=127.0.0.1` 和 `EDITOR_SERVE_ARGS=" "`。
 
+**更新后请先 `down`。** 只执行 `up -d --build` 会构建新镜像，但旧容器仍在运行。名称旁的版本号（悬停可见启动时间）显示实际运行的版本：
+
+```bash
+podman-compose -f podman-compose.yaml down
+```
+
+```bash
+podman-compose -f podman-compose.yaml up -d --build
+```
+
 Docker 和 Podman 的 compose 文件在 `deploy/compose/`。请克隆仓库后运行：
 
 ```bash
@@ -473,6 +483,19 @@ oc create route edge containereditor --service=containereditor --port=http --hos
 
 在 Kubernetes 中无法构建镜像（没有 Docker 套接字）。编辑和检查可用。
 
+## 编写 Helm 图表
+
+**Helm** 标签页用于编辑图表的文件：`Chart.yaml`、`values.yaml` 和模板。可从新图表（一个 Deployment 和一个 Service）开始，或点击**从 Kubernetes YAML 导入**使用 Kubernetes 页面的 YAML，用**添加文件**或拖放添加文件，并把图表下载为 `.tgz`。
+
+编辑器会做无需 Helm 的检查：YAML 和 `Chart.yaml` 的字段、未闭合的 `{{ }}`、缺少的 `end`、未定义的模板，以及 `values.yaml` 中没有的 `.Values` 项。要得到真实结果，请用 `--allow-helm` 启动服务器：**检查**和**渲染**会运行 `helm lint` 和 `helm template`（镜像已包含 Helm）并显示结果，问题会对应到文件和行。
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
+  containereditor serve --allow-any-ip --allow-helm
+```
+
+开启 `--allow-helm` 后，服务器会对你发送的文件运行 Helm：只接受图表文件（`Chart.yaml`、`values.yaml`、`templates/…`），最大 1 MB，在临时目录中运行，不连接集群，一次只运行一个。在 Compose 中，请把 `--allow-helm` 加入 `EDITOR_SERVE_ARGS`。
+
 ## 网页编辑器
 
 | 区域 | 功能 |
@@ -578,10 +601,19 @@ kubectl run net --rm -it --image=nicolaka/netshoot:v0.17 --restart=Never -- bash
 - Secret 值以掩码显示，且不会保存在浏览器中。
 - **按选择处理：** 勾选后编辑器和问题列表只显示所选对象，修改会写回整个文件；**保存所选** 只保存所选。**删除所选** 和 **全部删除** 会先确认，可撤销。对所选对象：设置命名空间、统一修改标签值（标签、selector、Pod 模板）、统一添加标签。重命名对象时会同步更新引用。
 - 连接列表标记 Deployment ↔ Service ↔ Ingress/Route：`✓` 正常，`!` 不匹配，`?` 文件中没有。
+- **Helm 图表：** 右侧的 **Helm 图表** 卡片（或下面的命令）把 YAML 生成渲染结果相同的图表。镜像、副本数、资源、主机、容量和 Secret 值放入 `values.yaml`；Secret 的值不会被复制，安装时会要求提供。命名空间交给 `helm install -n`，`Namespace` 对象不放入图表。
+- **选择放入 values 的值。** 在"放入 values.yaml 的值"中勾选安装时需要能修改的内容：推荐项（镜像、副本数、资源、主机、容量、Service 类型），或任意对象的任意普通值（可按名称或值筛选），其余保留在模板中。命令行使用 `--values recommended|all|none`、`--param Deployment/web:spec.template.spec.containers.0.env.0.value`（可重复）和 `--list`（查看全部选项）。Secret 的值始终在安装时提供。
+- **Chart.yaml 与 values.yaml。** `Chart.yaml` 保存图表信息：名称、版本、`appVersion` 和描述（在卡片中设置，或用 `--chart-name`、`--chart-version`、`--app-version`、`--description`）。`values.yaml` 保存安装时可修改的值。镜像标签可以跟随 `appVersion`（卡片中的复选框，或 `--tag-from-app-version`），此时 `values.yaml` 中的标签留空，图表使用 `appVersion`。卡片会列出图表的所有文件及其用途，并显示所点击文件的内容。
 
 ```bash
 containereditor k8s new Deployment
 ```
+
+```bash
+containereditor k8s helm k8s.yaml --chart-name shop --chart-version 1.0.0 --out shop-1.0.0.tgz
+```
+
+该命令也可输出到目录（`--out shop`），目录非空时不加 `--force` 不会覆盖。安装：`helm install shop ./shop-1.0.0.tgz --set dbSecret.password=…`。
 
 ```bash
 containereditor k8s validate k8s.yaml --dockerfile Dockerfile
@@ -600,6 +632,7 @@ containereditor k8s validate k8s.yaml --dockerfile Dockerfile
 | `add` / `set` / `remove` / `from` | 编辑指令，例如 `set Dockerfile ENV NODE_ENV=production` |
 | `stage add\|remove\|rename\|split\|extract` | 阶段操作 |
 | `build [文件]` | 用 Docker/Podman 构建（`--dry-run` 仅显示命令） |
+| `k8s helm [文件]` | 由 Kubernetes YAML 生成 Helm 图表（`--chart-name`、`--chart-version`、`--out 目录\|文件.tgz`） |
 | `serve` | 启动网页编辑器（`--allow-registry-admin`：运行中管理仓库） |
 
 省略文件时依次查找 `Dockerfile`、`Containerfile`。全部选项见 `containereditor --help --lang zh`。退出码：`0` 正常，`1` 发现问题，`2` 用法错误，`3` 构建失败。

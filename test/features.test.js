@@ -282,6 +282,15 @@ test('any-IP mode accepts IPv4 literals only and still needs the password', asyn
   inContainer.server.close();
 });
 
+test('the version and start time are served', async (t) => {
+  const app = createApp({ workspace: await temp(t) });
+  await new Promise((done) => app.listen(0, '127.0.0.1', done));
+  t.after(() => app.close());
+  const body = JSON.parse((await call(app.address().port, { path: '/api/version' })).data);
+  assert.equal(body.version, JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version);
+  assert.ok(Number.isFinite(Date.parse(body.started)));
+});
+
 test('remote access options are validated and the default stays local', async () => {
   const { normalizeHosts, secretToken, loginFrom } = await import('../server/access.js');
   assert.deepEqual(normalizeHosts(['Srv.Corp.local,10.0.0.5', '10.0.0.5']), ['srv.corp.local', '10.0.0.5']);
