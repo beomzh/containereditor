@@ -1,0 +1,26 @@
+Container Editor {{ .Chart.AppVersion }} is installed as {{ include "ce.fullname" . }}.
+{{ if eq .Values.expose.mode "clusterIP" }}
+Open it from your computer:
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ include "ce.fullname" . }} 4173:4173
+  then http://localhost:4173
+{{- else if eq .Values.expose.mode "nodePort" }}
+Open it from any computer that reaches a node:
+  http://<node IP>:{{ .Values.expose.nodePort }}/      (plain HTTP)
+{{- else if eq .Values.expose.mode "ingress" }}
+Open it at {{ if .Values.expose.ingress.tlsSecret }}https{{ else }}http{{ end }}://{{ .Values.expose.host }}/
+{{- else }}
+Open it at https://{{ .Values.expose.host }}/
+{{- end }}
+{{ if eq (include "ce.authEnabled" .) "true" }}
+Sign in as the user and password of the Secret {{ include "ce.loginSecret" . }}:
+  kubectl --namespace {{ .Release.Namespace }} get secret {{ include "ce.loginSecret" . }} -o jsonpath='{.data.username}' | base64 -d; echo
+  kubectl --namespace {{ .Release.Namespace }} get secret {{ include "ce.loginSecret" . }} -o jsonpath='{.data.password}' | base64 -d; echo
+{{- end }}
+{{ if .Values.features.registryAdmin }}
+Registry admin token (the "Registries" window asks for it):
+  kubectl --namespace {{ .Release.Namespace }} get secret {{ include "ce.loginSecret" . }} -o jsonpath='{.data.adminToken}' | base64 -d; echo
+{{- end }}
+{{ if not .Values.persistence.enabled }}
+persistence.enabled is false: registries added in the web editor and the log are lost when the pod restarts.
+{{- end }}
+Test it:  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}

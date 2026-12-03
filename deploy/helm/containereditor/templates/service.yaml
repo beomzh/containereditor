@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ce.fullname" . }}
+  labels: {{- include "ce.labels" . | nindent 4 }}
+spec:
+  type: {{ ternary "NodePort" "ClusterIP" (eq .Values.expose.mode "nodePort") }}
+  selector: {{- include "ce.selector" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 4173
+      targetPort: http
+      {{- if eq .Values.expose.mode "nodePort" }}
+      nodePort: {{ .Values.expose.nodePort }}
+      {{- end }}

@@ -38,3 +38,14 @@ test('the Docker and Podman compose files describe the same service', () => {
   // No aardvark-dns: it clashes with a DNS server on the host.
   assert.deepEqual(file.networks.default, { external: true, name: 'podman' });
 });
+
+test('the Helm chart names this version and ships no password', () => {
+  const chart = YAML.parse(readFileSync(new URL('../deploy/helm/containereditor/Chart.yaml', import.meta.url), 'utf8'));
+  assert.equal(chart.version, version);
+  assert.equal(chart.appVersion, version);
+  const values = YAML.parse(readFileSync(new URL('../deploy/helm/containereditor/values.yaml', import.meta.url), 'utf8'));
+  assert.equal(values.auth.password, '', 'a password is made at install time, never shipped');
+  assert.equal(values.expose.mode, 'clusterIP', 'nothing is opened unless asked');
+  assert.equal(values.features.registryAdmin, false);
+  assert.equal(values.features.files, false);
+});

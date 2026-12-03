@@ -473,6 +473,41 @@ oc create route edge containereditor --service=containereditor --port=http --hos
 
 Kubernetes 안에서는 이미지 빌드를 할 수 없습니다(Docker 소켓이 없음). 편집과 검사는 됩니다.
 
+## Helm 으로 설치하기
+
+`deploy/helm/containereditor` 차트는 매니페스트를 손으로 고치는 일을 대신합니다. 값 하나로 접속 방식을 고르고, 로그인을 만들고, 레지스트리와 파일을 볼륨에 보관합니다. 먼저 이미지를 빌드해 올린 뒤([Kubernetes 에서 실행하기](#kubernetes-에서-실행하기) 1단계):
+
+```bash
+helm install editor ./deploy/helm/containereditor \
+  --set image.repository=registry.example.com/containereditor
+```
+
+다른 접속 방식(모두 로그인이 자동으로 만들어집니다):
+
+| 설정 | 의미 |
+|---|---|
+| `expose.mode=clusterIP` | 아무것도 열지 않음. `kubectl port-forward` 사용 (기본, 비밀번호 없음) |
+| `expose.mode=nodePort` | `http://노드IP:30417/` |
+| `expose.mode=ingress` | `expose.host`, HTTPS 는 `expose.ingress.className` 과 `expose.ingress.tlsSecret` |
+| `expose.mode=route` | HTTPS 를 쓰는 OpenShift Route. OpenShift 는 자동으로 알아보거나 `openshift=true` |
+
+```bash
+helm install editor ./deploy/helm/containereditor \
+  --set image.repository=registry.example.com/containereditor \
+  --set expose.mode=ingress --set expose.host=editor.example.com \
+  --set expose.ingress.tlsSecret=editor-tls
+```
+
+| 설정 | 의미 |
+|---|---|
+| `auth.password`, `auth.existingSecret` | 직접 정한 비밀번호나 Secret. 비우면 임의 값을 만들고 업그레이드해도 유지 |
+| `features.registryAdmin`, `features.files` | 웹에서 레지스트리 관리, 자체 볼륨의 파일 폴더 |
+| `registries`, `registryLogin.existingSecret`, `caCertificates.pem` | 사설 레지스트리, 로그인 파일, CA |
+| `persistence.*`, `work.*` | `/data`(레지스트리·로그)와 `/work`(파일) 볼륨. 둘 다 삭제해도 남습니다 |
+| `networkPolicy.enabled` | 지정한 곳에서만 접속 허용 |
+
+설치 후 출력되는 명령으로 비밀번호를 확인하고, `helm test editor` 로 점검하며, 모든 값은 `deploy/helm/containereditor/values.yaml` 에 있습니다. 상태가 볼륨에 있어 에디터는 한 개만 실행합니다. 차트는 CI 의 `kind` 클러스터에서 시험하며, OpenShift 와 직접 쓰는 Ingress controller 는 렌더링만 확인합니다.
+
 ## 웹 에디터
 
 | 영역 | 기능 |

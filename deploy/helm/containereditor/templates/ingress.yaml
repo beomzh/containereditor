@@ -1,0 +1,30 @@
+{{- if eq .Values.expose.mode "ingress" }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "ce.fullname" . }}
+  labels: {{- include "ce.labels" . | nindent 4 }}
+  {{- with .Values.expose.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.expose.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.expose.ingress.tlsSecret }}
+  tls:
+    - hosts: [{{ $.Values.expose.host | quote }}]
+      secretName: {{ . | quote }}
+  {{- end }}
+  rules:
+    - host: {{ required "expose.host is required for ingress" .Values.expose.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "ce.fullname" . }}
+                port:
+                  name: http
+{{- end }}

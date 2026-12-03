@@ -1,0 +1,17 @@
+{{- if eq .Values.expose.mode "route" }}
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ include "ce.fullname" . }}
+  labels: {{- include "ce.labels" . | nindent 4 }}
+spec:
+  host: {{ required "expose.host is required for route" .Values.expose.host | quote }}
+  to:
+    kind: Service
+    name: {{ include "ce.fullname" . }}
+  port:
+    targetPort: http
+  tls:
+    termination: {{ .Values.expose.route.termination }}
+    insecureEdgeTerminationPolicy: {{ .Values.expose.route.insecureEdgeTerminationPolicy }}
+{{- end }}

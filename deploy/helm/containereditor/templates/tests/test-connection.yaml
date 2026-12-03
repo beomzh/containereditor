@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "ce.fullname" . }}-test
+  labels: {{- include "ce.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+    {{- if ne (include "ce.openshift" .) "true" }}
+    runAsUser: 1000
+    {{- end }}
+  containers:
+    - name: test
+      image: {{ include "ce.image" . | quote }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      command: ["node", "-e"]
+      args:
+        - |
+          // The editor accepts "localhost" as a Host name in every mode.
+          const http = require('node:http');
+          const auth = process.env.CONTAINEREDITOR_PASSWORD ? { Authorization: 'Basic ' + Buffer.from(process.env.CONTAINEREDITOR_USER + ':' + process.env.CONTAINEREDITOR_PASSWORD).toString('base64') } : {};
+          const ask = (headers) => new Promise((done, fail) => http.get({ host: process.env.TARGET, port: 4173, path: '/api/info', headers: { Host: 'localhost:4173', ...headers } }, (res) => { res.resume(); done(res.statusCode); }).on('error', fail));
+          const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+          // Right after an install the cluster may not route to the Service yet: try for half a minute.
+          const reach = async () => {
+            for (let n = 1; ; n++) {
+              try {
+                return await ask({});
+              } catch (e) {
+                if (n >= 15) throw e;
+                await wait(2000);
+              }
+            }
+          };
+          (async () => {
+            const open = await reach();
+            if (process.env.CONTAINEREDITOR_PASSWORD && open !== 401) throw new Error('it answered without a password');
+            const status = await ask(auth);
+            if (status !== 200) throw new Error('signed in, but got HTTP ' + status);
+            console.log('ok');
+          })().catch((e) => { console.error(e.message); process.exit(1); });
+      env:
+        - name: TARGET
+          value: {{ include "ce.fullname" . | quote }}
+        {{- if eq (include "ce.authEnabled" .) "true" }}
+        - name: CONTAINEREDITOR_USER
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "ce.loginSecret" . }}
+              key: username
+        - name: CONTAINEREDITOR_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "ce.loginSecret" . }}
+              key: password
+        {{- end }}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]

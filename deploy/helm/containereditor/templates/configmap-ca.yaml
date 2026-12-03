@@ -1,0 +1,10 @@
+{{- if and .Values.caCertificates.pem (not .Values.caCertificates.existingConfigMap) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ce.caMap" . }}
+  labels: {{- include "ce.labels" . | nindent 4 }}
+data:
+  {{ .Values.caCertificates.key }}: |
+{{ .Values.caCertificates.pem | indent 4 }}
+{{- end }}
