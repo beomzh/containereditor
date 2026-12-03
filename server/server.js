@@ -12,6 +12,7 @@ import { lookup as dnsLookup } from 'node:dns/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createChecker, allowedRegistry } from './registry.js';
 import { listFiles, readEditorFile, saveEditorFile } from './files.js';
+import { detectHelm, runHelm, readOutput, checkFiles } from './helm.js';
 import { createStore, registryName, basicCredential } from './registry-store.js';
 import { loadAuth } from './auth.js';
 import { detectEngine, planBuild, runBuild, commandLines } from './builder.js';
@@ -76,6 +77,9 @@ export function createApp({
   login = null,
   allowRemoteBuild = false,
   allowFiles = false,
+  allowHelm = false,
+  helmRunner = runHelm,
+  helmDetect = detectHelm,
   allowRegistryAdmin = false,
   adminToken = randomBytes(24).toString('hex'),
   lookup = dnsLookup,
@@ -132,6 +136,39 @@ export function createApp({
     } catch (e) {
       if (!e.key) throw e;
       return fail(res, e.key === 'files.exists' ? 409 : 400, e);
+    }
+  }
+
+  // helm lint and helm template on the files of a chart, only with --allow-helm. One run at a time.
+  let helmBusy = false;
+  let helmVersion;
+  async function handleHelm(req, res, url) {
+    if (!allowHelm) return fail(res, 403, new LocalizedError('helm.disabled'));
+    try {
+      if (req.method === 'GET') {
+        helmVersion ??= await helmDetect();
+        return json(res, 200, { enabled: true, version: helmVersion });
+      }
+      // A custom header forces a CORS preflight, which is never answered: other sites cannot run it.
+      if (req.method !== 'POST' || req.headers['x-editor-request'] !== '1' || !sameOrigin(req)) return json(res, 403, { message: 'cross-origin' });
+      if (!String(req.headers['content-type']).startsWith('application/json')) return json(res, 415, { message: 'JSON only' });
+      const action = url.pathname.endsWith('/lint') ? 'lint' : 'template';
+      helmVersion ??= await helmDetect();
+      if (!helmVersion) return fail(res, 503, new LocalizedError('helm.run.missing'));
+      if (helmBusy) return fail(res, 409, new LocalizedError('helm.run.busy'));
+      const body = await readJson(req);
+      // The same rules whatever runs Helm: only the files of a chart, of a sensible size.
+      checkFiles(body.files);
+      helmBusy = true;
+      try {
+        const result = await helmRunner(body.files, action, { namespace: body.namespace || 'default', release: body.release || 'preview' });
+        return json(res, 200, { ok: result.code === 0, action, output: result.stdout, errors: result.stderr, cut: result.cut, findings: readOutput(action, result) });
+      } finally {
+        helmBusy = false;
+      }
+    } catch (e) {
+      if (!e.key) throw e;
+      return fail(res, 400, e);
     }
   }
 
@@ -256,13 +293,14 @@ export function createApp({
         return await handleRegistries(req, res, url.pathname);
       }
       if (['/api/files', '/api/files/content', '/api/files/save'].includes(url.pathname)) return await handleFiles(req, res, url);
+      if (['/api/helm', '/api/helm/lint', '/api/helm/template'].includes(url.pathname)) return await handleHelm(req, res, url);
       if (req.method !== 'GET') return json(res, 405, { message: 'method not allowed' });
 
       // Which build is running, and since when: a container that was not recreated shows an old start time.
       if (url.pathname === '/api/version') return json(res, 200, { version: VERSION, started });
       if (url.pathname === '/api/info') {
         const blocked = allowBuild && buildBlocked(req);
-        return json(res, 200, { buildEnabled: allowBuild && !blocked, ...(blocked ? { remoteBuildBlocked: true } : {}), ...(allowRegistryAdmin ? { registryAdmin: true } : {}) });
+        return json(res, 200, { buildEnabled: allowBuild && !blocked, ...(blocked ? { remoteBuildBlocked: true } : {}), ...(allowRegistryAdmin ? { registryAdmin: true } : {}), ...(allowHelm ? { helm: true } : {}) });
       }
       if (url.pathname === '/api/tags') {
         const repository = url.searchParams.get('repository') ?? '';
@@ -318,6 +356,7 @@ export function serve({ port = 4173, container = process.env.CONTAINEREDITOR_CON
   const adminToken = options.allowRegistryAdmin ? secretToken(options.adminToken, 'CONTAINEREDITOR_ADMIN_TOKEN') : null;
   const extra = process.env.CONTAINEREDITOR_REGISTRIES;
   if (extra) log('info', `extra registries from CONTAINEREDITOR_REGISTRIES: ${extra}`);
+  if (options.allowHelm) log('warn', 'helm is on: the files of a chart sent from the page are run through helm lint and helm template');
   if (options.allowFiles) log('warn', `server files are on: Dockerfile and YAML files in ${resolve(options.workspace ?? process.cwd())} can be read and written`);
   if (options.allowRegistryAdmin) log('warn', 'registry admin is on: the admin token can add registries and logins while running');
   const server = createApp({ ...options, allowHosts, login, token, ...(adminToken ? { adminToken } : {}) });

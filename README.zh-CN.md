@@ -483,6 +483,19 @@ oc create route edge containereditor --service=containereditor --port=http --hos
 
 在 Kubernetes 中无法构建镜像（没有 Docker 套接字）。编辑和检查可用。
 
+## 编写 Helm 图表
+
+**Helm** 标签页用于编辑图表的文件：`Chart.yaml`、`values.yaml` 和模板。可从新图表（一个 Deployment 和一个 Service）开始，或点击**从 Kubernetes YAML 导入**使用 Kubernetes 页面的 YAML，用**添加文件**或拖放添加文件，并把图表下载为 `.tgz`。
+
+编辑器会做无需 Helm 的检查：YAML 和 `Chart.yaml` 的字段、未闭合的 `{{ }}`、缺少的 `end`、未定义的模板，以及 `values.yaml` 中没有的 `.Values` 项。要得到真实结果，请用 `--allow-helm` 启动服务器：**检查**和**渲染**会运行 `helm lint` 和 `helm template`（镜像已包含 Helm）并显示结果，问题会对应到文件和行。
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
+  containereditor serve --allow-any-ip --allow-helm
+```
+
+开启 `--allow-helm` 后，服务器会对你发送的文件运行 Helm：只接受图表文件（`Chart.yaml`、`values.yaml`、`templates/…`），最大 1 MB，在临时目录中运行，不连接集群，一次只运行一个。在 Compose 中，请把 `--allow-helm` 加入 `EDITOR_SERVE_ARGS`。
+
 ## 网页编辑器
 
 | 区域 | 功能 |

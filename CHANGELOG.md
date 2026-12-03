@@ -5,6 +5,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ## [Unreleased]
 
 ### Added
+- **Helm page** (`/helm.html`): edit `Chart.yaml`, `values.yaml` and the templates of a chart in the editor, with checks for `{{ }}` blocks, undefined templates and `.Values` entries that are missing. With `serve --allow-helm` the server runs `helm lint` and `helm template` (the image now includes Helm, about 75 MB) and ties what Helm says to the file and line. A chart can start from the Kubernetes page and be downloaded as `.tgz`.
 - **Helm chart generator:** the "Helm chart" card on the Kubernetes page and `containereditor k8s helm` turn the YAML into a chart that renders to the same objects. Images, replicas, resources, hosts, sizes and Secret values go to `values.yaml` (Secret values are never copied). You choose which values go there: the recommended ones, or any plain value of any object (`--values`, `--param`, `--list` on the command line). The facts of the chart (name, version, appVersion, description) go to Chart.yaml, and the image tag can follow appVersion; the card lists every file of the chart with what it is for.
 
 ### Added

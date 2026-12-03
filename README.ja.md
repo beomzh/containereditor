@@ -483,6 +483,19 @@ oc create route edge containereditor --service=containereditor --port=http --hos
 
 Kubernetes 内ではイメージをビルドできません (Docker ソケットがないため)。編集と検査は使えます。
 
+## Helm チャートを書く
+
+**Helm** タブは、チャートのファイル (`Chart.yaml`、`values.yaml`、テンプレート) を編集する画面です。新しいチャート (Deployment と Service) から始めるか、**Kubernetes YAML から取り込む**で Kubernetes ページの YAML を使い、**ファイルを追加**やドロップでファイルを増やし、チャートを `.tgz` でダウンロードします。
+
+エディターは Helm なしでできる検査をします: YAML と `Chart.yaml` の項目、閉じていない `{{ }}`、足りない `end`、未定義のテンプレート、`values.yaml` にない `.Values` の項目。実際の結果は、サーバーを `--allow-helm` で起動すると **検査** と **レンダリング** が `helm lint` と `helm template` を実行して表示します (イメージに Helm が入っています)。問題はファイルと行に結び付きます。
+
+```bash
+podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASSWORD='change-this-password' \
+  containereditor serve --allow-any-ip --allow-helm
+```
+
+`--allow-helm` では、送ったファイルでサーバーが Helm を実行します。受け付けるのはチャートのファイル (`Chart.yaml`、`values.yaml`、`templates/…`) のみで 1 MB まで、一時フォルダーでクラスターなしに 1 つずつ実行します。Compose では `EDITOR_SERVE_ARGS` に `--allow-helm` を追加してください。
+
 ## Web エディター
 
 | 領域 | 機能 |

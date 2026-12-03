@@ -1,0 +1,424 @@
+// The Helm page: edit the files of a chart, check them, and (when the server allows it) let helm
+// lint and render them. Everything is kept in this browser until you download the chart.
+
+import { LANGUAGES, translate, normalizeLang } from './core/i18n.js';
+import { K8S_UI_MESSAGES } from './k8s-ui-i18n.js';
+import { HELM_MESSAGES } from './helm-i18n.js';
+import { createK8s } from './core/k8s.js';
+import { createHelm } from './core/helm.js';
+import { createHelmCheck } from './core/helm-check.js';
+import { createTar } from './core/tar.js';
+import { attachKeys, attachShortcutHelp } from './editing.js';
+import { attachHelp } from './help.js';
+import { attachPanels } from './panels.js';
+import { attachVersion } from './version.js';
+
+const YAML = await import('/vendor/yaml/index.js');
+const k8s = createK8s(YAML);
+const generator = createHelm(YAML);
+const checker = createHelmCheck(YAML);
+
+const $ = (id) => document.getElementById(id);
+const source = $('source');
+const STORE = 'containereditor.helm.v1';
+const K8S_STORE = 'containereditor.k8s.v1';
+const LANG_STORE = 'containereditor.v1.lang';
+const NEW_PATH = /^templates\/[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;
+const MAX_FILE = 256 * 1024;
+
+let lang = 'en';
+const t = (key, params = {}) => {
+  const entry = HELM_MESSAGES[key] ?? K8S_UI_MESSAGES[key];
+  if (!entry) return translate(lang, key, params);
+  return entry[Object.keys(LANGUAGES).indexOf(lang)].replace(/\{(\w+)\}/g, (m, name) => (Object.hasOwn(params, name) ? String(params[name]) : m));
+};
+
+const state = {
+  files: [], selected: 'Chart.yaml', namespace: 'default', release: 'preview',
+  problems: [], // findings of the editor's own checks
+  run: null, // the last answer of helm: { action, ok, output, errors, cut, findings, stale }
+  helm: null, // { enabled, version } once asked
+  busy: false,
+};
+
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k in el && k !== 'list' && k !== 'spellcheck') el[k] = v;
+    else el.setAttribute(k, v);
+  }
+  el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  return el;
+}
+/** replaceChildren that leaves out what is not there (null, false). */
+const fill = (el, ...children) => el.replaceChildren(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+
+let toastTimer;
+function toast(message) {
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 3500);
+}
+
+// ---------- the files ----------
+const rank = (path) => (path === 'Chart.yaml' ? 0 : path === 'values.yaml' ? 1 : path.startsWith('templates/') ? 2 : 3);
+const sorted = (files) => [...files].sort((a, b) => rank(a.path) - rank(b.path) || a.path.localeCompare(b.path));
+const current = () => state.files.find((f) => f.path === state.selected);
+
+function starter() {
+  const text = k8s.addDocument(k8s.addDocument('', 'Deployment'), 'Service');
+  return generator.build(text, { name: 'my-app' }).files;
+}
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE));
+    if (Array.isArray(saved?.files) && saved.files.every((f) => typeof f.path === 'string' && typeof f.content === 'string')) {
+      state.files = sorted(saved.files);
+      state.selected = saved.selected ?? 'Chart.yaml';
+      state.namespace = saved.namespace || 'default';
+      state.release = saved.release || 'preview';
+      return;
+    }
+  } catch (e) {
+    console.warn('[STORE] not readable:', e.message);
+  }
+  state.files = sorted(starter());
+  setTimeout(() => toast(t('helm.ui.fresh')), 400);
+}
+function save() {
+  try {
+    localStorage.setItem(STORE, JSON.stringify({ files: state.files, selected: state.selected, namespace: state.namespace, release: state.release }));
+  } catch (e) {
+    console.warn('[STORE] autosave failed:', e.message);
+  }
+}
+
+function select(path, line = null) {
+  if (!state.files.some((f) => f.path === path)) path = 'Chart.yaml';
+  state.selected = path;
+  source.value = current()?.content ?? '';
+  source.scrollTop = 0;
+  renderAll();
+  if (line) goToLine(line);
+  save();
+}
+
+function goToLine(line) {
+  const lines = source.value.split('\n');
+  const start = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0);
+  source.focus();
+  source.setSelectionRange(start, start + (lines[line - 1]?.length ?? 0));
+  source.scrollTop = Math.max(0, (line - 5) * 20);
+  syncScroll();
+}
+
+// ---------- checks ----------
+const diagText = (d) => (d.text ?? t(`helm.diag.${d.code}`, d.params));
+
+function allFindings() {
+  const own = state.problems.map((d) => ({ ...d, source: 'editor' }));
+  const helm = (state.run?.findings ?? []).map((f) => ({ file: f.file ?? '', line: f.line ?? 1, severity: f.severity, text: f.text, source: 'helm' }));
+  return [...own, ...helm].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+}
+
+let checkTimer;
+function scheduleCheck() {
+  clearTimeout(checkTimer);
+  checkTimer = setTimeout(() => {
+    state.problems = checker.check(state.files);
+    if (state.run) state.run.stale = true;
+    renderProblems();
+    renderEditor();
+    renderLeft();
+    renderRun();
+  }, 150);
+}
+
+// ---------- the editor ----------
+const ACTION = /\{\{[\s\S]*?\}\}/g;
+const WORDS = /\b(if|else|end|range|with|define|template|block|include|default|required|quote|toYaml|nindent|indent|printf|tpl)\b/g;
+function highlightLine(line, yaml) {
+  if (yaml && /^\s*#/.test(line)) return [h('span', { class: 'com' }, line)];
+  const out = [];
+  let at = 0;
+  const plain = (text) => {
+    if (!text) return;
+    const key = yaml ? /^(\s*(?:- )?)([^\s#:{}][^:#{}]*?)(:)(?=\s|$)/.exec(text) : null;
+    if (key && at === 0) out.push(key[1], h('span', { class: 'kw' }, key[2] + key[3]), text.slice(key[0].length));
+    else out.push(text);
+  };
+  for (const m of line.matchAll(ACTION)) {
+    plain(line.slice(at, m.index));
+    at = m.index;
+    const body = m[0].replace(WORDS, '\u0000$1\u0001').split(/[\u0000\u0001]/);
+    out.push(h('span', { class: 'tpl' }, ...body.map((part, i) => (i % 2 ? h('span', { class: 'kw' }, part) : part))));
+    at = m.index + m[0].length;
+  }
+  plain(line.slice(at));
+  return out;
+}
+
+function syncScroll() {
+  $('highlight').scrollTop = source.scrollTop;
+  $('highlight').scrollLeft = source.scrollLeft;
+  $('gutter').scrollTop = source.scrollTop;
+}
+source.addEventListener('scroll', syncScroll);
+
+function renderEditor() {
+  const file = current();
+  const lines = source.value.split('\n');
+  const yaml = /\.ya?ml$/i.test(state.selected);
+  const severity = {};
+  for (const d of allFindings().filter((f) => f.file === state.selected)) {
+    if (d.severity === 'error' || (d.severity === 'warning' && severity[d.line] !== 'error')) severity[d.line] = d.severity;
+  }
+  $('gutter').replaceChildren(...lines.map((_, i) => h('span', { class: severity[i + 1] }, String(i + 1))), h('span', {}, ' '), h('span', {}, ' '));
+  $('highlight').replaceChildren(...lines.flatMap((l) => [...highlightLine(l, yaml), '\n']), '\n\n');
+  $('filebar').textContent = file ? `${file.path}` : '';
+  source.disabled = !file;
+  syncScroll();
+}
+
+function renderProblems() {
+  const found = allFindings();
+  const count = (s) => found.filter((d) => d.severity === s).length;
+  const errors = count('error');
+  fill($('summary'), 
+    h('span', { class: errors ? 'text-error' : 'text-ok' }, errors || count('warning') ? t('helm.ui.count', { e: errors, w: count('warning') }) : t('helm.ui.noErrors')),
+    state.run?.stale ? h('span', { class: 'muted' }, ` · helm ${state.run.action} (${new Date().toLocaleTimeString()})`) : null);
+  fill($('diagnostics'), ...found.map((d) => h('li', {},
+    h('button', { class: d.severity === 'info' ? 'info' : d.severity, onclick: () => select(d.file && state.files.some((f) => f.path === d.file) ? d.file : state.selected, d.line) },
+      h('span', { class: 'tag' }, t(`ui.${d.severity === 'info' ? 'info' : d.severity}`)),
+      h('span', { class: 'file' }, d.file),
+      h('span', { class: 'muted' }, t('helm.ui.line', { line: d.line })),
+      h('span', {}, `${d.source === 'helm' ? 'helm: ' : ''}${diagText(d)}`)))));
+}
+
+// ---------- left: the files ----------
+function role(path) {
+  if (path === 'Chart.yaml') return t('k8s.ui.helm.roleChart');
+  if (path === 'values.yaml') return t('k8s.ui.helm.roleValues');
+  if (path === 'templates/NOTES.txt') return t('k8s.ui.helm.roleNotes');
+  if (path === '.helmignore') return t('k8s.ui.helm.roleIgnore');
+  if (path.startsWith('templates/')) return t('k8s.ui.helm.roleTemplate', { name: path.replace('templates/', '').replace(/\.[a-z]+$/i, '') });
+  return '';
+}
+
+function renderLeft() {
+  const found = allFindings();
+  const badge = (path) => {
+    const mine = found.filter((d) => d.file === path);
+    const e = mine.filter((d) => d.severity === 'error').length;
+    const w = mine.filter((d) => d.severity === 'warning').length;
+    return e ? h('span', { class: 'count error' }, String(e)) : w ? h('span', { class: 'count warning' }, String(w)) : null;
+  };
+  const input = h('input', { class: 'mono', placeholder: t('helm.ui.newFile'), 'aria-label': t('helm.ui.newFileLabel'), spellcheck: false });
+  fill($('left'), 
+    h('div', { class: 'muted steps' }, t('helm.ui.intro')),
+    h('div', { class: 'card files-card' }, h('h2', {}, t('helm.ui.files')),
+      h('ul', {}, state.files.map((f) => h('li', {},
+        h('button', { class: 'file', 'aria-current': String(f.path === state.selected), onclick: () => select(f.path) },
+          h('span', { class: 'name' }, h('div', { class: 'mono' }, f.path), h('div', { class: 'role' }, role(f.path))), badge(f.path)),
+        ['Chart.yaml', 'values.yaml'].includes(f.path) ? null : h('button', { class: 'danger', title: t('ui.delete'), onclick: () => removeFile(f.path) }, '×')))),
+      h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); addFile(input.value.trim()); } }, input, h('button', { type: 'submit' }, t('ui.add')))));
+}
+
+function addFile(path, content = '') {
+  if (!NEW_PATH.test(path)) { toast(t('helm.ui.badPath')); return false; }
+  if (state.files.some((f) => f.path === path)) { toast(t('helm.ui.exists', { path })); return false; }
+  state.files = sorted([...state.files, { path, content }]);
+  state.problems = checker.check(state.files);
+  select(path);
+  return true;
+}
+function removeFile(path) {
+  if (!confirm(t('helm.ui.confirmDelete', { path }))) return;
+  state.files = state.files.filter((f) => f.path !== path);
+  state.problems = checker.check(state.files);
+  select(state.selected === path ? 'Chart.yaml' : state.selected);
+}
+
+// ---------- right: helm ----------
+async function detectHelm() {
+  try {
+    const res = await fetch('/api/helm');
+    state.helm = res.ok ? await res.json() : { enabled: false };
+  } catch (e) {
+    console.warn('[HELM] not reachable:', e.message);
+    state.helm = { enabled: false };
+  }
+  renderRun();
+}
+
+async function runHelm(action) {
+  if (state.busy) return;
+  state.busy = true;
+  renderRun();
+  try {
+    const res = await fetch(`/api/helm/${action}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Editor-Request': '1' },
+      body: JSON.stringify({ files: state.files, namespace: state.namespace, release: state.release }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw Object.assign(new Error(body.message ?? `HTTP ${res.status}`), { key: body.key, params: body.params });
+    state.run = { ...body, stale: false };
+  } catch (e) {
+    console.warn('[HELM] run failed:', e.key ?? e.message);
+    toast(e.key ? t(e.key, e.params) : t('ui.serverDown'));
+  }
+  state.busy = false;
+  renderProblems();
+  renderEditor();
+  renderLeft();
+  renderRun();
+}
+
+function renderRun() {
+  const on = state.helm?.enabled && state.helm.version;
+  const field = (key, label) => {
+    const input = h('input', { class: 'mono', value: state[key], 'aria-label': label, title: label, spellcheck: false });
+    input.addEventListener('change', () => { state[key] = input.value.trim() || (key === 'namespace' ? 'default' : 'preview'); save(); });
+    return h('label', {}, h('span', { class: 'muted' }, label), input);
+  };
+  const run = state.run;
+  $('lint').disabled = $('render').disabled = !on || state.busy;
+  fill($('run'), h('div', { class: 'card' },
+    h('h2', {}, 'helm'),
+    state.helm === null ? h('div', { class: 'muted' }, h('span', { class: 'spinner' }), t('ui.checking'))
+      : on ? h('div', { class: 'text-ok' }, `✓ ${t('helm.ui.helmOn', { version: state.helm.version })}`)
+        : h('div', { class: 'text-warning' }, state.helm.enabled ? t('helm.ui.helmMissing') : t('helm.ui.helmOff')),
+    on ? h('div', { class: 'row' }, field('namespace', t('helm.ui.namespace')), field('release', t('helm.ui.release'))) : null,
+    on ? h('div', { class: 'row' }, h('button', { onclick: () => runHelm('lint'), disabled: state.busy }, t('helm.ui.lint')), h('button', { class: 'primary', onclick: () => runHelm('template'), disabled: state.busy }, t('helm.ui.render'))) : null,
+    state.busy ? h('div', { class: 'muted' }, h('span', { class: 'spinner' }), t('helm.ui.running')) : null,
+    run ? h('div', { class: `run-status ${run.ok ? 'text-ok' : 'text-error'}` }, run.ok ? t('helm.ui.ranOk', { action: run.action === 'template' ? 'template' : 'lint' }) : t('helm.ui.ranFailed', { action: run.action === 'template' ? 'template' : 'lint' })) : null,
+    run?.cut ? h('div', { class: 'text-warning' }, t('helm.ui.cut')) : null),
+  run?.action === 'template' && run.output ? h('div', { class: 'card' }, h('h2', {}, t('helm.ui.output')), h('pre', { class: 'block mono' }, run.output)) : null,
+  run?.action === 'lint' && run.output ? h('div', { class: 'card' }, h('h2', {}, t('helm.ui.messages')), h('pre', { class: 'block mono' }, run.output)) : null,
+  run?.errors ? h('div', { class: 'card' }, h('h2', {}, t('helm.ui.messages')), h('pre', { class: 'block mono' }, run.errors)) : null,
+  !run && on ? h('div', { class: 'muted' }, t('helm.ui.noRun')) : null);
+}
+
+// ---------- download, import, open ----------
+async function download() {
+  if (typeof CompressionStream === 'undefined') { toast(t('helm.ui.unsupported')); return; }
+  const name = /^name:\s*["']?([a-z0-9][-a-z0-9]*)/m.exec(state.files.find((f) => f.path === 'Chart.yaml')?.content ?? '')?.[1] ?? 'chart';
+  const version = /^version:\s*["']?([0-9][^\s"']*)/m.exec(state.files.find((f) => f.path === 'Chart.yaml')?.content ?? '')?.[1] ?? '0.1.0';
+  const tar = createTar(state.files.map((f) => ({ ...f, path: `${name}/${f.path}` })));
+  const gz = await new Response(new Blob([tar]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  const url = URL.createObjectURL(gz);
+  h('a', { href: url, download: `${name}-${version}.tgz` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function importFromKubernetes() {
+  let text = '';
+  try {
+    text = JSON.parse(localStorage.getItem(K8S_STORE))?.text ?? '';
+  } catch (e) {
+    console.warn('[STORE] not readable:', e.message);
+  }
+  if (!text.trim()) { toast(t('helm.ui.importEmpty')); return; }
+  if (!confirm(t('helm.ui.importConfirm'))) return;
+  try {
+    state.files = sorted(generator.build(text).files);
+  } catch (e) {
+    toast(e.key ? translate(lang, e.key, e.params) ?? e.message : e.message);
+    return;
+  }
+  state.problems = checker.check(state.files);
+  state.run = null;
+  select('Chart.yaml');
+  toast(t('helm.ui.imported'));
+}
+
+async function openFiles(list) {
+  let added = 0;
+  let skipped = 0;
+  for (const file of list) {
+    const base = file.name.split('/').pop();
+    const path = ['Chart.yaml', 'values.yaml', '.helmignore'].includes(base) ? base : `templates/${base}`;
+    if (file.size > MAX_FILE || (path.startsWith('templates/') && !NEW_PATH.test(path))) { skipped++; continue; }
+    const content = (await file.text()).replace(/\r\n?/g, '\n');
+    const have = state.files.find((f) => f.path === path);
+    if (have) have.content = content; else state.files.push({ path, content });
+    added++;
+  }
+  state.files = sorted(state.files);
+  state.problems = checker.check(state.files);
+  select(added ? state.files.find((f) => f.path === 'Chart.yaml')?.path ?? state.selected : state.selected);
+  toast(t('helm.ui.opened', { n: added }) + (skipped ? ` ${t('helm.ui.skipped', { n: skipped })}` : ''));
+}
+
+// ---------- language and start ----------
+function applyLanguage(next) {
+  lang = normalizeLang(next);
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+  document.title = t('helm.ui.pageTitle');
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-label]')) el.setAttribute('aria-label', t(el.dataset.i18nLabel));
+  $('language').value = lang;
+  $('keys').title = 'F1';
+  relabelPanels();
+  relabelVersion();
+  renderAll();
+}
+function renderAll() {
+  renderEditor();
+  renderProblems();
+  renderLeft();
+  renderRun();
+}
+
+source.addEventListener('input', () => {
+  const file = current();
+  if (!file) return;
+  file.content = source.value;
+  renderEditor();
+  scheduleCheck();
+  save();
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); download(); }
+});
+$('import').addEventListener('click', importFromKubernetes);
+$('open').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', (e) => { openFiles([...e.target.files]); e.target.value = ''; });
+$('download').addEventListener('click', download);
+$('lint').addEventListener('click', () => runHelm('lint'));
+$('render').addEventListener('click', () => runHelm('template'));
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); openFiles([...e.dataTransfer.files]); } });
+
+for (const [code, name] of Object.entries(LANGUAGES)) $('language').append(h('option', { value: code }, name));
+$('language').addEventListener('change', (e) => {
+  try {
+    localStorage.setItem(LANG_STORE, e.target.value);
+  } catch (err) {
+    console.warn('[STORE] language not saved:', err.message);
+  }
+  applyLanguage(e.target.value);
+});
+
+attachKeys(source, { unit: '  ' });
+attachShortcutHelp($('keys'), t);
+attachHelp($('help'), () => lang, t);
+const relabelPanels = attachPanels(document.querySelector('main'), t);
+const relabelVersion = attachVersion($('version'), t);
+
+load();
+state.problems = checker.check(state.files);
+source.value = current()?.content ?? '';
+let savedLang = null;
+try {
+  savedLang = localStorage.getItem(LANG_STORE);
+} catch (e) {
+  console.warn('[STORE] language not readable:', e.message);
+}
+applyLanguage(new URLSearchParams(location.search).get('lang') ?? savedLang ?? 'en');
+detectHelm();

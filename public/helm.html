@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Container Editor · Helm</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="helm.css">
+</head>
+<body>
+  <header>
+    <div class="tools">
+    <strong class="brand"><img src="logo.svg" alt="" width="30" height="30"><span data-i18n="ui.title">Container Editor</span><small id="version" class="version"></small></strong>
+    <nav class="apps"><a href="./">Dockerfile</a><a href="k8s.html">Kubernetes</a><a href="helm.html" aria-current="page">Helm</a></nav>
+    <span class="rowbreak"></span>
+    <button id="import" data-i18n="helm.ui.import">From Kubernetes YAML</button>
+    <button id="open" data-i18n="helm.ui.open">Add files</button>
+    <button id="download" data-i18n="helm.ui.download">Download (.tgz)</button>
+    <span class="rowbreak"></span>
+    <button id="keys" data-i18n="k.button">⌨ Shortcuts</button>
+    </div>
+    <div class="options">
+    <button id="lint" data-i18n="helm.ui.lint">Lint (helm lint)</button>
+    <button id="render" class="primary" data-i18n="helm.ui.render">Render (helm template)</button>
+    <button id="help" data-i18n="ui.help">Help</button>
+    <span class="rowbreak"></span>
+    <select id="theme" data-i18n-label="ui.theme">
+      <option value="auto" data-i18n="ui.themeAuto">Theme: system</option>
+      <option value="light" data-i18n="ui.themeLight">Light</option>
+      <option value="dark" data-i18n="ui.themeDark">Dark</option>
+    </select>
+    <select id="language" data-i18n-label="ui.language"></select>
+    </div>
+    <input id="file" type="file" multiple hidden>
+  </header>
+
+  <main>
+    <section id="left"></section>
+
+    <section id="center">
+      <div id="filebar" class="muted mono"></div>
+      <div id="editor">
+        <pre id="gutter" aria-hidden="true"></pre>
+        <div id="code">
+          <pre id="highlight" aria-hidden="true"></pre>
+          <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+        </div>
+      </div>
+      <div id="problems">
+        <div id="summary" role="status"></div>
+        <ul id="diagnostics"></ul>
+      </div>
+    </section>
+
+    <section id="side">
+      <div class="panel" id="run"></div>
+    </section>
+  </main>
+
+  <div id="toast" role="alert" hidden></div>
+  <script type="module" src="helm-page.js"></script>
+</body>
+</html>
