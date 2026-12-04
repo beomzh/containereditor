@@ -4,19 +4,20 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
-### Fixed
-- Opening the Helm page on a server without `--allow-helm` no longer leaves a 403 error in the browser console; asking whether Helm is on now answers "off".
+## [0.10.0] - 2026-12-04
+
+Compared with 0.9.0: Helm charts can be made from Kubernetes YAML and edited in the browser, and the version is shown. Impact: no action needed; the image grows by about 75 MB (it includes Helm), and running Helm on the server stays off unless `--allow-helm` is given
 
 ### Security
-- With `--allow-helm`, a `values.schema.json` could make Helm read files of the server and call any address through `$ref`; references outside the file are now refused.
-- A Helm run that took longer than 20 seconds was not always stopped; it is now killed.
+- `--allow-helm` runs Helm on files sent by anyone who can sign in: no cluster, a temporary folder, a 20 second limit, and `values.schema.json` may only refer to itself.
 
 ### Added
-- **Helm page** (`/helm.html`): edit `Chart.yaml`, `values.yaml` and the templates of a chart in the editor, with checks for `{{ }}` blocks, undefined templates and `.Values` entries that are missing. With `serve --allow-helm` the server runs `helm lint` and `helm template` (the image now includes Helm, about 75 MB) and ties what Helm says to the file and line. A chart can start from the Kubernetes page and be downloaded as `.tgz`. Files are not limited to `templates/`: `crds/`, `charts/`, `values.schema.json`, `.helmignore`, `README.md` and `LICENSE` are allowed too, and an example list (Deployment, Ingress, `_helpers.tpl`, a CRD, a schema, …) adds ready-made files. Render includes the CRDs. DaemonSet and StatefulSet examples were added, and the editor suggests `.Values` keys from `values.yaml`, `.Chart`/`.Release` fields, functions, defined template names, Chart.yaml fields and Kubernetes fields in templates. A `.Values` entry a template uses but `values.yaml` lacks can be added to `values.yaml` with one click (or all at once, comments kept), Ctrl/⌘+click (or F12) on a `.Values.name` or an `include` name goes to where it is defined, and the Render output is no longer cut at a small height. `values.yaml` now suggests the keys the templates use (nested, without the ones already there) and the usual chart values, `Chart.yaml` suggests values such as an `icon` URL, templates no longer get odd Kubernetes suggestions around `{{ }}`, and a finding with its add button stays on one line. Deployment, StatefulSet, DaemonSet, Service, Ingress and ConfigMap examples now ask for a name and get their own file and their own entry in `values.yaml`, so several workloads in one chart no longer share values. Completion now also starts on an empty `{{ }}` and after `|`, knows what `.` and `$variables` hold inside `with` and `range`, offers many more template functions with how they are called, and Enter after `{{ if }}`, `range`, `with`, `define` or `block` adds the `{{- end }}`. The page says that namespace and release name are for the preview only and shows the matching `helm install` command.
-- **Helm chart generator:** the "Helm chart" card on the Kubernetes page and `containereditor k8s helm` turn the YAML into a chart that renders to the same objects. Images, replicas, resources, hosts, sizes and Secret values go to `values.yaml` (Secret values are never copied). You choose which values go there: the recommended ones, or any plain value of any object (`--values`, `--param`, `--list` on the command line). The facts of the chart (name, version, appVersion, description) go to Chart.yaml, and the image tag can follow appVersion; the card lists every file of the chart with what it is for.
-
-### Added
-- The version of the running editor is shown next to its name (the start time as a tooltip) and served at `/api/version`.
+- **Helm chart generator:** the "Helm chart" card on the Kubernetes page and `containereditor k8s helm` turn the YAML into a chart that renders to the same objects. You choose what goes to `values.yaml` (`--values`, `--param`, `--list`); Secret values are never copied. Chart facts go to `Chart.yaml`, and the image tag can follow `appVersion`.
+- **Helm page** (`/helm.html`): edit the files of a chart (`templates/`, `crds/`, `charts/`, `values.schema.json` and the other chart files), start from the Kubernetes page and download it as `.tgz`. Namespace and release name are for the preview only; the matching `helm install` command is shown.
+- **Checks and Helm runs:** unclosed `{{ }}`, missing `end`, undefined templates and missing `.Values` (added to `values.yaml` with one click). With `serve --allow-helm`, `helm lint` and `helm template` run on the server and problems are tied to file and line.
+- **Completion** for templates, `values.yaml` and `Chart.yaml`: `.Values`, built-in objects, functions, `with`/`range` and variables, automatic `{{- end }}`, and Ctrl/⌘+click or F12 to go to a definition.
+- **Examples** for workloads and chart files; each workload gets a name, its own file and its own values.
+- The version of the running editor is shown next to its name (start time as a tooltip) and served at `/api/version`.
 
 ### Fixed
 - The header looks the same in every language, also in a narrow window.
