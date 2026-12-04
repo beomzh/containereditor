@@ -1,6 +1,6 @@
 {
   "name": "containereditor",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "description": "Visual editor and CLI for Dockerfile / Containerfile and Kubernetes YAML.",

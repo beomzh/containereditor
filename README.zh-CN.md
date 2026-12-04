@@ -236,7 +236,7 @@ cd deploy/compose && podman-compose -f podman-compose.yaml exec containereditor 
 需要 Node.js 22 或更高版本。
 
 ```bash
-npm install -g github:beomzh/containereditor#v0.9.0
+npm install -g github:beomzh/containereditor#v0.10.0
 ```
 
 ```bash
@@ -373,7 +373,7 @@ kubectl create secret generic containereditor-registry --from-file=auth.json
 ### 1. 将镜像推送到仓库
 
 ```bash
-podman build -t registry.example.com/containereditor:v0.9.0 https://github.com/beomzh/containereditor.git#v0.9.0
+podman build -t registry.example.com/containereditor:v0.10.0 https://github.com/beomzh/containereditor.git#v0.10.0
 ```
 
 ```bash
@@ -381,7 +381,7 @@ podman login registry.example.com
 ```
 
 ```bash
-podman push registry.example.com/containereditor:v0.9.0
+podman push registry.example.com/containereditor:v0.10.0
 ```
 
 如果是私有仓库，请创建拉取 Secret，并取消清单中 `imagePullSecrets` 的注释：
