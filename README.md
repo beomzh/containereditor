@@ -497,7 +497,7 @@ podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASS
   containereditor serve --allow-any-ip --allow-helm
 ```
 
-With `--allow-helm` the server runs Helm on the files you send: only chart files (`Chart.yaml`, `values.yaml`, `templates/…`) of at most 1 MB, in a temporary folder, without a cluster and one run at a time. Set it in Compose by adding `--allow-helm` to `EDITOR_SERVE_ARGS`.
+With `--allow-helm` the server runs Helm on the files you send: only chart files (`Chart.yaml`, `values.yaml`, `templates/…`, `crds/…`, `charts/…`) of at most 1 MB, in a temporary folder, without a cluster and one run at a time. Set it in Compose by adding `--allow-helm` to `EDITOR_SERVE_ARGS`.
 
 ## Web editor
 

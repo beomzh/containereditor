@@ -16,6 +16,30 @@ const MAX_OUTPUT = 512 * 1024;
 const TIMEOUT_MS = 20_000;
 const NAME = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
 
+// Helm follows the references of a values schema, to files of this server and to any address.
+// Only references inside the same file, and the standard meta schemas, are let through.
+const META_SCHEMA = /^https?:\/\/json-schema\.org\/(draft-0[467]\/schema|draft\/(2019-09|2020-12)\/schema)#?$/;
+function checkSchema(file) {
+  const refuse = () => { throw new LocalizedError('helm.run.schemaRef', { path: file.path }); };
+  let schema;
+  try {
+    schema = JSON.parse(file.content);
+  } catch {
+    throw new LocalizedError('helm.run.schemaJson', { path: file.path });
+  }
+  const stack = [schema];
+  while (stack.length) {
+    const node = stack.pop();
+    if (node === null || typeof node !== 'object') continue;
+    for (const [key, value] of Object.entries(node)) {
+      if (typeof value === 'string') {
+        if (['$ref', '$dynamicRef', '$recursiveRef'].includes(key) && !value.startsWith('#')) refuse();
+        if (key === '$schema' && !META_SCHEMA.test(value)) refuse();
+      } else stack.push(value);
+    }
+  }
+}
+
 /** @returns the files checked, or throws a LocalizedError saying what is wrong */
 export function checkFiles(files) {
   if (!Array.isArray(files) || !files.length || files.length > MAX_FILES) throw new LocalizedError('helm.run.files', { max: MAX_FILES });
@@ -27,25 +51,32 @@ export function checkFiles(files) {
     }
     seen.add(file.path);
     total += Buffer.byteLength(file.content);
+    if (/(^|\/)values\.schema\.json$/i.test(file.path)) checkSchema(file);
   }
   if (total > MAX_BYTES) throw new LocalizedError('helm.run.tooBig', { max: MAX_BYTES / 1024 });
   return files;
 }
 
-function run(args, cwd, env) {
+function run(args, cwd, env, timeout = TIMEOUT_MS) {
   return new Promise((done) => {
     let out = '';
     let err = '';
     let cut = false;
-    const child = spawn('helm', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const child = spawn('helm', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    // SIGKILL: helm does not stop at once on SIGTERM.
+    let late = false;
+    const timer = setTimeout(() => { late = true; child.kill('SIGKILL'); }, timeout);
     const take = (which) => (chunk) => {
       if (out.length + err.length > MAX_OUTPUT) { cut = true; return; }
       if (which === 'out') out += chunk; else err += chunk;
     };
     child.stdout.on('data', take('out'));
     child.stderr.on('data', take('err'));
-    child.on('error', (e) => done({ code: -1, stdout: out, stderr: e.name === 'AbortError' ? 'helm took too long and was stopped' : `cannot run helm: ${e.code ?? e.name}`, cut }));
-    child.on('close', (code) => done({ code, stdout: out, stderr: err, cut }));
+    child.on('error', (e) => { clearTimeout(timer); done({ code: -1, stdout: out, stderr: `cannot run helm: ${e.code ?? e.name}`, cut }); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      done(late ? { code: -1, stdout: out, stderr: 'helm took too long and was stopped', cut } : { code, stdout: out, stderr: err, cut });
+    });
   });
 }
 
@@ -55,7 +86,7 @@ export async function detectHelm() {
 }
 
 /** @param action 'lint' | 'template' */
-export async function runHelm(files, action, { namespace = 'default', release = 'preview' } = {}) {
+export async function runHelm(files, action, { namespace = 'default', release = 'preview', timeout = TIMEOUT_MS } = {}) {
   checkFiles(files);
   if (!['lint', 'template'].includes(action)) throw new LocalizedError('helm.run.action');
   if (!NAME.test(namespace) || namespace.length > 63 || !NAME.test(release) || release.length > 53) throw new LocalizedError('helm.run.name');
@@ -73,7 +104,7 @@ export async function runHelm(files, action, { namespace = 'default', release = 
     };
     const args = action === 'lint' ? ['lint', chart] : ['template', release, chart, '--namespace', namespace, '--include-crds'];
     const started = Date.now();
-    const result = await run(args, base, env);
+    const result = await run(args, base, env, timeout);
     log('info', `${action}: files=${files.length} code=${result.code} ms=${Date.now() - started}`);
     return result;
   } finally {

@@ -143,7 +143,11 @@ export function createApp({
   let helmBusy = false;
   let helmVersion;
   async function handleHelm(req, res, url) {
-    if (!allowHelm) return fail(res, 403, new LocalizedError('helm.disabled'));
+    // The page asks on every load whether Helm is on: "off" is an answer, not a refusal.
+    if (!allowHelm) {
+      if (req.method === 'GET' && url.pathname === '/api/helm') return json(res, 200, { enabled: false });
+      return fail(res, 403, new LocalizedError('helm.disabled'));
+    }
     try {
       if (req.method === 'GET') {
         helmVersion ??= await helmDetect();

@@ -494,7 +494,7 @@ podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASS
   containereditor serve --allow-any-ip --allow-helm
 ```
 
-开启 `--allow-helm` 后，服务器会对你发送的文件运行 Helm：只接受图表文件（`Chart.yaml`、`values.yaml`、`templates/…`），最大 1 MB，在临时目录中运行，不连接集群，一次只运行一个。在 Compose 中，请把 `--allow-helm` 加入 `EDITOR_SERVE_ARGS`。
+开启 `--allow-helm` 后，服务器会对你发送的文件运行 Helm：只接受图表文件（`Chart.yaml`、`values.yaml`、`templates/…`, `crds/…`, `charts/…`），最大 1 MB，在临时目录中运行，不连接集群，一次只运行一个。在 Compose 中，请把 `--allow-helm` 加入 `EDITOR_SERVE_ARGS`。
 
 ## 网页编辑器
 

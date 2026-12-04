@@ -1,3 +1,6 @@
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../server/server.js';
@@ -62,7 +65,9 @@ async function start(t, options) {
 
 test('helm API: off by default, guarded, one run at a time', async (t) => {
   const off = await start(t, {});
-  assert.equal((await fetch(`${off.base}/api/helm`)).status, 403);
+  const status = await fetch(`${off.base}/api/helm`);
+  assert.equal(status.status, 200);
+  assert.deepEqual(await status.json(), { enabled: false });
   assert.equal((await off.post('/api/helm/lint', { files: good })).status, 403);
   assert.ok(!('helm' in (await (await fetch(`${off.base}/api/info`)).json())));
 
@@ -92,4 +97,33 @@ test('helm API: off by default, guarded, one run at a time', async (t) => {
   assert.deepEqual(calls, [['template', 3, { namespace: 'shop', release: 'web' }]]);
   // and the next one runs again
   assert.equal((await on.post('/api/helm/lint', { files: good })).status, 200);
+});
+
+test('a values schema may only refer to itself', () => {
+  const schema = (content, path = 'values.schema.json') => () => checkFiles([{ path, content }]);
+  assert.doesNotThrow(schema('{"$schema":"https://json-schema.org/draft-07/schema#","definitions":{"a":{"type":"string"}},"properties":{"x":{"$ref":"#/definitions/a"},"$ref":{"type":"string"}}}'));
+  for (const ref of ['file:///etc/passwd', 'http://10.0.0.1/x.json', 'other.json', '/etc/hosts']) {
+    assert.throws(schema(JSON.stringify({ properties: { a: { allOf: [{ $ref: ref }] } } })), { key: 'helm.run.schemaRef' }, ref);
+  }
+  assert.throws(schema('{"$schema":"file:///etc/passwd"}'), { key: 'helm.run.schemaRef' });
+  assert.throws(schema('{"\\u0024ref":"file:///etc/passwd"}'), { key: 'helm.run.schemaRef' });
+  assert.throws(schema('{"$ref":"file:///x"}', 'charts/sub/values.schema.json'), { key: 'helm.run.schemaRef' });
+  assert.throws(schema('not json'), { key: 'helm.run.schemaJson' });
+});
+
+test('a run that takes too long is killed, even when it ignores SIGTERM', { skip: process.platform === 'win32' }, async () => {
+  const bin = await mkdtemp(join(tmpdir(), 'ce-fake-helm-'));
+  const path = process.env.PATH;
+  try {
+    await writeFile(join(bin, 'helm'), '#!/bin/sh\ntrap "" TERM\nexec sleep 30\n', { mode: 0o755 });
+    process.env.PATH = `${bin}:${path}`;
+    const started = Date.now();
+    const result = await runHelm([{ path: 'Chart.yaml', content: '' }], 'template', { timeout: 300 });
+    assert.equal(result.code, -1);
+    assert.match(result.stderr, /too long/);
+    assert.ok(Date.now() - started < 5000);
+  } finally {
+    process.env.PATH = path;
+    await rm(bin, { recursive: true, force: true });
+  }
 });

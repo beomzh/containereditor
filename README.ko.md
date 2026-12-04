@@ -494,7 +494,7 @@ podman run -d --init --name containereditor -p 4173:4173 -e CONTAINEREDITOR_PASS
   containereditor serve --allow-any-ip --allow-helm
 ```
 
-`--allow-helm` 이면 서버가 보낸 파일로 Helm 을 실행합니다. 차트 파일(`Chart.yaml`, `values.yaml`, `templates/…`)만 받고 최대 1 MB, 임시 폴더에서, 클러스터 없이, 한 번에 하나씩 실행합니다. Compose 에서는 `EDITOR_SERVE_ARGS` 에 `--allow-helm` 을 추가하세요.
+`--allow-helm` 이면 서버가 보낸 파일로 Helm 을 실행합니다. 차트 파일(`Chart.yaml`, `values.yaml`, `templates/…`, `crds/…`, `charts/…`)만 받고 최대 1 MB, 임시 폴더에서, 클러스터 없이, 한 번에 하나씩 실행합니다. Compose 에서는 `EDITOR_SERVE_ARGS` 에 `--allow-helm` 을 추가하세요.
 
 ## 웹 에디터
 
