@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Fixed
+- Opening the Helm page on a server without `--allow-helm` no longer leaves a 403 error in the browser console; asking whether Helm is on now answers "off".
+
 ### Security
 - With `--allow-helm`, a `values.schema.json` could make Helm read files of the server and call any address through `$ref`; references outside the file are now refused.
 - A Helm run that took longer than 20 seconds was not always stopped; it is now killed.

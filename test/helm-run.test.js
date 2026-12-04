@@ -65,7 +65,9 @@ async function start(t, options) {
 
 test('helm API: off by default, guarded, one run at a time', async (t) => {
   const off = await start(t, {});
-  assert.equal((await fetch(`${off.base}/api/helm`)).status, 403);
+  const status = await fetch(`${off.base}/api/helm`);
+  assert.equal(status.status, 200);
+  assert.deepEqual(await status.json(), { enabled: false });
   assert.equal((await off.post('/api/helm/lint', { files: good })).status, 403);
   assert.ok(!('helm' in (await (await fetch(`${off.base}/api/info`)).json())));
 
