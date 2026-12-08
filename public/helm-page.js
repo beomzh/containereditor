@@ -9,8 +9,9 @@ import { createHelm } from './core/helm.js';
 import { completeHelm } from './core/complete-helm.js';
 import { attachAutocomplete } from './autocomplete.js';
 import { attachActionClosing } from './helm-closing.js';
-import { createHelmCheck } from './core/helm-check.js';
+import { createHelmCheck, subchartValues, fromSubchart } from './core/helm-check.js';
 import { isChartPath } from './core/helm-path.js';
+import { insertKey } from './core/yaml-insert.js';
 import { HELM_EXAMPLES, PER_NAME, fromExample, addEntry, valuesKey } from './helm-examples.js';
 import { createTar, readTar } from './core/tar.js';
 import { chartFromEntries, expandSubcharts, MAX_FILE, MAX_UNPACKED, PACKED_SUBCHART } from './core/chart-import.js';
@@ -223,36 +224,33 @@ const missingValues = () => {
   return [...seen.values()];
 };
 
-/** Puts the paths into values.yaml (empty strings), keeping its comments. */
+/** Puts the paths into values.yaml (empty strings); the other lines stay as they are. */
 function addValues(paths) {
   const file = state.files.find((f) => f.path === 'values.yaml');
   if (!file) { toast(t('helm.ui.noValuesFile')); return 0; }
-  const doc = YAML.parseDocument(file.content);
-  if (doc.errors.length) { toast(t('helm.ui.valuesBroken')); return 0; }
+  if (YAML.parseDocument(file.content).errors.length) { toast(t('helm.ui.valuesBroken')); return 0; }
   let added = 0;
   for (const path of paths) {
-    if (doc.hasIn(path)) continue;
-    const blocked = path.some((_, i) => i && doc.hasIn(path.slice(0, i)) && !YAML.isMap(doc.getIn(path.slice(0, i), true)) && doc.getIn(path.slice(0, i)) !== null);
-    if (blocked) { toast(t('helm.ui.cantAdd', { path: `.Values.${path.join('.')}` })); continue; }
-    try {
-      doc.setIn(path, '');
-      added++;
-    } catch (e) {
-      console.warn('[HELM] cannot add value:', path.join('.'), e.message);
+    if (YAML.parseDocument(file.content).hasIn(path)) continue;
+    const text = insertKey(YAML, file.content, path, '');
+    if (text === null) {
+      console.warn('[HELM] cannot add value:', path.join('.'));
       toast(t('helm.ui.cantAdd', { path: `.Values.${path.join('.')}` }));
+      continue;
     }
+    file.content = text;
+    added++;
   }
   if (!added) return 0;
-  file.content = doc.toString();
   state.problems = checker.check(state.files);
   select(state.selected);
   toast(t('helm.ui.addedValues', { n: added }));
   return added;
 }
 
-/** The line of a key of values.yaml, or null. */
-function valueLine(path) {
-  const text = state.files.find((f) => f.path === 'values.yaml')?.content ?? '';
+/** The line of a key of a values file, or null. */
+function valueLine(path, from = 'values.yaml') {
+  const text = state.files.find((f) => f.path === from)?.content ?? '';
   const lineCounter = new YAML.LineCounter();
   const doc = YAML.parseDocument(text, { lineCounter });
   let node = doc.contents;
@@ -285,7 +283,14 @@ function goToReference() {
   const ref = referenceAt(source.value, source.selectionStart);
   if (!ref) return false;
   if (ref.values) {
-    if (valueLine(ref.values) === null && !addValues([ref.values])) return true;
+    if (valueLine(ref.values) === null) {
+      // A subchart's default is followed there; adding an empty value here would override it.
+      const subcharts = subchartValues(YAML, state.files);
+      const found = fromSubchart(subcharts, ref.values);
+      if (found) { select(found.file, valueLine(found.path, found.file) ?? 1); return true; }
+      if (subcharts.unknown.has(ref.values[0])) { toast(t('helm.ui.fromDependency', { name: ref.values[0] })); return true; }
+      if (!addValues([ref.values])) return true;
+    }
     const line = valueLine(ref.values);
     if (line) select('values.yaml', line);
     return true;
@@ -451,7 +456,7 @@ function renderRun() {
 function chartId() {
   const text = state.files.find((f) => f.path === 'Chart.yaml')?.content ?? '';
   return {
-    name: /^name:\s*["']?([a-z0-9][-a-z0-9]*)/m.exec(text)?.[1] ?? 'chart',
+    name: /^name:[ \t]*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?[ \t]*(?:#.*)?\r?$/m.exec(text)?.[1] ?? 'chart',
     version: /^version:\s*["']?([0-9][^\s"']*)/m.exec(text)?.[1] ?? '0.1.0',
   };
 }

@@ -12,6 +12,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Fixed
 - No missing-value warning for a value an enclosing `if` or `with` already asks about.
+- Adding a value or an example no longer rewrites `values.yaml`: only the new lines are inserted (before, lists were reindented and comments moved).
+- No false warnings for what a subchart provides: its templates, its default values (also under an `alias` or through `import-values`), and dependencies whose files are not in the chart. F12 goes to the subchart's file instead of adding an empty override.
+- A chart name Helm accepts, such as `My_app`, is a warning instead of an error and is no longer cut short in the downloaded file name.
 
 ## [0.10.0] - 2026-12-04
 
