@@ -16,6 +16,8 @@
     <nav class="apps"><a href="./">Dockerfile</a><a href="k8s.html">Kubernetes</a><a href="helm.html" aria-current="page">Helm</a></nav>
     <span class="rowbreak"></span>
     <button id="import" data-i18n="helm.ui.import">From Kubernetes YAML</button>
+    <button id="openChart" data-i18n="helm.ui.openChart">Open chart (.tgz)</button>
+    <button id="openFolder" data-i18n="helm.ui.openFolder">Open folder</button>
     <button id="open" data-i18n="helm.ui.open">Add files</button>
     <button id="download" data-i18n="helm.ui.download">Download (.tgz)</button>
     <span class="rowbreak"></span>
@@ -35,6 +37,8 @@
     <select id="language" data-i18n-label="ui.language"></select>
     </div>
     <input id="file" type="file" multiple hidden>
+    <input id="archive" type="file" accept=".tgz,.tar.gz,application/gzip" hidden>
+    <input id="folder" type="file" webkitdirectory hidden>
   </header>
 
   <main>

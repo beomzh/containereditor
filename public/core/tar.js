@@ -51,3 +51,41 @@ export function createTar(files, { mtime = Math.floor(Date.now() / 1000) } = {})
   }
   return out;
 }
+
+const decoder = new TextDecoder();
+const field = (block, offset, length) => {
+  const bytes = block.subarray(offset, offset + length);
+  const end = bytes.indexOf(0);
+  return decoder.decode(end < 0 ? bytes : bytes.subarray(0, end));
+};
+
+/**
+ * The regular files of a tar archive (USTAR, with the long names of PAX and GNU).
+ * @returns [{ path, data: Uint8Array }]
+ */
+export function readTar(bytes, { maxFiles = 2000 } = {}) {
+  const files = [];
+  let longName = null;
+  for (let at = 0; at + BLOCK <= bytes.length;) {
+    const block = bytes.subarray(at, at + BLOCK);
+    if (block.every((b) => b === 0)) break;
+    const size = parseInt(field(block, 124, 12).trim() || '0', 8);
+    if (!Number.isInteger(size) || size < 0 || at + BLOCK + size > bytes.length) throw new RangeError('not a tar archive');
+    const type = String.fromCharCode(block[156] || 48);
+    const data = bytes.subarray(at + BLOCK, at + BLOCK + size);
+    at += BLOCK + Math.ceil(size / BLOCK) * BLOCK;
+    if (type === 'L') { longName = field(data, 0, data.length); continue; }
+    if (type === 'x') {
+      // PAX records: "<length> key=value\n"
+      longName = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(decoder.decode(data))?.[1] ?? longName;
+      continue;
+    }
+    const prefix = field(block, 257, 5) === 'ustar' ? field(block, 345, 155) : '';
+    const path = longName ?? (prefix ? `${prefix}/${field(block, 0, 100)}` : field(block, 0, 100));
+    longName = null;
+    if (type !== '0' && type !== '7') continue; // folders, links and other entries
+    if (files.length >= maxFiles) throw new RangeError('too many files');
+    files.push({ path: path.replace(/^(\.\/)+/, ''), data });
+  }
+  return files;
+}

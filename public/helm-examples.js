@@ -1,5 +1,7 @@
 // Examples to pick from, like the Kubernetes page: each one is a file a chart usually has.
 
+import { insertKey } from './core/yaml-insert.js';
+
 const FULL = 'app.kubernetes.io';
 
 export const HELM_EXAMPLES = [
@@ -209,9 +211,4 @@ export function fromExample(example, name) {
 }
 
 /** values.yaml with the entry added (existing text and comments stay); null when it cannot be done. */
-export function addEntry(YAML, text, key, values) {
-  const doc = YAML.parseDocument(text);
-  if (doc.errors.length || doc.hasIn([key])) return null;
-  doc.setIn([key], doc.createNode(values));
-  return doc.toString();
-}
+export const addEntry = (YAML, text, key, values) => insertKey(YAML, text, [key], values);

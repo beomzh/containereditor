@@ -53,6 +53,11 @@ export function checkFiles(files) {
     total += Buffer.byteLength(file.content);
     if (/(^|\/)values\.schema\.json$/i.test(file.path)) checkSchema(file);
   }
+  // A file cannot also be the folder of another file.
+  for (const path of seen) {
+    const parts = path.split('/');
+    for (let i = 1; i < parts.length; i++) if (seen.has(parts.slice(0, i).join('/'))) throw new LocalizedError('helm.run.badPath', { path: path.slice(0, 80) });
+  }
   if (total > MAX_BYTES) throw new LocalizedError('helm.run.tooBig', { max: MAX_BYTES / 1024 });
   return files;
 }

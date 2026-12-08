@@ -4,6 +4,18 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- The Helm page opens an existing chart from a `.tgz` or a folder (also by dropping it), keeping every path, unpacking `charts/*.tgz` subcharts into folders, and lists what could not be taken in.
+
+### Changed
+- A chart may hold any text file with a plain name (`Chart.lock`, `values-prod.yaml`, `files/…`), not only the well-known files and folders.
+
+### Fixed
+- No missing-value warning for a value an enclosing `if` or `with` already asks about.
+- Adding a value or an example no longer rewrites `values.yaml`: only the new lines are inserted (before, lists were reindented and comments moved).
+- No false warnings for what a subchart provides: its templates, its default values (also under an `alias` or through `import-values`), and dependencies whose files are not in the chart. F12 goes to the subchart's file instead of adding an empty override.
+- A chart name Helm accepts, such as `My_app`, is a warning instead of an error and is no longer cut short in the downloaded file name.
+
 ## [0.10.0] - 2026-12-04
 
 Compared with 0.9.0: Helm charts can be made from Kubernetes YAML and edited in the browser, and the version is shown. Impact: no action needed; the image grows by about 75 MB (it includes Helm), and running Helm on the server stays off unless `--allow-helm` is given

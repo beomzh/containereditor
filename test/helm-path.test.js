@@ -7,7 +7,8 @@ import { checkFiles } from '../server/helm.js';
 
 test('a chart may have templates, crds and charts folders and the well-known files', () => {
   for (const ok of ['Chart.yaml', 'values.schema.json', '.helmignore', 'templates/a.yaml', 'templates/tests/t.yaml', 'crds/test.yaml', 'charts/sub/Chart.yaml']) assert.equal(isChartPath(ok), true, ok);
-  for (const bad of ['../x', '/etc/passwd', 'templates/../x', 'other/a.yaml', 'crds', 'templates//a', 'templates/.hidden', 'a.yaml', 'crds/a b.yaml']) assert.equal(isChartPath(bad), false, bad);
+  for (const ok of ['Chart.lock', 'values-prod.yaml', 'files/app.conf', 'charts/sub/.helmignore']) assert.equal(isChartPath(ok), true, ok);
+  for (const bad of ['../x', '/etc/passwd', 'templates/../x', 'templates//a', 'templates/.hidden', '.env', 'charts/dep-1.0.0.tgz', 'crds/a b.yaml']) assert.equal(isChartPath(bad), false, bad);
 });
 
 test('every example is a path the server accepts and has a text in each language', () => {
