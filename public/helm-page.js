@@ -12,7 +12,8 @@ import { attachActionClosing } from './helm-closing.js';
 import { createHelmCheck } from './core/helm-check.js';
 import { isChartPath } from './core/helm-path.js';
 import { HELM_EXAMPLES, PER_NAME, fromExample, addEntry, valuesKey } from './helm-examples.js';
-import { createTar } from './core/tar.js';
+import { createTar, readTar } from './core/tar.js';
+import { chartFromEntries, MAX_FILE } from './core/chart-import.js';
 import { attachKeys, attachShortcutHelp } from './editing.js';
 import { attachHelp } from './help.js';
 import { attachPanels } from './panels.js';
@@ -28,7 +29,7 @@ const source = $('source');
 const STORE = 'containereditor.helm.v1';
 const K8S_STORE = 'containereditor.k8s.v1';
 const LANG_STORE = 'containereditor.v1.lang';
-const MAX_FILE = 256 * 1024;
+const MAX_UNPACKED = 20 * 1024 * 1024;
 
 let lang = 'en';
 const t = (key, params = {}) => {
@@ -43,6 +44,7 @@ const state = {
   run: null, // the last answer of helm: { action, ok, output, errors, cut, findings, stale }
   helm: null, // { enabled, version } once asked
   busy: false,
+  skipped: [], // files of an opened chart that could not be taken in
 };
 
 // The elements this page makes. The name passed to createElement always comes from this list,
@@ -90,6 +92,7 @@ function load() {
       state.selected = saved.selected ?? 'Chart.yaml';
       state.namespace = saved.namespace || 'default';
       state.release = saved.release || 'preview';
+      state.skipped = Array.isArray(saved.skipped) ? saved.skipped : [];
       return;
     }
   } catch (e) {
@@ -100,7 +103,7 @@ function load() {
 }
 function save() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ files: state.files, selected: state.selected, namespace: state.namespace, release: state.release }));
+    localStorage.setItem(STORE, JSON.stringify({ skipped: state.skipped, files: state.files, selected: state.selected, namespace: state.namespace, release: state.release }));
   } catch (e) {
     console.warn('[STORE] autosave failed:', e.message);
   }
@@ -335,6 +338,9 @@ function renderLeft() {
   h('optgroup', { label: t('helm.ui.exampleFiles') }, HELM_EXAMPLES.filter((x) => !state.files.some((f) => f.path === x.path)).map((x) => h('option', { value: x.path }, `${x.path} — ${t(`helm.role.${x.role}`)}`))));
   fill($('left'), 
     h('div', { class: 'muted steps' }, t('helm.ui.intro')),
+    state.skipped.length ? h('div', { class: 'card text-warning' },
+      h('div', {}, t('helm.ui.leftOut', { n: state.skipped.length })),
+      h('ul', {}, state.skipped.slice(0, 20).map((path) => h('li', { class: 'mono' }, path)), state.skipped.length > 20 ? h('li', {}, '…') : null)) : null,
     h('div', { class: 'card files-card' }, h('h2', {}, t('helm.ui.files')),
       h('ul', {}, state.files.map((f) => h('li', {},
         h('button', { class: 'file', 'aria-current': String(f.path === state.selected), onclick: () => select(f.path) },
@@ -482,12 +488,88 @@ function importFromKubernetes() {
     return;
   }
   state.problems = checker.check(state.files);
+  state.skipped = [];
   state.run = null;
   select('Chart.yaml');
   toast(t('helm.ui.imported'));
 }
 
+// ---------- a whole chart: .tgz or folder ----------
+/** Gunzips, giving up when it grows past what a chart can be. */
+async function gunzip(file) {
+  const reader = file.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  const parts = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_UNPACKED) { await reader.cancel(); throw new RangeError('archive too big'); }
+    parts.push(value);
+  }
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
+
+function replaceChart(entries) {
+  const chart = chartFromEntries(entries);
+  if (!chart) { toast(t('helm.ui.noChart')); return; }
+  if (!confirm(t('helm.ui.replaceConfirm', { n: chart.files.length }))) return;
+  state.files = sorted(chart.files);
+  state.skipped = chart.skipped;
+  state.run = null;
+  state.problems = checker.check(state.files);
+  select('Chart.yaml');
+  renderRun();
+  toast(t('helm.ui.chartOpened', { n: chart.files.length }));
+}
+
+async function openArchive(file) {
+  if (typeof DecompressionStream === 'undefined') { toast(t('helm.ui.unsupported')); return; }
+  try {
+    if (file.size > MAX_UNPACKED) throw new RangeError('archive too big');
+    replaceChart(readTar(await gunzip(file)));
+  } catch (e) {
+    console.warn('[HELM] cannot read the archive:', e.message);
+    toast(t('helm.ui.badArchive'));
+  }
+}
+
+/** @param list [{ path, file }] */
+async function openFolder(list) {
+  // Only what can be taken in is read; the rest is named as skipped.
+  const wanted = list.filter((e) => !/(^|\/)(\.git|node_modules)\//.test(e.path)).slice(0, 2000);
+  const entries = await Promise.all(wanted.map(async ({ path, file }) => ({
+    path, data: file.size > MAX_FILE ? new Uint8Array(MAX_FILE + 1) : new Uint8Array(await file.arrayBuffer()),
+  })));
+  replaceChart(entries);
+}
+
+/** The files under a dropped folder. */
+async function walk(entry, prefix = '') {
+  if (entry.isFile) return [{ path: prefix + entry.name, file: await new Promise((ok, no) => entry.file(ok, no)) }];
+  if (entry.name === '.git' || entry.name === 'node_modules') return [];
+  const reader = entry.createReader();
+  const found = [];
+  for (;;) {
+    // A folder is listed in batches.
+    const batch = await new Promise((ok, no) => reader.readEntries(ok, no));
+    if (!batch.length || found.length > 2000) return found;
+    for (const child of batch) found.push(...await walk(child, `${prefix}${entry.name}/`));
+  }
+}
+
+function dropped(transfer) {
+  // The entries must be taken before the first await: the list is emptied after the event.
+  const folders = [...transfer.items].map((i) => i.webkitGetAsEntry?.()).filter((e) => e?.isDirectory);
+  const files = [...transfer.files];
+  if (folders.length) {
+    walk(folders[0]).then(openFolder).catch((e) => { console.warn('[HELM] cannot read the folder:', e.message); toast(t('helm.ui.noChart')); });
+  } else openFiles(files);
+}
+
 async function openFiles(list) {
+  const archive = list.find((f) => /\.(tgz|tar\.gz)$/i.test(f.name));
+  if (archive) { await openArchive(archive); return; }
   let added = 0;
   let skipped = 0;
   for (const file of list) {
@@ -543,7 +625,15 @@ $('download').addEventListener('click', download);
 $('lint').addEventListener('click', () => runHelm('lint'));
 $('render').addEventListener('click', () => runHelm('template'));
 document.addEventListener('dragover', (e) => e.preventDefault());
-document.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); openFiles([...e.dataTransfer.files]); } });
+document.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); dropped(e.dataTransfer); } });
+$('openChart').addEventListener('click', () => $('archive').click());
+$('archive').addEventListener('change', (e) => { const [file] = e.target.files; e.target.value = ''; if (file) openArchive(file); });
+$('openFolder').addEventListener('click', () => $('folder').click());
+$('folder').addEventListener('change', (e) => {
+  const list = [...e.target.files].map((file) => ({ path: file.webkitRelativePath || file.name, file }));
+  e.target.value = '';
+  if (list.length) openFolder(list);
+});
 
 for (const [code, name] of Object.entries(LANGUAGES)) $('language').append(h('option', { value: code }, name));
 $('language').addEventListener('change', (e) => {

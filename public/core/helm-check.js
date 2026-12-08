@@ -147,7 +147,10 @@ export function createHelmCheck(YAML) {
         }
         const printing = !['if', 'else', 'else if', 'range', 'with', 'define', 'block', 'end', 'template'].includes(a.keyword);
         if (printing && !SAFE_VALUE_WORDS.test(a.body)) {
+          // A value an enclosing if or with already asked about is meant to be optional.
+          const asked = new Set(stack.filter((o) => o.keyword === 'if' || o.keyword === 'with').flatMap((o) => o.body.match(/\.Values(\.[A-Za-z_][A-Za-z0-9_]*)+/g) ?? []));
           for (const m of a.body.matchAll(/(?<![\w.$])\.Values((?:\.[A-Za-z_][A-Za-z0-9_]*)+)/g)) {
+            if (asked.has(`.Values${m[1]}`)) continue;
             const path = m[1].slice(1).split('.');
             if (!lookup(values, path).found) add(f.path, a.line, 'warning', 'missingValue', { path: `.Values.${path.join('.')}` });
           }

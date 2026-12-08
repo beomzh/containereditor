@@ -88,3 +88,9 @@ test('the texts of the Helm page have four languages and the same placeholders',
   const used = [...(await readFile(new URL('../public/core/helm-check.js', import.meta.url), 'utf8')).matchAll(/'(?:error|warning|info)', '(\w+)'/g)].map((m) => m[1]);
   for (const code of used) assert.ok(Object.hasOwn(HELM_MESSAGES, `helm.diag.${code}`), `no text for ${code}`);
 });
+
+test('a value asked about by an enclosing if is optional', () => {
+  const t = (content) => codes(chart([{ path: 'templates/a.yaml', content }])).filter((c) => c.startsWith('templates/'));
+  assert.deepEqual(t('{{- if .Values.nope }}\na: {{ .Values.nope }}\n{{- end }}\n'), []);
+  assert.deepEqual(t('{{- if .Values.nope }}\n{{- end }}\na: {{ .Values.nope }}\n'), ['templates/a.yaml:3:missingValue']);
+});

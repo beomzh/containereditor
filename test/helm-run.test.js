@@ -16,10 +16,11 @@ const good = [
 
 test('only the files of a chart are accepted', () => {
   assert.equal(checkFiles(good), good);
-  for (const path of ['../x.yaml', '/etc/passwd', 'templates/../../x', 'templates//a.yaml', 'templates/.hidden', 'other/a.yaml', 'Chart.yaml/..', 'templates/a b.yaml', '']) {
+  for (const path of ['../x.yaml', '/etc/passwd', 'templates/../../x', 'templates//a.yaml', 'templates/.hidden', '.env', 'Chart.yaml/..', 'templates/a b.yaml', '']) {
     assert.throws(() => checkFiles([{ path, content: '' }]), { key: 'helm.run.badPath' }, path);
   }
   assert.throws(() => checkFiles([]), { key: 'helm.run.files' });
+  assert.throws(() => checkFiles([{ path: 'files', content: '' }, { path: 'files/a', content: '' }]), { key: 'helm.run.badPath' });
   assert.throws(() => checkFiles([good[0], good[0]]), { key: 'helm.run.badPath' });
   assert.throws(() => checkFiles([{ path: 'values.yaml', content: 'x'.repeat(1024 * 1024 + 1) }]), { key: 'helm.run.tooBig' });
   assert.throws(() => checkFiles([{ path: 'values.yaml', content: 5 }]), { key: 'helm.run.badPath' });
