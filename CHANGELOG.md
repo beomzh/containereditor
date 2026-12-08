@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-08
+
+Compared with 0.10.0: the Helm page opens existing charts, and no longer rewrites `values.yaml` or warns about what subcharts provide. Impact: no action needed; if you added values with the 0.10.0 editor, check the layout of that `values.yaml`
+
 ### Added
 - The Helm page opens an existing chart from a `.tgz` or a folder (also by dropping it), keeping every path, unpacking `charts/*.tgz` subcharts into folders, and lists what could not be taken in.
 
@@ -215,7 +219,8 @@ First version: a local web editor for Dockerfile / Containerfile (Korean UI). Im
 - **FROM check**: image and tag lookup in the registry.
 - **Result preview**: stage flow, final process, environment, files and layers without running a build.
 
-[Unreleased]: https://github.com/beomzh/containereditor/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/beomzh/containereditor/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/beomzh/containereditor/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/beomzh/containereditor/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/beomzh/containereditor/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/beomzh/containereditor/compare/v0.7.0...v0.8.0
