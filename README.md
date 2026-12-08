@@ -490,7 +490,7 @@ Inside Kubernetes the editor cannot build images (there is no Docker socket). Ed
 
 The **Helm** tab is an editor for the files of a chart: `Chart.yaml`, `values.yaml` and the templates. Start from a new chart (a Deployment and a Service) or press **From Kubernetes YAML** to take the YAML of the Kubernetes page, add files with **Add files** or by dropping them, and download the chart as `.tgz`.
 
-An existing chart opens too: **Open chart (.tgz)**, **Open folder**, or drop either on the page. Every text file keeps its path; binary files, packed subcharts and files over 256 KB are listed as left out and are not in the download (at most 200 files).
+An existing chart opens too: **Open chart (.tgz)**, **Open folder**, or drop either on the page. Every text file keeps its path; packed subcharts (`charts/*.tgz`) are unpacked into folders; binary files and files over 256 KB are listed as left out and are not in the download (at most 200 files).
 
 The editor checks what it can without Helm: YAML and the fields of `Chart.yaml`, unclosed `{{ }}`, a missing `end`, a template that is not defined, and `.Values` entries that `values.yaml` does not have. For the real thing, start the server with `--allow-helm`: **Lint** and **Render** then run `helm lint` and `helm template` (the image includes Helm) and show the answer, with the problems tied to the file and line.
 

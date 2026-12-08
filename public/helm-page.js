@@ -13,7 +13,7 @@ import { createHelmCheck } from './core/helm-check.js';
 import { isChartPath } from './core/helm-path.js';
 import { HELM_EXAMPLES, PER_NAME, fromExample, addEntry, valuesKey } from './helm-examples.js';
 import { createTar, readTar } from './core/tar.js';
-import { chartFromEntries, MAX_FILE } from './core/chart-import.js';
+import { chartFromEntries, expandSubcharts, MAX_FILE, MAX_UNPACKED, PACKED_SUBCHART } from './core/chart-import.js';
 import { attachKeys, attachShortcutHelp } from './editing.js';
 import { attachHelp } from './help.js';
 import { attachPanels } from './panels.js';
@@ -29,7 +29,6 @@ const source = $('source');
 const STORE = 'containereditor.helm.v1';
 const K8S_STORE = 'containereditor.k8s.v1';
 const LANG_STORE = 'containereditor.v1.lang';
-const MAX_UNPACKED = 20 * 1024 * 1024;
 
 let lang = 'en';
 const t = (key, params = {}) => {
@@ -106,6 +105,7 @@ function save() {
     localStorage.setItem(STORE, JSON.stringify({ skipped: state.skipped, files: state.files, selected: state.selected, namespace: state.namespace, release: state.release }));
   } catch (e) {
     console.warn('[STORE] autosave failed:', e.message);
+    toast(t('helm.ui.notSaved'));
   }
 }
 
@@ -496,8 +496,8 @@ function importFromKubernetes() {
 
 // ---------- a whole chart: .tgz or folder ----------
 /** Gunzips, giving up when it grows past what a chart can be. */
-async function gunzip(file) {
-  const reader = file.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+async function gunzip(data) {
+  const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
   const parts = [];
   let total = 0;
   for (;;) {
@@ -510,7 +510,8 @@ async function gunzip(file) {
   return new Uint8Array(await new Blob(parts).arrayBuffer());
 }
 
-function replaceChart(entries) {
+async function replaceChart(entries) {
+  if (typeof DecompressionStream !== 'undefined') entries = await expandSubcharts(entries, gunzip);
   const chart = chartFromEntries(entries);
   if (!chart) { toast(t('helm.ui.noChart')); return; }
   if (!confirm(t('helm.ui.replaceConfirm', { n: chart.files.length }))) return;
@@ -527,7 +528,7 @@ async function openArchive(file) {
   if (typeof DecompressionStream === 'undefined') { toast(t('helm.ui.unsupported')); return; }
   try {
     if (file.size > MAX_UNPACKED) throw new RangeError('archive too big');
-    replaceChart(readTar(await gunzip(file)));
+    await replaceChart(readTar(await gunzip(file)));
   } catch (e) {
     console.warn('[HELM] cannot read the archive:', e.message);
     toast(t('helm.ui.badArchive'));
@@ -539,9 +540,10 @@ async function openFolder(list) {
   // Only what can be taken in is read; the rest is named as skipped.
   const wanted = list.filter((e) => !/(^|\/)(\.git|node_modules)\//.test(e.path)).slice(0, 2000);
   const entries = await Promise.all(wanted.map(async ({ path, file }) => ({
-    path, data: file.size > MAX_FILE ? new Uint8Array(MAX_FILE + 1) : new Uint8Array(await file.arrayBuffer()),
+    // A packed subchart is unpacked later, so it may be larger than a single file.
+    path, data: file.size > (PACKED_SUBCHART.test(path) ? MAX_UNPACKED : MAX_FILE) ? new Uint8Array(MAX_FILE + 1) : new Uint8Array(await file.arrayBuffer()),
   })));
-  replaceChart(entries);
+  await replaceChart(entries);
 }
 
 /** The files under a dropped folder. */

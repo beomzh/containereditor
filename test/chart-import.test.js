@@ -4,9 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { createTar, readTar } from '../public/core/tar.js';
-import { chartFromEntries } from '../public/core/chart-import.js';
+import { chartFromEntries, expandSubcharts } from '../public/core/chart-import.js';
 
 const bytes = (text) => new TextEncoder().encode(text);
 
@@ -27,7 +27,7 @@ test('the chart is the folder of the top Chart.yaml; what cannot be edited is na
   ]);
   assert.deepEqual(chart.files.map((f) => f.path), ['Chart.yaml', 'templates/a.yaml', 'charts/sub/Chart.yaml', 'files/app.conf']);
   assert.equal(chart.files[0].content, 'x\n');
-  assert.deepEqual(chart.skipped, ['icon.png', 'charts/dep-1.0.0.tgz', '.env']);
+  assert.deepEqual(chart.skipped, ['charts/dep-1.0.0.tgz', 'icon.png', '.env']);
   assert.equal(chartFromEntries([entry('a/values.yaml')]), null);
 });
 
@@ -47,4 +47,29 @@ test('a chart packaged by helm opens with every file', { skip: !helm }, async ()
   } finally {
     await rm(base, { recursive: true, force: true });
   }
+});
+
+test('packed subcharts are unpacked into folders', async () => {
+  const gunzip = async (data) => new Uint8Array(gunzipSync(data));
+  const pack = (files) => new Uint8Array(gzipSync(createTar(files)));
+  const inner = pack([{ path: 'common/Chart.yaml', content: 'name: common\n' }]);
+  // A subchart inside a subchart.
+  const sub = new Uint8Array(gzipSync(createTar([{ path: 'db/Chart.yaml', content: 'name: db\n' }])));
+  const entries = [
+    { path: 'app/Chart.yaml', data: bytes('name: app\n') },
+    { path: 'app/charts/common-1.0.0.tgz', data: inner },
+    { path: 'app/charts/db-2.0.0.tgz', data: sub },
+    { path: 'app/charts/broken.tgz', data: bytes('not gzip') },
+  ];
+  const chart = chartFromEntries(await expandSubcharts(entries, gunzip));
+  assert.deepEqual(chart.files.map((f) => f.path), ['Chart.yaml', 'charts/common/Chart.yaml', 'charts/db/Chart.yaml']);
+  assert.deepEqual(chart.skipped, ['charts/broken.tgz']);
+});
+
+test('with too many files the chart still opens with what it cannot do without', () => {
+  const entry = (path) => ({ path, data: bytes('x') });
+  const chart = chartFromEntries([...Array.from({ length: 230 }, (_, i) => entry(`c/files/f${i}`)), entry('c/values.yaml'), entry('c/templates/a.yaml'), entry('c/Chart.yaml')]);
+  assert.deepEqual(chart.files.slice(0, 3).map((f) => f.path), ['Chart.yaml', 'values.yaml', 'templates/a.yaml']);
+  assert.equal(chart.files.length, 200);
+  assert.equal(chart.skipped.length, 33);
 });
